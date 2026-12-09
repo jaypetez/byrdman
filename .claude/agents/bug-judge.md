@@ -31,11 +31,11 @@ so does a cited line you have checked yourself.
 1. **Read the claim, then the code at main.** Form your own view of reachability first.
 2. **Check every citation.** Open each file:line. A citation that doesn't hold voids the evidence
    built on it.
-3. **Re-run the reproduction** when there is a patch (from `android-game/`:
-   `./gradlew :core:test --tests ...` or `:app:testDebugUnitTest --tests ...`). Check that it
+3. **Re-run the reproduction** when there is a patch (from the repo root:
+   `./gradlew :core:test --tests ...` or `:androidApp:testDebugUnitTest --tests ...`). Check that it
    fails **for the claimed reason**, not a compile error, a missing fixture or a wrong
    assertion. For a determinism claim, run it twice.
-4. **Check the design.** A behaviour `android-game/DESIGN.md` records as decided is not a bug,
+4. **Check the design.** A behaviour `docs/DESIGN.md` records as decided is not a bug,
    however it looks.
 5. **Weigh a refutation.** A skeptic's guard, commit or decision that you have checked kills it.
 6. **Rule:**

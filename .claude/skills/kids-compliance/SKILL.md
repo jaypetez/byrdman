@@ -43,7 +43,7 @@ the fixes in the site repo) has its own skill: `/privacy-policy-review`, which r
 | `<issue#>` | `gh issue view <N> --comments` (a plan: review the design) |
 | `--diff[=A..B]` | `git diff A..B` (default `origin/main...HEAD`) |
 | `<path>` | that file or folder (store copy, manifest); the published privacy policy page goes to `/privacy-policy-review` |
-| `launch` | the whole app at `origin/main` plus `android-game/PUBLISHING.md` state; implies `--full` |
+| `launch` | the whole app at `origin/main` plus `docs/PUBLISHING.md` state; implies `--full` |
 
 Say in one line what you resolved and which reference files it touches (use the review triggers
 in `references/byrdman-facts.md`). If it touches none, say so and stop: no agents needed.

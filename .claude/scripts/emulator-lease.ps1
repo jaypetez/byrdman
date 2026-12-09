@@ -53,7 +53,7 @@
 
 .EXAMPLE
     $serial = & .\.claude\scripts\emulator-lease.ps1 claim -Owner v4/20 -Boot
-    # ... ANDROID_SERIAL=$serial ./gradlew :app:connectedDebugAndroidTest ...
+    # ... ANDROID_SERIAL=$serial ./gradlew :androidApp:connectedDebugAndroidTest ...
     & .\.claude\scripts\emulator-lease.ps1 release -Serial $serial
 
 .EXAMPLE
@@ -63,7 +63,7 @@
 .EXAMPLE
     # From Git Bash, claim and use in ONE call (tool calls don't share variables):
     s=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner "$(git branch --show-current)" -Boot) && [ -n "$s" ] \
-      && (cd android-game && ANDROID_SERIAL=$s ./gradlew :app:connectedDebugAndroidTest)
+      && ANDROID_SERIAL=$s ./gradlew :androidApp:connectedDebugAndroidTest
 
 .NOTES
     Exit status: 0 done, 1 nothing free (claim) or no such lease (release), 2 usage or environment.

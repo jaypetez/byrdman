@@ -34,15 +34,15 @@ test('merge commits (with --admin) are allowed; squash and rebase merges are den
 test('checking out or switching to main is denied; branching from origin/main is fine', () => {
   assert.deepEqual(denied(['git checkout main', 'git switch main', 'git checkout master', 'git -C ../x checkout main', 'cd a && git switch -f main',
     'git checkout refs/heads/main']), [])
-  assert.deepEqual(allowed(['git checkout -b v4/20-thing origin/main', 'git switch -c tooling/x origin/main', 'git checkout main -- android-game/ROADMAP.md',
+  assert.deepEqual(allowed(['git checkout -b v4/20-thing origin/main', 'git switch -c tooling/x origin/main', 'git checkout main -- docs/ROADMAP.md',
     'git checkout v4/20-thing', 'git checkout origin/main -- file', 'git checkout -B v4/20 origin/main', 'git log main', 'git diff origin/main...HEAD']), [])
 })
 
 test('gradlew --stop and killing java are denied (shared daemons)', () => {
-  assert.deepEqual(denied(['./gradlew --stop', 'cd android-game && ./gradlew --stop', '.\\gradlew.bat --stop', 'gradlew.bat --stop', 'gradle --stop',
+  assert.deepEqual(denied(['./gradlew --stop', 'cd androidApp && ../gradlew --stop', '.\\gradlew.bat --stop', 'gradlew.bat --stop', 'gradle --stop',
     'timeout 60 ./gradlew --stop', 'cmd /c "gradlew --stop"', 'taskkill /F /IM java.exe', 'taskkill /IM javaw.exe /F', 'Stop-Process -Name java -Force',
     'Get-Process java | Stop-Process -Force', 'pkill java', 'killall java', 'pkill -f GradleDaemon', 'spps -Name java']), [])
-  assert.deepEqual(allowed(['./gradlew :core:test', './gradlew :app:assembleDebug --stacktrace', 'taskkill /IM notepad.exe', 'Stop-Process -Id 1234',
+  assert.deepEqual(allowed(['./gradlew :core:test', './gradlew :androidApp:assembleDebug --stacktrace', 'taskkill /IM notepad.exe', 'Stop-Process -Id 1234',
     'echo ./gradlew --stop', 'git commit -m "never gradlew --stop or taskkill java"']), [])
 })
 
@@ -81,14 +81,14 @@ test('a push or a stop behind a keyword, subshell, wrapper or encoded command is
 const ps = (cmd, branch = 'v4/20-thing') => decide(cmd, { ...on(branch), shell: 'powershell' }).action
 
 test('PowerShell keeps backslashes in Windows paths, so the program is still recognised', () => {
-  const cmds = ['android-game\\gradlew.bat --stop', '& "C:\\Program Files\\Git\\cmd\\git.exe" push origin main',
+  const cmds = ['..\\gradlew.bat --stop', '& "C:\\Program Files\\Git\\cmd\\git.exe" push origin main',
     '& "$env:LOCALAPPDATA\\Android\\Sdk\\platform-tools\\adb.exe" uninstall com.other',
     '& "$env:LOCALAPPDATA\\Android\\Sdk\\emulator\\emulator.exe" -avd byrdman_test -wipe-data',
     'C:\\Users\\x\\AppData\\Local\\Android\\Sdk\\emulator\\emulator.exe -avd byrdman_test -wipe-data']
   assert.deepEqual(cmds.filter((c) => ps(c) !== 'deny'), [])
   // Bash keeps a backslash inside double quotes; unquoted it still escapes (bash runs `g\it` as git).
   assert.deepEqual(denied(['"C:\\Program Files\\Git\\cmd\\git.exe" push origin main', 'g\\it push origin main', 'git push \\\n origin main']), [])
-  assert.deepEqual(['Set-Location android-game; .\\gradlew.bat :core:test', "git commit -m \"it's fine on main\"", 'git push -u origin tooling/x',
+  assert.deepEqual(['Set-Location androidApp; ..\\gradlew.bat :core:test', "git commit -m \"it's fine on main\"", 'git push -u origin tooling/x',
     '& "$env:LOCALAPPDATA\\Android\\Sdk\\platform-tools\\adb.exe" -s emulator-5554 uninstall com.jaypetez.byrdman']
     .filter((c) => ps(c) !== 'allow'), [])
 })
@@ -109,7 +109,7 @@ test('a cd earlier in the line decides where HEAD and a bare push land', () => {
   assert.equal(act('cd .claude/worktrees/x && git push -u origin HEAD', main), 'allow', 'no false deny from the main checkout')
   assert.equal(act('pushd .claude/worktrees/x && popd && git push', main), 'deny', 'popd goes back')
   assert.equal(act('cd "$WT" && git push -u origin tooling/x', wt), 'allow', 'a named branch needs no cwd')
-  assert.equal(act('cd android-game && ./gradlew :core:test', wt), 'allow')
+  assert.equal(act('cd androidApp && ../gradlew :core:test', wt), 'allow')
   assert.equal(act('cd C:/git/byrdman && git -C .claude/worktrees/x push origin HEAD', wt), 'allow')
 })
 
@@ -150,8 +150,8 @@ test('the hook speaks the PreToolUse protocol on stdin/stdout', () => {
   assert.equal(run('gh pr merge 5 --merge --admin'), '')
   assert.equal(run('git push -u origin tooling/x'), '')
   const runPs = (command) => execFileSync(process.execPath, [hook], { input: JSON.stringify({ tool_name: 'PowerShell', tool_input: { command }, cwd: process.cwd() }), encoding: 'utf8' })
-  assert.match(runPs('android-game\\gradlew.bat --stop'), /"permissionDecision":"deny"/, 'the PowerShell tool reads backslashes as paths')
-  assert.equal(runPs('Set-Location android-game; .\\gradlew.bat :core:test'), '')
+  assert.match(runPs('..\\gradlew.bat --stop'), /"permissionDecision":"deny"/, 'the PowerShell tool reads backslashes as paths')
+  assert.equal(runPs('Set-Location androidApp; ..\\gradlew.bat :core:test'), '')
   const bad = execFileSync(process.execPath, [hook], { input: '{not json git push origin main', encoding: 'utf8' })
   assert.match(bad, /could not read/, 'unreadable input that looks dangerous fails closed')
 })
@@ -178,16 +178,16 @@ test('everyday work is allowed in both shells', () => {
     'powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 list',
     'powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 release -Serial emulator-5556']
   assert.deepEqual(common.filter((c) => both(c).some((a) => a !== 'allow')).map((c) => [c, both(c)]), [])
-  const bash = ['./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug', 'cd android-game && ./gradlew :core:test',
-    '(cd android-game && ./gradlew :core:test) && git push -u origin HEAD', 'ROOT=$(cd "$(dirname "$0")" && pwd); git push -u origin HEAD',
+  const bash = ['./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug', 'cd androidApp && ../gradlew :core:test',
+    '(cd androidApp && ../gradlew :core:test) && git push -u origin HEAD', 'ROOT=$(cd "$(dirname "$0")" && pwd); git push -u origin HEAD',
     'ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"; "$ADB" -s emulator-5556 install -r app.apk',
     '"$ADB" -s "$s" logcat -b crash -d', '"$ADB" -s "$s" uninstall com.jaypetez.byrdman', '"$ADB" -s "$s" shell pm uninstall --user 0 com.jaypetez.byrdman.test',
     '"$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" -s emulator-5556 uninstall com.jaypetez.byrdman',
     'MSYS_NO_PATHCONV=1 "$ADB" -s "$s" shell ls /sdcard/', '"$ADB" -s emulator-5556 emu kill',
-    's=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner "$(git branch --show-current)" -Boot) && [ -n "$s" ] \\\n  && echo "leased $s" \\\n  && (cd android-game && ANDROID_SERIAL=$s ./gradlew :app:connectedDebugAndroidTest \\\n       -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true)',
+    's=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner "$(git branch --show-current)" -Boot) && [ -n "$s" ] \\\n  && echo "leased $s" \\\n  && ANDROID_SERIAL=$s ./gradlew :androidApp:connectedDebugAndroidTest \\\n       -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true',
     "git commit -m 'never `Stop-Process java`'", skillBlock('android-verify/SKILL.md', '## 5.')]
   assert.deepEqual(bash.filter((c) => action(c) !== 'allow'), [])
-  const pwsh = ['.\\gradlew.bat :core:test', 'Set-Location android-game; .\\gradlew.bat :app:assembleDebug', '(Set-Location android-game); .\\gradlew.bat :core:test',
+  const pwsh = ['.\\gradlew.bat :core:test', 'Set-Location androidApp; ..\\gradlew.bat :androidApp:assembleDebug', '(Set-Location androidApp); .\\gradlew.bat :core:test',
     '$adb = "$env:LOCALAPPDATA\\Android\\Sdk\\platform-tools\\adb.exe"; & $adb -s emulator-5556 install -r app.apk', '& $adb -s $s logcat -b crash -d',
     '& $adb -s $s uninstall com.jaypetez.byrdman', '.\\.claude\\scripts\\run-emulator.ps1 -Screenshot "$env:TEMP\\byrdman.png"',
     '$s = & .\\.claude\\scripts\\emulator-lease.ps1 claim -Owner v4/20 -Boot', 'git commit -m "Get-Process java | % Kill is denied"']

@@ -20,9 +20,9 @@ allowed-tools: Bash, PowerShell, Read, Edit, Write, Grep, Glob
 
 A discipline for hard bugs. Skip a phase only when you can say why.
 
-Read the area first: `android-game/DESIGN.md` for the rule the code is meant to follow (save
+Read the area first: `docs/DESIGN.md` for the rule the code is meant to follow (save
 versions, replay format, Full Flight rules), and the test next to the code (`core/src/test/...`,
-`app/src/test/...`).
+`androidApp/src/test/...`).
 
 ## Redact
 
@@ -43,14 +43,14 @@ in roughly this order:
    `TestLevels` style, fix the seed, step `Game` tick by tick, and assert the exact symptom (a
    position, a flag, a count, a tick number). Run one test:
    `./gradlew :core:test --tests 'com.jaypetez.byrdman.core.PhysicsTest.<name>'` (from
-   `android-game/`). Seconds, deterministic, no device.
+   the repo root). Seconds, deterministic, no device.
 2. **Replay recorded inputs through the headless sim.** When the user has a replay string or a
    ghost (`byrdman2:stage:1-1:b1a200...`, see `core/Replay.kt`), play it back:
    `./gradlew :core:run --args="--replay <text>"` prints the end state, and
    `Replay.decode(text).play()` in a test asserts on it. A replay that ends differently from what
    was recorded is a determinism bug: diff the per-tick state of two runs.
-3. **`:app` JVM unit test** for saves, migrations, Full Flight / Supporter Pack entitlement, the
-   grown-up check, menus and layout: `./gradlew :app:testDebugUnitTest --tests '<class>'`.
+3. **`:androidApp` JVM unit test** for saves, migrations, Full Flight / Supporter Pack entitlement, the
+   grown-up check, menus and layout: `./gradlew :androidApp:testDebugUnitTest --tests '<class>'`.
    `billing/MemoryKeyValue.kt` and the debug fake store stand in for prefs and Play. For a save
    bug, feed the exact old save line (every version `v=1` … current `Progress.VERSION`) and
    assert what loads.
@@ -64,8 +64,8 @@ in roughly this order:
    ```bash
    s=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner diagnose -Boot) && [ -n "$s" ] \
      && echo "leased $s" \
-     && (cd android-game && ANDROID_SERIAL=$s ./gradlew :app:connectedDebugAndroidTest \
-          -Pandroid.testInstrumentationRunnerArguments.class=com.jaypetez.byrdman.<Class>)
+     && ANDROID_SERIAL=$s ./gradlew :androidApp:connectedDebugAndroidTest \
+          -Pandroid.testInstrumentationRunnerArguments.class=com.jaypetez.byrdman.<Class>
    ```
    Count `tests=` in the results (0 tests is a failure). Note the printed serial; when done:
    `powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 release -Serial emulator-NNNN`.
@@ -80,7 +80,7 @@ in roughly this order:
    that exits 0 for good and 1 for bad, then:
    ```bash
    git bisect start <bad> <good>
-   git bisect run bash -c 'cd android-game && ./gradlew -q :core:test --tests "<test>"'
+   git bisect run bash -c './gradlew -q :core:test --tests "<test>"'
    git bisect reset
    ```
    Run it in a scratch worktree (`git worktree add --detach <scratch> <bad>`), never in the main
@@ -93,7 +93,7 @@ in roughly this order:
 
 ### Tighten the loop
 
-- Faster: one test class, `--tests` filter, `:core` before `:app` before a device.
+- Faster: one test class, `--tests` filter, `:core` before `:androidApp` before a device.
 - Sharper: assert the user's exact symptom, not "didn't crash".
 - More deterministic: fix the seed, pass the date in (the daily reads the calendar only at the
   edge), never read the wall clock inside `:core`.
@@ -142,7 +142,7 @@ Don't block on an answer.
 
 Each probe maps to one prediction. Change one variable at a time. Prefer an assertion in the
 test over a log. Tag any temporary log `[DEBUG-a4f2]` so cleanup is one grep. Never leave
-`println` in `:core` or `Log.d` in `:app`.
+`println` in `:core` or `Log.d` in `:androidApp`.
 
 **Performance:** measure first. Baseline with a timing test or `AllocationsTest`-style allocation
 count (the render loop must not allocate per frame), then bisect. Logs are usually the wrong
@@ -156,8 +156,8 @@ Write the regression test **before the fix**, at the layer that would have caugh
 |---|---|
 | Physics, collision, enemies, scoring, stars, rides | `:core` test on a hand-made level, exact values |
 | Determinism, replays, ghosts, golden digests | `:core` replay test, or the golden digest test |
-| Save load, migration chain, new save key | `:app` unit test feeding every older save version |
-| Full Flight / Supporter entitlement, refunds, grown-up check | `:app` unit test with the fake store |
+| Save load, migration chain, new save key | `:androidApp` unit test feeding every older save version |
+| Full Flight / Supporter entitlement, refunds, grown-up check | `:androidApp` unit test with the fake store |
 | Lifecycle, touch, rendering, audio | instrumented test on a leased emulator |
 
 1. Turn the minimised repro into a failing test at that seam.
@@ -171,7 +171,7 @@ seam exists, that is the finding: say so in the PR and file an issue.
 
 - [ ] The original repro no longer reproduces.
 - [ ] The regression test passes and fails without the fix.
-- [ ] `git grep -n "DEBUG-" -- android-game` is empty.
+- [ ] `git grep -n "DEBUG-" -- core androidApp` is empty.
 - [ ] Throwaway scripts are deleted or in the scratchpad; scratch worktrees removed; emulator
       lease released.
 - [ ] The confirmed hypothesis and a `## Bug class & siblings` section (pattern, search, siblings)

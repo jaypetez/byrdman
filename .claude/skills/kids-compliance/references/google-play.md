@@ -92,7 +92,7 @@ sources:
   required, Analytics and App functionality, encrypted in transit). Revisit, and declare
   Diagnostics again, if Google answers #118 that way, #127 finds an identifier, counsel answers
   #128, Play flags it, or Billing or datatransport changes version. Purchases carry no account id
-  (#123). Evidence: `android-game/research/DATA-SAFETY.md`. If Play Games Services
+  (#123). Evidence: `docs/research/DATA-SAFETY.md`. If Play Games Services
   ships, the answers change (PGS collects data by default).
 - **Check:** [ ] Answers match the merged manifest and SDK list for this exact release (except the owner's accepted Billing-diagnostics risk of 2026-12-04 above: flag it only if a revisit trigger in `research/DATA-SAFETY.md` has fired). [ ] Privacy
   policy URL live and consistent.

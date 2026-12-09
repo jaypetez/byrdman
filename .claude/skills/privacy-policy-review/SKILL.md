@@ -64,9 +64,9 @@ each against its source on byrdman `origin/main`:
 
 | Claim on the page | Source of truth |
 |---|---|
-| The permissions and "no others" | `expectedPermissions` in `android-game/app/build.gradle.kts` (`checkReleasePermissions`); our own `AndroidManifest.xml` |
-| The SDKs, the diagnostics upload and what it carries | `expectedRuntimeModules` / `exactVersions` in the same task; `android-game/research/DATA-SAFETY.md` |
-| What is saved, what backup copies and what it leaves out | `android-game/app/src/main/res/xml/backup_rules.xml`, `data_extraction_rules.xml`; the `getSharedPreferences` names in `MainActivity.kt` |
+| The permissions and "no others" | `expectedPermissions` in `androidApp/build.gradle.kts` (`checkReleasePermissions`); our own `AndroidManifest.xml` |
+| The SDKs, the diagnostics upload and what it carries | `expectedRuntimeModules` / `exactVersions` in the same task; `docs/research/DATA-SAFETY.md` |
+| What is saved, what backup copies and what it leaves out | `androidApp/src/main/res/xml/backup_rules.xml`, `data_extraction_rules.xml`; the `getSharedPreferences` names in `MainActivity.kt` |
 | What reset erases and keeps | `eraseProgress()` in `ui/Menu.kt`, `Progress.clear()` in `ui/Progress.kt`, the ghosts cleared in `GameView.kt` |
 | The grown-up check: what it guards, its question, its wait | `ui/ParentGate.kt` (`For`, `next`, `MISSES_BEFORE_WAIT`, `WAIT_TICKS`) |
 | What is free and what Full Flight unlocks | `ui/FullFlightRules.kt`; the price in `PUBLISHING.md` |

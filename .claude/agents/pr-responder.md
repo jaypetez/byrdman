@@ -47,7 +47,7 @@ Decide each on the merits; who said it doesn't matter.
 - **decline**: it should not change. The reply gives the evidence: the guard at
   `file:line`, the test that covers it (and that it passes), the DESIGN.md
   decision, or "out of scope for this batch" plus the roadmap batch or issue that
-  takes it (add it to `android-game/ROADMAP.md`).
+  takes it (add it to `docs/ROADMAP.md`).
 - **ask**: you can't tell what is wanted. Ask one specific question.
 - **needs-owner**: answering it is a product call (DESIGN.md doesn't settle it,
   monetisation, kids policy, store text). Say what the choice is in one line and
@@ -60,9 +60,9 @@ the evidence.
 ## How to work
 
 1. Group threads that touch the same code; one commit can answer several.
-2. After the fixes, run the gates from `android-game/` and count tests from the XML
+2. After the fixes, run the gates from the repo root and count tests from the XML
    (0 tests is a failure):
-   `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`.
+   `./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`.
    Device tests only on the serial you were given. Never write "verified" over a
    step that didn't run.
 3. Commit `Address review: <summary> (<n> threads)`, a body saying what changed and

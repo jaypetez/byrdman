@@ -18,7 +18,7 @@ One command takes the current worktree to the game on screen:
 It leases a free emulator (`emulator-lease.ps1 claim -Boot`, below), boots it
 if needed, waits for the boot to really finish (`sys.boot_completed` = 1 **and**
 `init.svc.bootanim` stopped; `adb wait-for-device` returns long before there is a UI),
-runs `:app:installDebug` with `ANDROID_SERIAL` set to that one serial, launches the
+runs `:androidApp:installDebug` with `ANDROID_SERIAL` set to that one serial, launches the
 activity the device resolves, and checks the game has a process. The script's
 comment-based help is the reference; this page is the map.
 
@@ -31,7 +31,7 @@ comment-based help is the reference; this page is the map.
 | `-SkipBuild` | The APK on the device is current; just relaunch. |
 | `-Screenshot <path>` | Save a PNG after launch (`-ScreenshotDelay` seconds, default 6). |
 | `-Logcat` | Stream the game's logcat, filtered to its pid. |
-| `-Apk` | Owner hand-off: build `:app:assembleDebug` from this worktree, copy it to `Downloads\byrdman-debug.apk`, open Explorer on it. No emulator. |
+| `-Apk` | Owner hand-off: build `:androidApp:assembleDebug` from this worktree, copy it to `Downloads\byrdman-debug.apk`, open Explorer on it. No emulator. |
 
 Exit status: `0` running (or APK copied), `2` environment problem, otherwise Gradle's code.
 
@@ -89,8 +89,8 @@ PNG with the Read tool and say what is on it.
 
 - The package is `com.jaypetez.byrdman` for debug **and** release (no `.debug` suffix), so
   a release build signed with another key won't install over the debug one.
-- `android-game/local.properties` is gitignored: copy it into a new worktree from
-  `C:\git\byrdman\android-game\` before building.
+- `local.properties` is gitignored: copy it into a new worktree from
+  the main checkout's root, `C:\git\byrdman\`, before building.
 - Never uninstall other apps, never `-wipe-data`, never delete an AVD, never install to
   a serial you don't hold. The git-guard hook refuses the first three.
 - adb is not on PATH. Git Bash: `ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"`, then

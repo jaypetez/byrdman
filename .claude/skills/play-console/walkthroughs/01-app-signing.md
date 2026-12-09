@@ -1,6 +1,6 @@
 # signing · Play App Signing and the upload key
 
-**Source:** `android-game/PUBLISHING.md` → Signing. **State (2026-11-28):** upload key created
+**Source:** `docs/PUBLISHING.md` → Signing. **State (2026-11-28):** upload key created
 (`~/byrdman-upload.jks`, alias `upload`); release signing set up in Gradle. Play App Signing's terms
 were accepted on the create-app form (2026-12-04; see "Creating the app").
 
@@ -46,10 +46,10 @@ Record: the date and the name entered (done: PUBLISHING.md Progress, 2026-12-04)
 ## If the upload key is lost or leaked
 
 Rotate first, then clean up. On the same page: **Request upload key reset**. The owner makes a
-new key with `android-game/scripts/New-UploadKey.ps1` (refuses to overwrite; move the old file aside first),
+new key with `scripts/New-UploadKey.ps1` (refuses to overwrite; move the old file aside first),
 exports its certificate in their own terminal:
 ```powershell
 keytool -export -rfc -keystore $HOME\byrdman-upload.jks -alias upload -file $HOME\upload_certificate.pem
 ```
-uploads `upload_certificate.pem` with a reason, then reruns `android-game/scripts/Set-UploadKeyProperties.ps1`.
+uploads `upload_certificate.pem` with a reason, then reruns `scripts/Set-UploadKeyProperties.ps1`.
 Google takes some time to approve; uploads wait until then. See `/secret-scan`.

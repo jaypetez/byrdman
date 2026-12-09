@@ -1,6 +1,6 @@
 ---
 name: bug-skeptic
-description: Tries to kill one Byrdman bug candidate on current origin/main by attacking its reachability, preconditions and guards, and checks whether it is already fixed or already filed. Settles it with a cheap :core or :app JVM test where it can. Returns refuted, stale, duplicate, plausible or confirmed, with evidence. Never sees the hunter's reasoning; never edits, never posts.
+description: Tries to kill one Byrdman bug candidate on current origin/main by attacking its reachability, preconditions and guards, and checks whether it is already fixed or already filed. Settles it with a cheap :core or :androidApp JVM test where it can. Returns refuted, stale, duplicate, plausible or confirmed, with evidence. Never sees the hunter's reasoning; never edits, never posts.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -32,7 +32,7 @@ owner's afternoon. A bug you can't kill survives.
 2. **Stale?** `git log --oneline <foundSha>..<mainSha> -- <file>`, then read those commits.
 3. **Duplicate?** `gh issue list --state all --search "<two distinctive words>" --json number,title,state`,
    and the ROADMAP / DESIGN notes that mark something as deliberate.
-4. **Deliberate?** `android-game/DESIGN.md` records many rules that look like bugs (a replay
+4. **Deliberate?** `docs/DESIGN.md` records many rules that look like bugs (a replay
    refusing power-ups in the daily, the standard bird forced in ranked runs, a refund clearing
    the Supporter Pack only after three sessions). A documented decision kills the claim.
 5. **Reachability.** Can the scenario's input reach the line? Look upstream for what stops it:
@@ -41,7 +41,7 @@ owner's afternoon. A bug you can't kill survives.
 6. **Preconditions.** Does it need a state the game can't be in (a save version that never
    shipped, a level shape no content file has, a billing state Play never sends)?
 7. **Existing tests.** Find the test that would fail if the bug were real and run it
-   (`./gradlew :core:test --tests ...` or `:app:testDebugUnitTest --tests ...` from `android-game/`).
+   (`./gradlew :core:test --tests ...` or `:androidApp:testDebugUnitTest --tests ...` from the repo root).
 8. **Settle it empirically when cheap** (minutes): a targeted test beats any argument.
 9. Recalibrate the priority, usually downward.
 

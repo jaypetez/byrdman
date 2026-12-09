@@ -2,10 +2,10 @@
 # (.claude/skills/dependabot/SKILL.md): one at a time, gates green, CI green, merge commits only.
 version: 2
 updates:
-  # Gradle: the version catalog (android-game/gradle/libs.versions.toml), the build scripts and
+  # Gradle: the version catalog (gradle/libs.versions.toml), the build scripts and
   # the wrapper (distributionUrl and its distributionSha256Sum move together).
   - package-ecosystem: gradle
-    directory: /android-game
+    directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
@@ -27,10 +27,10 @@ updates:
           - "org.jetbrains.kotlin:kotlin-test*"
         update-types: [minor, patch]
     # Majors (semver-major updates are never grouped above) arrive alone, so their notes get read.
-    # Play Billing is pinned exactly by :app:checkReleasePermissions: a bump fails that check
+    # Play Billing is pinned exactly by :androidApp:checkReleasePermissions: a bump fails that check
     # until research/DATA-SAFETY.md is re-read and the pin is updated in the same PR.
     # AndroidX modules inside the allowed groups pass that SDK check; the release permissions are
-    # still pinned, and CI runs :app:checkReleasePermissions on every PR, these included.
+    # still pinned, and CI runs :androidApp:checkReleasePermissions on every PR, these included.
 
   - package-ecosystem: github-actions
     directory: /

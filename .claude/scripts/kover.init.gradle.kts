@@ -1,10 +1,10 @@
 // Kover coverage for :core without touching the project's build files.
 //
-// From android-game/:
+// From the repo root:
 //   ./gradlew -I ../.claude/scripts/kover.init.gradle.kts :core:koverXmlReport :core:koverLog
 // Reports: core/build/reports/kover/report.xml (and html/ via :core:koverHtmlReport).
 //
-// Used by the /coverage skill. Only :core gets Kover; :app is untouched. Running it changes the
+// Used by the /coverage skill. Only :core gets Kover; :androidApp is untouched. Running it changes the
 // :core:test task inputs (instrumented classes), so the next plain `:core:test` reruns the tests.
 
 initscript {

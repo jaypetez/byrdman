@@ -43,14 +43,14 @@ belongs to a _later_ round.
 
 Rounds are for **design decisions**. When the tree reaches steps the owner does by hand (a Play
 Console click, a signing key, a store listing), switch to one step per turn and wait for
-confirmation (`android-game/PUBLISHING.md` tracks those).
+confirmation (`docs/PUBLISHING.md` tracks those).
 
 Finding _facts_ is your job, never the owner's. When a frontier question needs a fact, dispatch a
 sub-agent with a fresh context to find it. Byrdman's fact sources:
 
-- `android-game/DESIGN.md`: agreed decisions per version (v2, v3, v4, Monetization).
-- `android-game/ROADMAP.md`: batches and what shipped.
-- `android-game/research/` (`MONETIZATION.md`, `ECONOMY.md`, `FEATURES-v4.md`, ...).
+- `docs/DESIGN.md`: agreed decisions per version (v2, v3, v4, Monetization).
+- `docs/ROADMAP.md`: batches and what shipped.
+- `docs/research/` (`MONETIZATION.md`, `ECONOMY.md`, `FEATURES-v4.md`, ...).
 - GitHub issues (`gh issue view <N> --comments`): the batch spec, and "Owner decision" comments.
 - The `:core` code and its tests: what the sim actually does today (a headless run:
   `./gradlew :core:run --args="--seed 7 --ticks 3000"`).

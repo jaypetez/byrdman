@@ -1,7 +1,7 @@
 # listing · Store listing, privacy policy and app content
 
 **Source:** `PUBLISHING.md` Progress ("Store listing, content rating, privacy policy, 'No ads'
-declaration, Families target audience (#57)") and "Privacy: what's public"; `android-game/store/listing.md`
+declaration, Families target audience (#57)") and "Privacy: what's public"; `store/listing.md`
 (the text, the shots and the owner's #141 decisions).
 
 **Prerequisites:** `audience`, `rating` and `data-safety` done or in progress; screenshots and a
@@ -21,18 +21,18 @@ run-on-emulator skill).
    ```
 
 3. **Short description** (80 characters max). Paste the `text` fence under "Short description" in
-   `android-game/store/listing.md`, exactly.
+   `store/listing.md`, exactly.
 
 4. **Full description.** Paste the `text` fence under "Full description" in
-   `android-game/store/listing.md`, exactly. It opens with the owner's line "One price. No ads, no
+   `store/listing.md`, exactly. It opens with the owner's line "One price. No ads, no
    subscription, nothing else to buy.", says plainly what is free (Training, Worlds 1 and 2,
    World 3's first stage, Endless, the daily, the shop and the seasonal events) and what Full
    Flight opens, and gives no price figure (#141: Google Play shows the price). Enter it only with
    a build that has #277 (3-1 free).
 
-5. **Graphics.** Upload the app icon `android-game/store/graphics/icon-512.png` (512×512) and the
-   feature graphic `android-game/store/graphics/feature-1024x500.png` (1024×500). Screenshots are
-   in `android-game/store/screenshots/`: the seven `phone/*.png` for phones, `tablet/7in-*.png`
+5. **Graphics.** Upload the app icon `store/graphics/icon-512.png` (512×512) and the
+   feature graphic `store/graphics/feature-1024x500.png` (1024×500). Screenshots are
+   in `store/screenshots/`: the seven `phone/*.png` for phones, `tablet/7in-*.png`
    for 7-inch tablets and `tablet/10in-*.png` for 10-inch tablets, in their number order. No
    captions are typed. You should see: no red "required" markers.
 

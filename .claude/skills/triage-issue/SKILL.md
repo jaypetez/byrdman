@@ -19,16 +19,16 @@ argument-hint: "<issue number>"
 
 1. `gh issue view <N> --repo jaypetez/byrdman --comments`.
 2. Classify: **bug** | **enhancement** | **question** | **documentation**. A bug also gets a
-   rough area: sim (`:core`), rendering/input (`:app`), saves, IAP/store, device-test flake,
+   rough area: sim (`:core`), rendering/input (`:androidApp`), saves, IAP/store, device-test flake,
    balance.
 3. For a bug, try to reproduce, cheapest first:
    - **`:core` JUnit**: write the smallest test that shows it (pinned seed, hand-made level or a
      recorded input replay) in a worktree (never the main checkout), and run
-     `./gradlew :core:test --tests '<Class>.<method>'` from `android-game/`. Red = reproduced.
+     `./gradlew :core:test --tests '<Class>.<method>'` from the repo root. Red = reproduced.
      Keep the test: it becomes the regression test for the fix.
    - **Emulator** when it can't be shown headless (drawing, touch, lifecycle, billing UI):
      lease one and run the one instrumented class in the same Bash call (variables do not survive between calls):
-     `s=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner triage -Boot) && [ -n "$s" ] && (cd android-game && ANDROID_SERIAL=$s ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=<fqcn>)`,
+     `s=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner triage -Boot) && [ -n "$s" ] && ANDROID_SERIAL=$s ./gradlew :androidApp:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=<fqcn>`,
      or follow `/run-on-emulator` and read the screenshot. Release the lease after
      (`powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 release -Serial emulator-NNNN`).
    - A **device-test flake**: rerun the class up to 5 times; record N/5.

@@ -1,7 +1,7 @@
 # Kids-compliance knowledge pack: index
 
 A snapshot of the law and store policy that applies to Byrdman, a game whose declared Play
-audience **includes children under 13** (decided 2026-11-27, `android-game/PUBLISHING.md`),
+audience **includes children under 13** (decided 2026-11-27, `docs/PUBLISHING.md`),
 with citations and dates. `/kids-compliance` and its two agents (`privacy-reviewer`,
 `legal-reviewer`) read it first, then **re-check every time-sensitive item live** before relying
 on it. **The pack is not the law.** When a file and a primary source disagree, the primary

@@ -1,13 +1,13 @@
 ---
 name: android-verify
-description: "Verify a byrdman change, cheapest check first: one :core test, :core:test, app unit tests, assemble + lint, then device tests on a leased emulator; prove new tests fail without the change; count tests from the XML; release smoke (throwaway key); known flakes. Use for any change under android-game/, before /batch-pr's gates, or when asked to 'verify', 'test this', 'prove it works'."
+description: "Verify a byrdman change, cheapest check first: one :core test, :core:test, app unit tests, assemble + lint, then device tests on a leased emulator; prove new tests fail without the change; count tests from the XML; release smoke (throwaway key); known flakes. Use for any change to the game (core/, androidApp/, docs/, store/), before /batch-pr's gates, or when asked to 'verify', 'test this', 'prove it works'."
 allowed-tools: Bash, PowerShell, Read, Grep, Glob
 ---
 
 # Verifying byrdman
 
-Run Gradle from `android-game/` (`./gradlew` in Git Bash, `.\gradlew.bat` in PowerShell).
-A new worktree needs `android-game/local.properties` copied from `C:/git/byrdman/android-game/`.
+Run Gradle from the repo root (`./gradlew` in Git Bash, `.\gradlew.bat` in PowerShell).
+A new worktree needs `local.properties` copied from the main checkout's root, `C:/git/byrdman/`.
 
 **Shared machine.** Other agents share the Gradle daemons and the emulators. Never
 `./gradlew --stop`, never kill `java.exe`, never uninstall other apps or wipe an AVD, and
@@ -19,11 +19,11 @@ use only the emulator serial you leased. The git-guard hook refuses most of thes
 | --- | --- | --- |
 | 1 | `./gradlew :core:test --tests 'com.jaypetez.byrdman.core.<Class>'` | While fixing; seconds |
 | 2 | `./gradlew :core:test` | The sim changed |
-| 3 | `./gradlew :app:testDebugUnitTest` | `:app` changed |
-| 4 | `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` | The gate (CI runs exactly this) |
-| 5 | `ANDROID_SERIAL=<leased> ./gradlew :app:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` | Device; once, on the final head |
+| 3 | `./gradlew :androidApp:testDebugUnitTest` | `:androidApp` changed |
+| 4 | `./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug` | The gate (CI runs exactly this) |
+| 5 | `ANDROID_SERIAL=<leased> ./gradlew :androidApp:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` | Device; once, on the final head |
 
-Climb only as far as the change needs, then run rung 4 (and 5 for any `:app` change) once
+Climb only as far as the change needs, then run rung 4 (and 5 for any `:androidApp` change) once
 on the final head. A change to the head (even test-only) invalidates earlier evidence.
 
 No routine `clean`, `--rerun-tasks` or cache deletion: they throw away the warm build
@@ -36,8 +36,8 @@ install). Read the numbers:
 
 ```bash
 grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' core/build/test-results/test/*.xml
-grep -ho 'tests="[0-9]*"[^>]*failures="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml
-grep -rho 'tests="[0-9]*" failures="[0-9]*"' app/build/outputs/androidTest-results/connected
+grep -ho 'tests="[0-9]*"[^>]*failures="[0-9]*"' androidApp/build/test-results/testDebugUnitTest/*.xml
+grep -rho 'tests="[0-9]*" failures="[0-9]*"' androidApp/build/outputs/androidTest-results/connected
 ```
 
 Quote the totals. `tests="0"`, or a `--tests` filter whose class has no XML, is a failure.
@@ -66,8 +66,8 @@ makes the run hit every attached emulator, other agents' included.
 ```bash
 s=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner "<branch>" -Boot) && [ -n "$s" ] \
   && echo "leased $s" \
-  && (cd android-game && ANDROID_SERIAL=$s ./gradlew :app:connectedDebugAndroidTest \
-       -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true)
+  && ANDROID_SERIAL=$s ./gradlew :androidApp:connectedDebugAndroidTest \
+       -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
 ```
 
 - Write the printed serial down (`.batch-state.md` or your notes): later calls name it
@@ -96,22 +96,21 @@ a crash it causes never shows in a debug build, so this run becomes mandatory. S
 `-PBYRDMAN_RELEASE_SMOKE=true`, which excuses only that check, and never for `bundleRelease`.
 
 This machine's `~/.gradle/gradle.properties` defines `BYRDMAN_UPLOAD_*`, and
-`app/build.gradle.kts` signs `release` with them, so a plain `assembleRelease` produces
-`app-release.apk` signed with the **real upload key** (and no `-unsigned` APK). Override all
+`androidApp/build.gradle.kts` signs `release` with them, so a plain `assembleRelease` produces
+`androidApp-release.apk` signed with the **real upload key** (and no `-unsigned` APK). Override all
 four properties on the command line (`-P` beats `gradle.properties`), then check the signer
 before anything is installed. One Bash call, from the worktree root, with your leased serial:
 
 ```bash
-cd android-game
 s=emulator-NNNN                                   # the serial you leased (step 4)
 SCRATCH="<your scratchpad dir>"
 ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"
 # The newest release build-tools: version order, not alphabetical, and no -rc previews.
 BT="$(ls -d "$LOCALAPPDATA"/Android/Sdk/build-tools/* | grep -E '/[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
-APK=app/build/outputs/apk/release/app-release.apk
+APK=androidApp/build/outputs/apk/release/androidApp-release.apk
 [ -f "$SCRATCH/throwaway.jks" ] || keytool -genkeypair -keystore "$SCRATCH/throwaway.jks" -alias t -keyalg RSA \
   -keysize 2048 -validity 365 -storepass throwaway -keypass throwaway -dname "CN=throwaway"
-if ./gradlew :app:assembleRelease -PBYRDMAN_UPLOAD_STORE_FILE="$SCRATCH/throwaway.jks" \
+if ./gradlew :androidApp:assembleRelease -PBYRDMAN_UPLOAD_STORE_FILE="$SCRATCH/throwaway.jks" \
      -PBYRDMAN_UPLOAD_STORE_PASSWORD=throwaway -PBYRDMAN_UPLOAD_KEY_ALIAS=t -PBYRDMAN_UPLOAD_KEY_PASSWORD=throwaway \
      -PBYRDMAN_RELEASE_SMOKE=true \
    && "$BT/apksigner.bat" verify --print-certs "$APK" | grep -q 'CN=throwaway'; then

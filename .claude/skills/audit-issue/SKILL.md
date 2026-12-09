@@ -32,7 +32,7 @@ post a second.
 
 ## 2. Classify every criterion against `origin/main`
 
-Spawn `Explore` agents (one per area: `:core` sim, `:app` rendering/input, saves/IAP, tests) with
+Spawn `Explore` agents (one per area: `:core` sim, `:androidApp` rendering/input, saves/IAP, tests) with
 the criteria list; each returns file:line evidence. For each criterion pick one:
 
 - **done**: the code on `origin/main` does it, and a test covers it (cite both).
@@ -42,7 +42,7 @@ the criteria list; each returns file:line evidence. For each criterion pick one:
 
 Byrdman specifics to check while classifying:
 - Gameplay belongs in `:core` (pure Kotlin, no `android.*`), deterministic, with an exact test on
-  a hand-made level. A criterion implemented only in `:app` is **partial**.
+  a hand-made level. A criterion implemented only in `:androidApp` is **partial**.
 - A save-format change needs the next save version: find the current one (`grep -rn "version"`
   in the save code) and the versions other open PRs claim, and name the clash risk.
 - Kids audience, no ads, parental gate before any purchase, Families policy: flag a criterion

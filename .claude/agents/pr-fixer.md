@@ -30,8 +30,8 @@ changed and how you know it works. Merging is `/batch-pr`'s job, not yours.
 ## How to work
 
 1. **Read the failure.** Start from the log tail. CI runs
-   `./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
-   on Ubuntu with JDK 21 (`.github/workflows/android-game.yml`) and fails if no core
+   `./gradlew --no-daemon :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`
+   on Ubuntu with JDK 21 (`.github/workflows/ci.yml`) and fails if no core
    test ran.
 2. **Reproduce it locally**, cheapest first (see `/android-verify`): the one failing
    test (`./gradlew :core:test --tests '<Class>'`), then the module, then the gate.
@@ -45,9 +45,9 @@ changed and how you know it works. Merging is `/batch-pr`'s job, not yours.
 4. **Fix with the smallest change** that reads like the code around it. A real bug
    gets a regression test that fails without the fix (prove it red, then green).
 5. **Verify the way CI does**: the full gate above, with test counts from the XML
-   (`core/build/test-results/test/*.xml`, `app/build/test-results/testDebugUnitTest/*.xml`;
+   (`core/build/test-results/test/*.xml`, `androidApp/build/test-results/testDebugUnitTest/*.xml`;
    0 tests is a failure), plus device tests on your serial if the change touches
-   `:app`. If you could not run something, say exactly what and why.
+   `:androidApp`. If you could not run something, say exactly what and why.
 6. **Commit** with a subject saying what is now true, a short paragraph on what was
    wrong, the commands and counts that verify it, and the session's Co-Authored-By
    line. `git push`.

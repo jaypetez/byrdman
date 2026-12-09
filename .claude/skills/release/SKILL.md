@@ -27,11 +27,11 @@ validated literal values.
 
 ## How signing works here (check it, don't assume)
 
-Every upload follows the **release checklist** in `android-game/PUBLISHING.md` ("Release
+Every upload follows the **release checklist** in `docs/PUBLISHING.md` ("Release
 checklist"; #143). This skill runs its steps 1–4 and 8; the owner uploads and reads the
 pre-launch report.
 
-Read `android-game/app/build.gradle.kts` first. As of 2026-12-01:
+Read `androidApp/build.gradle.kts` first. As of 2026-12-01:
 - `versionName` is `appVersionName` (`MAJOR.MINOR.PATCH`) and `versionCode` is derived from it
   plus `appVersionUpload` (0–99): `MAJOR*1_000_000 + MINOR*10_000 + PATCH*100 + UPLOAD`
   (PUBLISHING.md, "Versions"). Never set `versionCode` by hand.
@@ -54,14 +54,14 @@ that the keys are present:
 grep -c '^BYRDMAN_UPLOAD_STORE_FILE=' ~/.gradle/gradle.properties   # expect 1
 grep -c '^BYRDMAN_PLAY_LICENSE_KEY=' ~/.gradle/gradle.properties    # expect 1 (bundleRelease fails without it, #262)
 ```
-If they're missing, the owner runs `android-game/scripts/Set-UploadKeyProperties.ps1` in **their own**
+If they're missing, the owner runs `scripts/Set-UploadKeyProperties.ps1` in **their own**
 terminal. Never ask for the password in chat.
 
 ## 1. Preflight (read-only)
 
 ```bash
 git -C C:/git/byrdman fetch origin --tags
-git -C C:/git/byrdman show origin/main:android-game/app/build.gradle.kts | grep -E 'appVersionName|appVersionUpload'
+git -C C:/git/byrdman show origin/main:androidApp/build.gradle.kts | grep -E 'appVersionName|appVersionUpload'
 git -C C:/git/byrdman tag --list 'v*' --sort=-v:refname | head -5
 ls -1 ~/byrdman-releases/ 2>/dev/null
 ```
@@ -73,7 +73,7 @@ rejects a reused code forever). The `TAG` must not exist.
 ## 2. prepare <VERSION>: a PR, not a release
 
 Through `/batch-pr` as a normal batch (branch `release/<VERSION>`): set `appVersionName = "<VERSION>"`
-in `app/build.gradle.kts`, and `appVersionUpload` to 0 for a new version or one more than the last
+in `androidApp/build.gradle.kts`, and `appVersionUpload` to 0 for a new version or one more than the last
 upload of the same version, so `CODE` follows PUBLISHING.md "Versions"; add a row to the table at
 the end of PUBLISHING.md's release checklist, and nothing else. All gates, the two-model review and the merge rules apply. The PR
 being open is not a release.
@@ -85,24 +85,24 @@ SHA=$(gh pr view "$PR" --json state,mergeCommit --jq 'select(.state=="MERGED") |
 case "$SHA" in ''|*[!0-9a-f]*) echo "not a merged PR / bad SHA" >&2; exit 1;; esac
 [ "${#SHA}" -eq 40 ] || { echo "Expected a 40-character merge SHA" >&2; exit 1; }
 git -C C:/git/byrdman merge-base --is-ancestor "$SHA" origin/main || { echo "SHA not on origin/main" >&2; exit 1; }
-gh run list --workflow android-game.yml --commit "$SHA" --json conclusion,event --jq '.[] | select(.event=="push") | .conclusion'
+gh run list --workflow ci.yml --commit "$SHA" --json conclusion,event --jq '.[] | select(.event=="push") | .conclusion'
 ```
 
 **Never let an empty SHA fall back to `HEAD`.** Require the push-run conclusion `success` (if the
-workflow didn't run because no `android-game/` path changed, say so and get the owner's OK).
+workflow didn't run because no path in its filter changed, say so and get the owner's OK).
 
 ```bash
 WT=<scratchpad>/release-$SHA
 git -C C:/git/byrdman worktree add --detach "$WT" "$SHA"
-cp C:/git/byrdman/android-game/local.properties "$WT/android-game/"
+cp C:/git/byrdman/local.properties "$WT/"
 git -C "$WT" status --porcelain            # must be empty apart from local.properties (ignored)
-cd "$WT/android-game"
-grep -E '^val appVersion(Name|Upload)' app/build.gradle.kts   # must give VERSION and CODE
-./gradlew :core:test :app:testDebugUnitTest :app:bundleRelease
+cd "$WT"
+grep -E '^val appVersion(Name|Upload)' androidApp/build.gradle.kts   # must give VERSION and CODE
+./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:bundleRelease
 ```
 
 Expect `Release classes: no fake store (...)` in the output and the bundle at
-`app/build/outputs/bundle/release/app-release.aab`. Quote the test counts from the XML reports
+`androidApp/build/outputs/bundle/release/androidApp-release.aab`. Quote the test counts from the XML reports
 (0 tests is a failure). Never `./gradlew --stop`.
 
 ## 4. verify <aab>
@@ -111,8 +111,8 @@ The AAB is JAR-signed, so use `keytool`/`jarsigner` on it (`apksigner` is for AP
 on an APK built from this bundle, and **never install** that APK).
 
 ```bash
-keytool -printcert -jarfile app-release.aab | grep -E 'Owner|SHA256'
-jarsigner -verify app-release.aab | tail -1       # "jar verified."
+keytool -printcert -jarfile androidApp-release.aab | grep -E 'Owner|SHA256'
+jarsigner -verify androidApp-release.aab | tail -1       # "jar verified."
 ```
 
 - The SHA-256 must equal the **upload certificate** fingerprint recorded in `PUBLISHING.md`
@@ -121,9 +121,9 @@ jarsigner -verify app-release.aab | tail -1       # "jar verified."
   pastes only the `SHA256:` line. No signer, or a different one (e.g. the debug key's
   `CN=Android Debug`): **stop**.
 - versionCode: if `bundletool` is available,
-  `java -jar bundletool.jar dump manifest --bundle app-release.aab --xpath /manifest/@android:versionCode`;
+  `java -jar bundletool.jar dump manifest --bundle androidApp-release.aab --xpath /manifest/@android:versionCode`;
   otherwise read the merged release manifest:
-  `grep -rho 'versionCode="[0-9]*"' app/build/intermediates/merged_manifest/release/`. It must
+  `grep -rho 'versionCode="[0-9]*"' androidApp/build/intermediates/merged_manifest/release/`. It must
   equal `CODE`. Also confirm no `android:debuggable="true"`.
 
 ## 5. Save
@@ -132,7 +132,7 @@ jarsigner -verify app-release.aab | tail -1       # "jar verified."
 mkdir -p ~/byrdman-releases
 DEST=~/byrdman-releases/byrdman-$VERSION-vc$CODE.aab
 [ -e "$DEST" ] && { echo "refusing to overwrite $DEST" >&2; exit 1; }
-cp app/build/outputs/bundle/release/app-release.aab "$DEST"
+cp androidApp/build/outputs/bundle/release/androidApp-release.aab "$DEST"
 sha256sum "$DEST" > "$DEST.sha256"
 ```
 

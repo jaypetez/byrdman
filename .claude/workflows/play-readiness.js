@@ -12,9 +12,9 @@ export const meta = {
 const REF = (args && args.ref) || 'origin/main'
 
 const COMMON = `You are auditing Byrdman, a Kotlin Android one-button pixel side-scroller, for its Google Play launch.
-Repo root is the current directory. The game is in android-game/: :core is the pure deterministic sim (+ JUnit),
-:app draws and reads input (+ instrumented tests). Read android-game/DESIGN.md (esp. "Monetization"),
-android-game/PUBLISHING.md and android-game/research/ for decisions already made. Audience includes under-13s
+Repo root is the current directory. The game is at the root: :core (core/) is the pure deterministic sim (+ JUnit),
+:androidApp (androidApp/) draws and reads input (+ instrumented tests). Read docs/DESIGN.md (esp. "Monetization"),
+docs/PUBLISHING.md and docs/research/ for decisions already made. Audience includes under-13s
 (Families policy); monetization is free + one-time "Full Flight" IAP + Supporter Pack, no ads, Play Pass.
 Read the code at ${REF} (use \`git show ${REF}:<path>\` or \`git grep <pattern> ${REF}\` if the checkout differs).
 
@@ -61,7 +61,7 @@ link (issue #57); permissions in AndroidManifest.xml; store listing claims vs re
   {
     label: 'release-packaging',
     prompt: `Area: release packaging, signing and R8.
-Check android-game/app/build.gradle.kts and gradle files: release buildType, isMinifyEnabled / isShrinkResources,
+Check androidApp/build.gradle.kts and gradle files: release buildType, isMinifyEnabled / isShrinkResources,
 proguard rules (Play Billing keep rules if minified), signingConfig from ~/.gradle/gradle.properties BYRDMAN_UPLOAD_*
 (never a committed key), versionCode/versionName bump process, AAB output, targetSdk/compileSdk/minSdk, 64-bit,
 debuggable=false, no test-only hooks (seedForTests, manualTicks) reachable in release, BuildConfig secrets
@@ -80,7 +80,7 @@ Name the existing tests that guard each, and what is unguarded.`,
     label: 'accessibility',
     prompt: `Area: accessibility and photosensitivity.
 Check: flashing/flicker rates (issue #70 boss hit-flicker was fixed to under 3 Hz — verify every flash, screen
-shake and strobe in :app and :core effect timers), a reduce-motion / reduce-flash setting, colour contrast of text
+shake and strobe in :androidApp and :core effect timers), a reduce-motion / reduce-flash setting, colour contrast of text
 and UI (WCAG 4.5:1 — see ReadyPanelRenderTest), touch target sizes (48dp), content descriptions / TalkBack for
 menus, one-button playability for motor impairments (hold vs tap timing windows, Zen mode), audio-only cues
 without a visual (and vice versa), text size for young readers, and the parental gate's accessibility.`,

@@ -10,14 +10,14 @@
           -Screenshot), unless -Serial names one, and boots it if it is not running,
         * waits for sys.boot_completed = 1 AND init.svc.bootanim stopped, not
           for `adb wait-for-device`, which returns long before there is a UI,
-        * runs :app:installDebug with ANDROID_SERIAL set to that one emulator,
+        * runs :androidApp:installDebug with ANDROID_SERIAL set to that one emulator,
         * starts the launcher activity the device itself resolves,
         * optionally saves a screenshot (-Screenshot) and streams logcat (-Logcat).
 
     The lease is kept after the run so nobody installs over the game while you
     look at it. Release it when you are done (the script prints the command).
 
-    -Apk is the owner hand-off instead: it builds :app:assembleDebug from this
+    -Apk is the owner hand-off instead: it builds :androidApp:assembleDebug from this
     worktree, copies the APK to $env:USERPROFILE\Downloads\byrdman-debug.apk and
     opens Explorer on it. No emulator is touched.
 
@@ -81,10 +81,10 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$GameDir = Join-Path $RepoRoot 'android-game'
+$GameDir = $RepoRoot  # the Gradle build is at the repo root
 $Gradlew = Join-Path $GameDir 'gradlew.bat'
 $Lease = Join-Path $PSScriptRoot 'emulator-lease.ps1'
-# No applicationIdSuffix in app/build.gradle.kts: debug and release share this id.
+# No applicationIdSuffix in androidApp/build.gradle.kts: debug and release share this id.
 $ApplicationId = 'com.jaypetez.byrdman'
 $FallbackActivity = "$ApplicationId/$ApplicationId.MainActivity"
 $BootTimeoutSeconds = 300
@@ -127,12 +127,12 @@ function Resolve-SdkRoot {
     }
     $default = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
     if (Test-Path -LiteralPath $default) { return $default }
-    Fail "Cannot locate the Android SDK. Set ANDROID_HOME, or copy android-game/local.properties from the main checkout."
+    Fail "Cannot locate the Android SDK. Set ANDROID_HOME, or copy local.properties from the main checkout."
 }
 
 function Invoke-Gradle([string[]]$Tasks) {
     if (-not (Test-Path -LiteralPath (Join-Path $GameDir 'local.properties'))) {
-        Write-Host "    android-game/local.properties is missing (it is gitignored); copy it from C:\git\byrdman\android-game." -ForegroundColor Yellow
+        Write-Host "    local.properties is missing (it is gitignored); copy it from the main checkout's root, C:\git\byrdman." -ForegroundColor Yellow
     }
     Write-Step "gradlew $($Tasks -join ' ')"
     Push-Location $GameDir
@@ -172,8 +172,8 @@ function Wait-ForBoot {
 # --- the owner hand-off: an APK in Downloads --------------------------------
 
 if ($Apk) {
-    Invoke-Gradle @(':app:assembleDebug')
-    $built = Join-Path $GameDir 'app\build\outputs\apk\debug\app-debug.apk'
+    Invoke-Gradle @(':androidApp:assembleDebug')
+    $built = Join-Path $GameDir 'androidApp\build\outputs\apk\debug\androidApp-debug.apk'
     if (-not (Test-Path -LiteralPath $built)) { Fail "Gradle succeeded but $built is missing." }
     $dest = Join-Path $env:USERPROFILE 'Downloads\byrdman-debug.apk'
     Copy-Item -LiteralPath $built -Destination $dest -Force
@@ -223,7 +223,7 @@ if ($SkipBuild) {
     # installDebug targets ANDROID_SERIAL; without it AGP installs to every attached device.
     $previous = $env:ANDROID_SERIAL
     $env:ANDROID_SERIAL = $target
-    try { Invoke-Gradle @(':app:installDebug') } finally { $env:ANDROID_SERIAL = $previous }
+    try { Invoke-Gradle @(':androidApp:installDebug') } finally { $env:ANDROID_SERIAL = $previous }
 }
 
 # --- launch ----------------------------------------------------------------
