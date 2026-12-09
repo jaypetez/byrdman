@@ -1,0 +1,13 @@
+; The credits flight (batch 40, #115): the one special stage "credits", the format of stages.txt.
+; Played after the ending panels, and from the World 10 map's CREDITS button. One long glider ride
+; through a section for each world in order (credits_1 to credits_10); the app draws each in that
+; world's backdrop and time of day, ending at sunrise over the Clockwork Tower (looks only). Never in
+; the stage list: no stars, feathers, target time, remix, Endless, daily or missions (CreditsTest).
+
+=== credits The Credits
+backdrop: rolling_hills
+look: noon none
+start credits_takeoff
+credits_1 credits_2 credits_3 credits_4 credits_5
+credits_6 credits_7 credits_8 credits_9 credits_10
+credits_landing finish

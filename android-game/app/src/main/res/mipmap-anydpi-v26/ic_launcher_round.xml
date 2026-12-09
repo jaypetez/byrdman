@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon (#166): sky blue behind Byrdman's face, full size in any mask (round,
+     squircle), plus a one-colour layer for themed icons (Android 13+). minSdk 26: every
+     supported Android draws adaptive icons, so there is no legacy fallback. The -v26 folder
+     qualifier is what aapt needs to accept an adaptive icon, although lint calls it unneeded. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/byrdman_sky" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>

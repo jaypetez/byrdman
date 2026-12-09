@@ -1,0 +1,47 @@
+# Byrdman
+
+A side-scrolling platformer for phones: Byrdman, a round bird in a red scarf who can't quite fly,
+runs through ten worlds of tile-built stages and their bosses.
+
+- **Android:** on Google Play (free to try; one in-app purchase, "Full Flight", unlocks the rest).
+- **iOS:** in progress. The plan is to share the game simulation (`android-game/core`) through
+  Kotlin Multiplatform and write a native iOS frontend. See `android-game/research/IOS.md`.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `android-game/core` | The game itself: a pure, deterministic, headless Kotlin simulation, plus all its tests. No Android code. |
+| `android-game/app` | The Android app: drawing, input, audio, saves and Play Billing. |
+| `android-game/DESIGN.md` | Design decisions. |
+| `android-game/ROADMAP.md` | Batches of work, with checkboxes. |
+| `android-game/research/` | Research notes behind each decision. |
+| `.claude/` | The Claude Code agents, skills and hooks used to build the game. See `CLAUDE.md`. |
+
+## Build and test
+
+You need JDK 21 and the Android SDK. From `android-game/`:
+
+```sh
+./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+```
+
+Release builds need the maintainer's upload key and Play licence key, which are not in this repo.
+Debug builds use a fake store and never contact Google Play.
+
+## History
+
+This repo starts from a fresh history. Earlier development, including the issues and pull
+requests that `#123`-style references in the code and docs point to, happened in a private
+repository. A `#N` here before this repo's first commit does **not** mean this repo's issue N.
+
+## Licence
+
+- **Code:** GNU General Public License v3.0 or later (`LICENSE`). This includes the pixel art,
+  which is drawn in code.
+- **Name and brand:** "Byrdman", the logo, the launcher icon and the store graphics are not
+  licensed for reuse. If you ship a fork, give it a different name and icon. See `NOTICE.md`.
+- **Third-party assets:** Kenney's art and the music and sound packs are CC0. The store graphic's
+  font is under Apache-2.0. See `android-game/CREDITS.md`.
+
+Contributions are welcome. Please read `CONTRIBUTING.md` first.

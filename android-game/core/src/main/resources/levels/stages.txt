@@ -1,0 +1,639 @@
+; Stages: "=== <id> <name>", then the chunk names in order (any number per line).
+; An optional "look: <time> <weather>" line right after the header sets the time of day and weather
+; (drawing only). Times: dawn noon sunset dusk night. Weather: none rain storm fog leaves petals
+; snow blizzard fireflies sandstorm haze. No two stages in a world share a look; without a line a stage is "noon none".
+; An optional "backdrop: <name>" line (also before the chunks) names the stage's parallax scenery
+; set (drawing only; the names are in core StageBackdrop.NAMES). Each stage in a world has its own;
+; without a line a stage is "rolling_hills".
+; 0-x are training stages (0-1 teaches every move), each with 3 big coins; worlds 1 and 2 follow.
+
+=== 0-1 Training Ground
+backdrop: village
+look: noon none
+start flat gap2 spikes1 coins_arc gap3 spikes2 big_coin_high
+oneway_steps step_up flat
+checkpoint
+seeds breakable_wall flat low_ceiling big_coin_ledge
+pit_platform ceiling_spikes spikes3 big_coin_slide gap4
+finish
+
+=== 0-2 Obstacle Course
+backdrop: ruins
+look: dawn petals
+start flat spring_wall boost_gap crumble_bridge bc_spring
+checkpoint
+mover_gap lift_pit saws saw_moving flat bc_crumble_steps
+checkpoint
+crusher mace rockfall updraft_shaft bc_mover
+finish
+
+=== 0-3 Critters
+backdrop: cavern
+look: sunset leaves
+start flat flyers squirrel heart big_coin_high
+checkpoint
+diver hover_pit cannon shield_spikes bc_guarded
+checkpoint
+magnet_coins rapid_walls flyers cannon bc_pit_arc
+finish
+
+; ------------------------------------------------------------------ World 1: Meadow
+; Gentle: gaps, spikes, steps, a few critters. Each stage hides 3 big coins and has two
+; checkpoints, about a third of the way apart. 1-5 is the crow.
+
+=== 1-1 Meadow Path
+backdrop: rolling_hills
+look: noon petals
+start flat coins_arc gap2 flat spikes1 log_hops coins_arc gap2 big_coin_high
+flat spikes1 step_up coins_arc thorn_run seeds
+checkpoint
+flat spikes2 gap2 log_hops oneway_steps flat bc_tunnel_choice
+coins_arc gap3 spikes1 stairs thorn_run heart
+checkpoint
+coins_arc spikes2 log_hops gap3 oneway_steps bc_pit_arc coins_arc
+step_up gap2 spikes2 thorn_run flat
+finish
+
+=== 1-2 Clover Hills
+backdrop: lakeside
+look: dawn fog
+start flat gap2 stairs spikes2 log_hops gap3 coins_arc big_coin_ledge
+oneway_steps thorn_run seeds breakable_wall spikes2 step_up
+checkpoint
+crumble_bridge flyers coins_arc gap3 log_hops spikes2 bc_double_high
+stairs gap4 thorn_run squirrel spikes3 heart
+checkpoint
+low_ceiling crumble_bridge coins_arc bc_spring gap3 log_hops spikes1
+flyers step_up gap4 thorn_run spikes3 flat
+finish
+
+=== 1-3 Windy Ridge
+backdrop: windy_cliffs
+look: sunset leaves
+start flat spring_wall breeze log_hops updraft_shaft spikes2 big_coin_slide
+seeds breakable_wall headwind double_gap flyers spikes3
+checkpoint
+crumble_bridge saws bc_tower gusty_gap squirrel log_hops pit_platform
+checkpoint
+glider_cliffs heart
+updraft_shaft diver crosswind bc_crumble_steps thorn_run double_gap
+spike_platform flyers gap4 flat
+finish
+
+=== 1-4 Crow's Lookout
+backdrop: farmland
+look: dusk rain
+start flat double_gap squirrel bc_mover log_hops spike_gap flyers gap4
+seeds rapid_walls thorn_run pit_platform diver double_gap
+checkpoint
+crumble_bridge saws spring_wall flyers bc_double_high
+checkpoint
+bubble_lookout squirrel stairs spike_platform heart
+diver double_gap mover_gap thorn_run big_coin_ledge flyers spike_gap
+updraft_shaft squirrel pit_platform gap3 log_hops flat
+finish
+
+=== 1-5 The Giant Crow
+backdrop: crow_crags
+look: night storm
+start flat gap2 log_hops big_coin_high spikes2 flyers gap3 thorn_run
+oneway_steps bc_pit_arc squirrel double_gap heart stairs
+checkpoint
+spike_gap flyers log_hops bc_spring gap3 thorn_run seeds flat
+checkpoint
+crow_arena
+finish
+
+; ------------------------------------------------------------------ World 2: Forest
+; Darker and busier: more critters, saws, crushers and moving platforms. 2-5 is the owl.
+
+=== 2-1 Forest Edge
+backdrop: forest_edge
+look: noon leaves
+start flat canopy gap3 squirrel thorn_run bc_guarded flyers log_hops
+spike_gap hover_pit canopy double_gap seeds
+checkpoint
+diver squirrel saws big_coin_ledge flyers spike_gap canopy gap4
+diver crumble_bridge flyers squirrel heart
+checkpoint
+canopy flyers double_gap bc_pit_arc squirrel thorn_run saws spike_gap
+diver canopy squirrel_steps flyers flat
+finish
+
+=== 2-2 Mossy Hollow
+backdrop: mossy_hollow
+look: dawn fog
+start flat canopy squirrel_steps bc_tunnel_choice flyers mover_gap thorn_run
+diver hover_pit spikes2 seeds cannon
+checkpoint
+canopy saw_moving squirrel bc_spring lift_pit flyers spikes3 crumble_bridge
+shield_spikes cannon diver squirrel heart
+checkpoint
+mace flyers big_coin_slide spike_gap hover_pit canopy saws double_gap
+squirrel_steps diver cannon diver_gap flat
+finish
+
+=== 2-3 Thorn Thicket
+backdrop: thorn_thicket
+look: sunset rain
+start flat thorn_run canopy squirrel bc_tower saws spike_platform diver_gap
+hover_pit crusher flyers spike_gap seeds rapid_walls
+checkpoint
+mover_gap squirrel bc_mover cannon rising_creek diver
+lift_pit flyers ceiling_spikes heart crumble_bridge
+checkpoint
+mace flood_ledges big_coin_high squirrel_steps crusher double_gap cannon
+diver saws flyers spike_platform flat
+finish
+
+=== 2-4 Deepwood
+backdrop: deepwood
+look: dusk fireflies
+start lights_out canopy cannon dawn bc_crumble_steps diver crusher squirrel_steps
+mover_gap flyers spike_gap hover_pit mace saw_moving
+checkpoint
+shield_spikes cannon bc_guarded lift_pit squirrel rockfall canopy
+crusher diver ceiling_spikes heart flyers spike_platform
+nightfall
+mace bc_double_high hover_pit cannon saws mover_gap squirrel_steps diver_gap
+crusher canopy spike_gap updraft_shaft flyers double_gap flat
+finish
+
+=== 2-5 The Great Owl
+backdrop: owl_ruins
+look: night storm
+start flat canopy squirrel_steps bc_tower diver spike_gap hover_pit
+flyers canopy saws double_gap heart flat
+checkpoint
+cannon bc_guarded squirrel spike_gap crumble_bridge bc_mover seeds flat
+checkpoint
+owl_arena
+finish
+
+; ------------------------------------------------------------------ World 3: Snowy Peaks
+; Tighter again: snowball throwers (squirrels), hawks (divers), falling icicles (rocks), thin
+; ice (crumbling) and cannons, back to back. 3-5 is the snow hawk.
+
+=== 3-1 Frosty Foothills
+backdrop: pine_ridge
+look: noon snow
+start flat snow_drifts snowball_alley bc_peak hawk_pass thin_ice blizzard
+icefall seeds canopy diver cannon
+checkpoint
+glacier_steps squirrel bc_guarded flyers snow_drifts hover_pit
+cannon_ridge diver spikes2 heart saws
+checkpoint
+board_slope bc_pit_arc snowball_alley diver icefall canopy
+hawk_pass flat
+finish
+
+=== 3-2 Icicle Caverns
+backdrop: ice_cavern
+look: dawn snow
+start flat icefall cannon_ridge ceiling_spikes bc_updraft hawk_pass mace
+snowball_alley ice_rink seeds blizzard
+checkpoint
+crusher squirrel_steps glacier_steps diver ice_gap flyers
+bc_tunnel_choice icefall hover_pit heart diver
+checkpoint
+saw_moving snowball_alley bc_double_high blizzard mover_gap cannon icefall
+ice_spikes diver_gap crusher snow_drifts flat
+finish
+
+=== 3-3 Avalanche Pass
+backdrop: snow_peaks
+look: sunset blizzard
+start flat diver rockfall cannon_ridge bc_spring blizzard
+thin_ice snowball_alley seeds mace
+checkpoint
+avalanche icefall bc_crumble_steps hawk_pass diver cannon
+blizzard heart
+checkpoint
+crusher snowball_alley bc_peak icefall hover_pit blizzard
+saw_moving diver cannon_ridge avalanche_run flat
+finish
+
+=== 3-4 Hawk's Summit
+backdrop: frozen_lake
+look: dusk fog
+start flat cannon_ridge hawk_pass bc_mover icefall snowball_alley mace
+blizzard thin_ice seeds squirrel diver
+checkpoint
+crusher blizzard glacier_steps bc_updraft diver cannon lift_pit
+snowball_alley icefall heart
+checkpoint
+saw_moving hawk_pass bc_guarded snowball_alley mover_gap blizzard icefall
+cannon_ridge thin_ice diver flat
+finish
+
+=== 3-5 The Snow Hawk
+backdrop: storm_summit
+look: night blizzard
+start flat snow_drifts hawk_pass bc_peak blizzard icefall thin_ice
+snowball_alley seeds glacier_steps heart
+checkpoint
+cannon_ridge bc_pit_arc squirrel_steps diver bc_updraft seeds flat
+checkpoint
+hawk_arena
+finish
+
+; ------------------------------------------------------------------ World 4: Desert canyon
+; Quicksand, cacti, scorpions, tumbleweeds and sandstorm gusts. 4-1 meets each one gently, alone,
+; before they are mixed. 4-5 is the vulture.
+
+=== 4-1 Dune Sea
+backdrop: dunes
+look: noon haze
+start flat dunes quicksand_intro coins_arc cactus_intro bc_mesa scorpion_intro
+seeds tumbleweed_intro sand_gust flyers
+checkpoint
+dunes quicksand_bed cactus_row bc_quicksand scorpion_den gap3 tumble_run heart
+checkpoint
+canyon_gaps cactus_row quicksand_cactus bc_cactus scorpion_den diver_gap tumbleweed_intro flat
+finish
+
+=== 4-2 Quicksand Flats
+backdrop: oasis
+look: dawn none
+start flat quicksand_bed cactus_garden bc_quicksand scorpion_den mesa_scorpions seeds
+quicksand_cactus flyers
+checkpoint
+quicksand_steps tumble_scorpion bc_mesa crusher canyon_gaps quicksand_bed diver_gap heart
+checkpoint
+saws bc_cactus tumble_run spike_gap quicksand_steps cannon flat
+finish
+
+=== 4-3 Sandstorm Canyon
+backdrop: canyon_walls
+look: sunset sandstorm
+start flat sand_gust cart_canyon bc_cactus scorpion_den tumble_run seeds
+checkpoint
+mesa_steps dust_devil quicksand_cactus bc_quicksand cactus_garden sand_gust diver_gap heart
+checkpoint
+tail_gust tumble_scorpion bc_mesa canyon_gaps dust_devil mesa_scorpions flat
+finish
+
+=== 4-4 Vulture's Mesa
+backdrop: mesa
+look: dusk haze
+start flat mesa_steps tumble_scorpion bc_mesa cactus_garden hover_pit quicksand_steps seeds
+diver_gap
+checkpoint
+mesa_scorpions mace bc_cactus quicksand_bed canyon_gaps tumble_run cannon heart
+checkpoint
+saw_moving quicksand_cactus bc_quicksand mesa_steps dust_devil scorpion_den mover_gap flat
+finish
+
+=== 4-5 The Vulture
+backdrop: vulture_roost
+look: night sandstorm
+start flat dunes quicksand_bed bc_cactus scorpion_den heart tumble_scorpion
+checkpoint
+tumble_run bc_mesa cactus_garden bc_quicksand seeds flat
+checkpoint
+vulture_arena
+finish
+
+; ------------------------------------------------------------------ World 5: Volcano
+; Lava pools, rising lava, fire spouts, crumbling basalt and fire bats. 5-1 meets each one gently,
+; alone, before its first checkpoint; 5-2 to 5-4 mix them with the older hazards. 5-5 is the phoenix.
+
+=== 5-1 Lava Fields
+backdrop: lava_fields
+look: noon ash
+start flat lava_intro coins_arc spout_intro bc_lava firebat_intro seeds basalt_intro flat
+lava_rise flat
+checkpoint
+lava_pools spout_row bc_spout firebat_pair heart basalt_bridge diver_gap lava_spout flat
+checkpoint
+lava_steps firebat_lava bc_basalt spout_ledges seeds basalt_steps flyers flat
+finish
+
+=== 5-2 Obsidian Cliffs
+backdrop: obsidian_cliffs
+look: dawn embers
+start flat lava_pools spout_row bc_spout crusher firebat_lava seeds basalt_bridge
+checkpoint
+lava_steps saws firebat_pair bc_lava spout_ledges diver_gap heart lava_spout
+checkpoint
+basalt_steps mace bc_basalt firebat_pair firebat_lava spike_gap seeds spout_row flat
+finish
+
+=== 5-3 Smoking Cone
+backdrop: smoking_cone
+look: sunset ash
+start flat spout_row lava_pools bc_basalt firebat_pair seeds magma_climb
+checkpoint
+basalt_bridge saw_moving lava_steps bc_spout spout_ledges rockfall heart
+checkpoint
+firebat_lava lava_spout bc_lava basalt_steps cannon spout_row flat
+finish
+
+=== 5-4 Magma Cave
+backdrop: magma_cave
+look: dusk embers
+start flat basalt_steps spout_row bc_lava firebat_pair lava_spout seeds
+checkpoint
+lava_rise mover_gap spout_ledges bc_spout firebat_lava basalt_bridge heart
+checkpoint
+lava_pools cart_magma bc_basalt firebat_pair lava_steps spout_row flat
+finish
+
+=== 5-5 The Phoenix
+backdrop: phoenix_nest
+look: night embers
+start diver_gap lava_pools spout_row bc_lava firebat_lava heart
+checkpoint
+basalt_bridge bc_spout spout_ledges bc_basalt seeds lava_spout
+checkpoint
+phoenix_arena
+finish
+
+; ------------------------------------------------------------------ World 6: Sky castle
+; Bouncy clouds, castle ramparts, lightning and gusts, high over a sea of cloud (every gap is a long
+; fall). 6-1 meets each one gently, alone, before its first checkpoint; 6-2 to 6-4 mix them, with
+; the sky's own harder pieces (rampart_hops, gust_islands, cloud_perch, bolt_hops) and at most one
+; older critter piece a stage. 6-5 is the Thunder Hawk.
+
+=== 6-1 Cloud Sea
+backdrop: cloud_sea
+look: noon wisps
+start flat cloud_intro coins_arc rampart_intro bc_cloud lightning_intro seeds gust_intro flat
+checkpoint
+cloud_hops rampart_walk bc_lightning lightning_row heart storm_gap gust_islands cloud_ledges diver_gap
+checkpoint
+rampart_towers lightning_rampart bc_rampart rampart_hops seeds gust_gaps cloud_perch bolt_hops flat
+finish
+
+=== 6-2 Floating Isles
+backdrop: floating_isles
+look: dawn wisps
+start flat cloud_hops lightning_row bc_rampart rampart_walk seeds gust_cloud bolt_hops
+checkpoint
+storm_gap glider_isles cloud_ledges bc_cloud heart hawk_pass cloud_perch
+checkpoint
+rampart_towers gust_gaps bc_lightning rampart_hops cloud_lightning gust_islands seeds flat
+finish
+
+=== 6-3 Castle Towers
+backdrop: castle_towers
+look: sunset fog
+start flat rampart_towers lightning_rampart bc_rampart cloud_ledges seeds cannon gust_islands
+checkpoint
+rampart_walk storm_gap bc_cloud gust_gaps heart cloud_perch cloud_hops diver_gap
+checkpoint
+lightning_row rampart_hops bc_lightning cloud_lightning bolt_hops saws seeds flat
+finish
+
+=== 6-4 Storm Front
+backdrop: storm_front
+look: dusk storm
+start flat lightning_row gust_gaps bc_lightning storm_gap seeds cloud_lightning rampart_hops
+checkpoint
+gust_cloud rampart_walk bc_cloud lightning_rampart heart
+checkpoint
+bubble_storm
+cloud_hops gust_islands bc_rampart hawk_pass bolt_hops mace cloud_perch seeds flat
+finish
+
+=== 6-5 The Thunder Hawk
+backdrop: eagle_spire
+look: night storm
+start flat bolt_hops lightning_row bc_cloud rampart_hops heart
+checkpoint
+bc_rampart cloud_perch bc_lightning lightning_rampart diver_gap coins_arc seeds
+checkpoint
+eagle_arena
+finish
+
+; ------------------------------------------------------------------ World 7: Night city
+; Rooftops at night: chimneys and their smoke, pigeons, neon signs drifting over the gaps, and
+; lamplit darkness. 7-1 meets each one gently, alone, before its first checkpoint; 7-2 to 7-4 mix
+; them, with the night's own harder pieces (roof_hops, chimney_gap, pigeon_gap, smoke_gap,
+; and dark_ledges in the dark) and at most one older critter piece a stage. 7-5 is
+; the giant bat, the last boss, on a lamplit roof (not dark).
+
+=== 7-1 Rooftop Run
+backdrop: city_skyline
+look: sunset none
+start flat roof_gap coins_arc chimney_intro pigeon_intro seeds smoke_intro flat neon_intro
+lamplight_intro lamps_out bc_billboard
+checkpoint
+smoke_gap bc_chimney roof_hops heart neon_gap chimney_gap pigeon_chimney
+checkpoint
+neon_hop bc_neon dark_roofs dark_ledges dark_chimneys lamps_out pigeon_gap diver_gap flat
+finish
+
+=== 7-2 Chimney Tops
+backdrop: rooftops
+look: dusk fog
+start flat chimney_row bc_chimney roof_hops seeds pigeon_roof pigeon_chimney neon_gap
+checkpoint
+chimney_row bc_billboard neon_hop pigeon_roof
+checkpoint
+cart_rooftops heart chimney_gap roof_steps
+pigeon_chimney smoke_gap bc_neon pigeon_gap neon_gap hawk_pass seeds chimney_gap flat
+finish
+
+=== 7-3 Lamplit Alleys
+backdrop: alleys
+look: midnight fog
+start flat bc_billboard dark_roofs dark_ledges dark_chimneys lamps_out neon_gap
+checkpoint
+chimney_row neon_hop bc_chimney pigeon_gap smoke_gap heart chimney_gap roof_hops diver_gap
+checkpoint
+dark_roofs dark_chimneys dark_ledges lamps_out bc_neon chimney_gap smoke_gap flat
+finish
+
+=== 7-4 Neon District
+backdrop: neon_district
+look: dawn rain
+start flat neon_gap bc_neon neon_hop seeds roof_hops
+checkpoint
+dark_roofs dark_chimneys dark_ledges lamps_out pigeon_roof bc_chimney pigeon_chimney heart neon_gap
+neon_hop bc_billboard chimney_gap
+checkpoint
+glider_neon smoke_gap roof_steps hawk_pass flat
+finish
+
+=== 7-5 The Giant Bat
+backdrop: bell_tower
+look: night rain
+start flat neon_gap bc_chimney roof_hops heart
+checkpoint
+bc_neon chimney_gap bc_billboard smoke_gap seeds pigeon_gap pigeon_chimney coins_arc flat
+checkpoint
+bat_arena
+finish
+
+; ------------------------------------------------------------------ World 8: Coral reef
+; Under the sea and over the sand: swim sections ($ to !) where a tap swims up and you sink slowly,
+; currents, air bubbles, jellyfish and pufferfish, and coral heads and tide pools on the sand. 8-1
+; meets each one gently, alone, before its first checkpoint; 8-2 to 8-4 mix them with the reef's
+; own harder pieces. 8-5 is the giant hermit crab, on foot in its tide pool (no water there).
+
+=== 8-1 Sunlit Shallows
+backdrop: sunlit_reef
+look: dawn bubbles
+start flat swim_intro current_intro bubble_intro jelly_intro puffer_intro
+checkpoint
+coral_heads bc_bubble seeds coral_hops bc_coral shell_hops
+checkpoint
+jelly_garden tide_pools bc_grotto coral_gap flat
+finish
+
+=== 8-2 Kelp Currents
+backdrop: kelp_forest
+look: noon plankton
+start flat reef_shallows current_jellies bc_coral seeds puffer_reef
+checkpoint
+coral_arch tide_pools bc_bubble heart jelly_curtain coral_heads
+checkpoint
+urchin_lane coral_gap bc_jelly coral_hops reef_steps flat
+finish
+
+=== 8-3 Jellyfish Drift
+backdrop: coral_garden
+look: sunset bubbles
+start flat jelly_curtain coral_gap bc_grotto seeds current_jellies
+checkpoint
+puffer_reef coral_hops bc_coral heart coral_arch reef_shallows
+checkpoint
+bubble_wall reef_steps bc_jelly coral_heads tide_pools flat
+finish
+
+=== 8-4 Puffer Grotto
+backdrop: deep_reef
+look: dusk plankton
+start flat puffer_reef coral_hops bc_jelly seeds urchin_lane coral_gap
+checkpoint
+current_jellies tide_pools bc_grotto heart jelly_curtain shell_hops
+checkpoint
+coral_heads bc_bubble reef_steps flat
+finish
+
+=== 8-5 The Giant Crab
+backdrop: crab_cove
+look: night bubbles
+start flat coral_hops tide_pools bc_coral heart
+checkpoint
+bc_tidepool reef_shallows bc_shell seeds coral_heads reef_steps flat
+checkpoint
+crab_arena
+finish
+
+; ------------------------------------------------------------------ World 9: Moon
+; Under the Moon's low gravity (every stage's `gravity: low`): long, floaty jumps over craters,
+; fuel cans that fire a jet burst, meteor showers that fall with a shadow first, and rovers. 9-1
+; meets each alone before its first checkpoint; 9-2 to 9-4 mix them; 9-5 is the giant UFO.
+
+=== 9-1 Sea of Tranquility
+backdrop: earthrise
+look: dawn stardust
+gravity: low
+start flat moon_walk crater_intro fuel_intro meteor_intro rover_intro
+checkpoint
+crater_rims bc_crater seeds crater_hops rover_crater bc_fuel meteor_crater
+checkpoint
+rim_hops bc_meteor rock_craters rover_ledges flat
+finish
+
+=== 9-2 Crater Fields
+backdrop: crater_plains
+look: noon none
+gravity: low
+start flat crater_hops meteor_crater bc_crater seeds rover_crater crater_rims
+checkpoint
+dust_bridge cave_hops bc_rover heart meteor_rover
+checkpoint
+rim_hops big_crater bc_fuel rock_craters rover_ledges flat
+finish
+
+=== 9-3 Meteor Shower
+backdrop: star_fields
+look: dusk stardust
+gravity: low
+start flat meteor_shower crater_hops bc_meteor seeds meteor_rover rim_steps
+checkpoint
+rover_crater cave_hops bc_crater heart meteor_shower big_crater dust_bridge
+checkpoint
+rim_hops crater_ceiling bc_rover shelf_hops moon_base flat
+finish
+
+=== 9-4 Moon Base
+backdrop: lunar_base
+look: sunset none
+gravity: low
+start flat moon_base rim_hops bc_rover seeds crater_ceiling shelf_hops
+checkpoint
+cave_hops crater_rims bc_fuel heart rover_crater meteor_shower
+checkpoint
+crater_hops dust_bridge bc_meteor meteor_rover big_crater flat
+finish
+
+=== 9-5 The Giant UFO
+backdrop: ufo_sky
+look: midnight stardust
+gravity: low
+start flat meteor_rover bc_crater heart
+checkpoint
+bc_rover rim_hops bc_meteor seeds crater_rims rover_crater flat
+checkpoint
+ufo_arena
+finish
+
+; ------------------------------------------------------------------ World 10: Clockwork Tower
+; The last world, up the great clock tower from sunset to the darkest night: conveyor belts and
+; wind-up beetles in the gardens (10-1, the gentlest), gears and steam pistons in the works, pendulums
+; and cuckoos in the hall, bells and toy-soldier drummers at the top, and the Mecha Crow King on the
+; clock face. Each stage features one or two of the tower's things, a light mix in 10-4.
+
+=== 10-1 Clock Gardens
+backdrop: clock_gardens
+look: sunset leaves
+start flat clock_path belt_intro beetle_intro belt_back_intro bc_beetle
+checkpoint
+belt_gap bc_belt seeds hedge_steps beetle_belts
+checkpoint
+garden_hops belt_hops bc_hedge flat
+finish
+
+=== 10-2 Gear Works
+backdrop: gear_works
+look: dusk none
+start flat gear_intro piston_intro gear_hops bc_piston
+checkpoint
+piston_row gear_pair seeds bc_gear piston_ceiling
+checkpoint
+piston_belts pipe_hops bc_belt piston_steps flat
+finish
+
+=== 10-3 Pendulum Hall
+backdrop: pendulum_hall
+look: night none
+start flat pendulum_intro cuckoo_intro flat belt_cuckoos bc_cuckoo
+checkpoint
+flat pendulum_cuckoo seeds flat bc_gear
+checkpoint
+bc_pendulum cuckoo_steps cuckoo_hall flat flat
+finish
+
+=== 10-4 Bell Tower Top
+backdrop: bell_tower_top
+look: midnight fog
+start flat bell_intro drummer_intro tower_mix bc_bell
+checkpoint
+drummer_ledges bell_drummers seeds bc_drummer
+checkpoint
+rafter_hops bell_hops bc_cuckoo flat
+finish
+
+=== 10-5 The Mecha Crow King
+backdrop: clock_face
+look: stopped none
+start flat bc_belt heart
+checkpoint
+bc_piston garden_hops seeds bc_drummer flat
+checkpoint
+king_arena
+finish

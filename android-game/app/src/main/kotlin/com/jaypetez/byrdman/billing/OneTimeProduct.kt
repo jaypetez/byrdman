@@ -1,0 +1,317 @@
+package com.jaypetez.byrdman.billing
+
+/** Whether the player owns a one-time product (Full Flight, the Supporter Pack). */
+enum class Entitlement {
+    /** Not bought (or refunded, or revoked). */
+    NONE,
+
+    /** Bought, but the payment hasn't gone through yet (cash at a shop, a slow card): nothing unlocks yet. */
+    PENDING,
+
+    /** Bought and paid for, or granted by Play Pass. */
+    OWNED,
+}
+
+/**
+ * What tells one product apart: its Play Console id, the preferences file its entitlement lives
+ * in, and the lines the player sees about it.
+ */
+class ProductInfo(
+    /** The in-app product's id in Play Console (a one-time, non-consumable product). */
+    val id: String,
+    /** Its own preferences file: never `byrdman.xml`, and left out of backup (`res/xml`). */
+    val prefs: String,
+    /** "Full Flight", "Supporter Pack". */
+    val name: String,
+    /** Shown when it is bought (or a pending payment goes through). */
+    val thanks: String,
+    /** Shown while its payment is pending. */
+    val pending: String,
+    /** Shown when a restore can't reach Google Play. */
+    val offline: String,
+) {
+    /** Neutral: an empty answer may only mean another account, or Play signed out. */
+    val notFound = "$name wasn't found on this Google account."
+    val restored = "$name restored."
+}
+
+/**
+ * One non-consumable product the player may own, kept in sync with the [store]. Full Flight
+ * ([FullFlight]) and the Supporter Pack ([SupporterPack]) are each one of these, with their own
+ * [ProductInfo] and their own preferences file.
+ *
+ * - **Stored:** in [saved], the product's own preferences file, which is left out of Android backup
+ *   and device transfer (`res/xml`), so a restored backup can't carry it to another account or phone.
+ * - **Offline:** the stored flag is trusted until the store answers, so it works with no network.
+ *   A store that doesn't answer changes nothing.
+ * - **Re-checked:** [refresh] on every resume asks the store for the purchases it holds. Play's
+ *   answer comes from its cache for the signed-in account, so one empty answer proves little (Play
+ *   signed out, its data cleared, another account on a family phone). An owned product is cleared
+ *   (refunded or revoked) only after [MISSES_TO_CLEAR] empty answers in a row, counted at most once
+ *   per app session; any answer with it resets the count. A check sent before the latest purchase
+ *   update is ignored (Play's cache may not hold the new purchase yet).
+ * - **Acknowledged:** every paid purchase the store reports unacknowledged is acknowledged (Play
+ *   refunds it after three days otherwise). It is granted first, as Play advises; an acknowledge
+ *   that fails is retried on the next check.
+ * - **Pending:** a pending purchase grants nothing until the store reports it paid. It is
+ *   remembered (offline, BUY stays "payment pending"), but never grants anything.
+ * - **Only its own:** every purchase for another product id is ignored, so buying one product
+ *   never grants another.
+ * - **Play Pass:** a Play Pass subscriber gets the product as a purchase, so nothing else is needed.
+ * - **Lapsed:** an owned product cleared by the checks is remembered ([lapsed], saved), so later
+ *   sessions still say it wasn't found and point to RESTORE (issue #218), until it is owned again.
+ * - **Off sale:** with [onSale] false (the Supporter Pack for 1.0, #132) the price is never asked
+ *   for and the purchase sheet never opens; an owner's entitlement is still checked and kept.
+ */
+open class OneTimeProduct(
+    val info: ProductInfo,
+    private val store: Store,
+    private val saved: KeyValue,
+    /** Sold now: false keeps the product dormant (no price query, no purchase sheet). */
+    val onSale: Boolean = true,
+) : Store.Listener {
+    var state: Entitlement = when {
+        saved.getBoolean(KEY_OWNED, false) -> Entitlement.OWNED
+        saved.getBoolean(KEY_PENDING, false) -> Entitlement.PENDING
+        else -> Entitlement.NONE
+    }
+        private set
+
+    /** Empty answers in a row while owned (saved: they count across sessions). */
+    val misses get() = saved.getString(KEY_MISSES)?.toIntOrNull() ?: 0
+
+    /** This session already counted an empty answer (one per session at most). */
+    private var missCounted = false
+
+    /** Bumped by every purchase update: a check sent before the latest one is ignored. */
+    private var updates = 0
+
+    /** The local price from the store, or null until it answers (or when it can't: offline). */
+    var price: String? = null
+        private set
+
+    /**
+     * It was owned here and the checks cleared it (refunded, or not on this Google account): kept
+     * across sessions until it is owned again (issue #218).
+     */
+    val lapsed get() = saved.getBoolean(KEY_LAPSED, false)
+
+    /**
+     * A short line about the last thing that happened (e.g. "Purchase cancelled"), or null. A lapsed
+     * product starts each session saying it wasn't found, so the way back (RESTORE) is pointed to.
+     */
+    var note: String? = if (lapsed && state == Entitlement.NONE) info.notFound else null
+        private set
+
+    /** The store answered a check since the last [refresh] (until then the stored flag is trusted). */
+    var verified = false
+        private set
+
+    private var started = false
+
+    /** Called (main thread) whenever [state], [price] or [note] may have changed. */
+    protected open fun changed() {}
+
+    /** Connects to the store. Call once, when the activity is created; the check itself is [refresh], on every resume. */
+    fun start() {
+        if (started) return
+        started = true
+        store.connect(this)
+    }
+
+    /**
+     * Asks the store again: what the player owns, and the price if it isn't known yet. Call on
+     * every resume, and from Settings' "restore purchase".
+     */
+    fun refresh() {
+        verified = false
+        val sentAt = updates
+        store.queryPurchases { purchases ->
+            if (sentAt != updates) {
+                // Sent before the latest purchase update: Play's cache may not have it yet.
+                // A failed purchase still waiting on its check asks again (#261).
+                if (note == CONFIRMING) refresh() else changed()
+            } else if (purchases == null) {
+                // Offline or Play unavailable: keep trusting the stored flag.
+                // A failed purchase's "checking again" ends here: the check couldn't run (#261).
+                if (note == CONFIRMING) note = UNAVAILABLE
+                changed()
+            } else {
+                verified = true
+                // A failed purchase's check found nothing (#261): it is over, so it stops saying it
+                // is checking. A purchase it found says thank you or pending instead ([settle]).
+                if (note == CONFIRMING) note = NOT_THROUGH
+                settle(purchases, fromCheck = true)
+            }
+        }
+        loadPrice()
+    }
+
+    /** Settings' "restore purchase": the same check, with a note on how it went. */
+    fun restore() {
+        note = CHECKING
+        changed()
+        val sentAt = updates
+        store.queryPurchases { purchases ->
+            if (sentAt != updates) {
+                // Overtaken by a purchase update: still "Checking Google Play...", so ask again
+                // rather than leave the note stuck there (#261's sibling).
+                if (note == CHECKING) restore() else changed()
+            } else if (purchases == null) {
+                // "Kept" only for what the player has; a non-owner is just told to try again.
+                note = if (state == Entitlement.OWNED) info.offline else OFFLINE
+                changed()
+            } else {
+                verified = true
+                settle(purchases, fromCheck = true)
+                note = when (state) {
+                    Entitlement.OWNED -> if (misses > 0) "${info.name} is kept for now. ${info.notFound}" else info.restored
+                    Entitlement.PENDING -> "Your payment is still pending."
+                    Entitlement.NONE -> info.notFound
+                }
+                changed()
+            }
+        }
+        loadPrice()
+    }
+
+    /** Loads the price if it isn't known yet (the purchase screen asks again each time it opens). Never off sale. */
+    fun loadPrice() {
+        if (price != null || !onSale) return
+        store.queryPrice(info.id) { p ->
+            price = p
+            changed()
+        }
+    }
+
+    /** Opens the purchase sheet. Does nothing once owned, while a payment is pending, or off sale. */
+    fun buy(): Boolean {
+        if (state != Entitlement.NONE || !onSale) return false
+        note = null
+        val opened = store.launchPurchase(info.id)
+        if (!opened) {
+            note = UNAVAILABLE
+            loadPrice()
+        }
+        changed()
+        return opened
+    }
+
+    override fun onPurchasesUpdated(answer: StoreAnswer, purchases: List<StorePurchase>) {
+        when (answer) {
+            StoreAnswer.OK -> {
+                updates++
+                settle(purchases, fromCheck = false)
+            }
+            StoreAnswer.CANCELLED -> note = CANCELLED
+            // Already bought (on another phone, or before a reinstall): check, which restores it.
+            StoreAnswer.ALREADY_OWNED -> {
+                refresh()
+                return
+            }
+            // An error can still come after a payment (a dropped connection): ask Play again.
+            StoreAnswer.FAILED -> {
+                note = CONFIRMING
+                changed()
+                refresh()
+                return
+            }
+        }
+        changed()
+    }
+
+    /**
+     * Applies what the store reported. A full check ([fromCheck]) without this product counts a
+     * miss (once per session); [MISSES_TO_CLEAR] in a row clear an owned one (refunded, revoked, or
+     * not on this account), and a pending payment that is gone is dropped at once (it granted
+     * nothing). An update from the purchase flow without it changes nothing.
+     */
+    private fun settle(purchases: List<StorePurchase>, fromCheck: Boolean) {
+        val mine = purchases.filter { it.productId == info.id }
+        val paid = mine.firstOrNull { it.state == PurchaseState.PURCHASED }
+        val next = when {
+            paid != null -> Entitlement.OWNED
+            mine.any { it.state == PurchaseState.PENDING } -> Entitlement.PENDING
+            fromCheck && state == Entitlement.OWNED -> {
+                if (!missCounted) {
+                    missCounted = true
+                    saved.putString(KEY_MISSES, (misses + 1).toString())
+                }
+                if (misses >= MISSES_TO_CLEAR) Entitlement.NONE else Entitlement.OWNED
+            }
+            fromCheck -> Entitlement.NONE
+            else -> state
+        }
+        // Found (paid or pending): the count starts again.
+        if (mine.any { it.state == PurchaseState.PURCHASED || it.state == PurchaseState.PENDING }) saved.putString(KEY_MISSES, null)
+        if (next == Entitlement.PENDING && state != Entitlement.PENDING) note = info.pending
+        if (next == Entitlement.OWNED && state != Entitlement.OWNED) note = info.thanks
+        // A pending payment that is gone (declined, cancelled in Play): say so, never "pending" (#213).
+        if (next == Entitlement.NONE && state == Entitlement.PENDING) note = DROPPED
+        if (next == Entitlement.NONE && state == Entitlement.OWNED) {
+            note = info.notFound
+            saved.putString(KEY_MISSES, null)
+            // Remembered: later sessions still point to RESTORE (#218).
+            saved.putBoolean(KEY_LAPSED, true)
+        }
+        if (next == Entitlement.OWNED && lapsed) saved.putBoolean(KEY_LAPSED, false)
+        set(next)
+        // Granted first, then acknowledged; a failure is retried on the next check.
+        if (paid != null && !paid.acknowledged) store.acknowledge(paid.token) {}
+        changed()
+    }
+
+    private fun set(next: Entitlement) {
+        state = next
+        // Owned grants; pending is remembered too (so BUY stays off offline) but never grants.
+        saved.putBoolean(KEY_OWNED, next == Entitlement.OWNED)
+        saved.putBoolean(KEY_PENDING, next == Entitlement.PENDING)
+    }
+
+    companion object {
+        const val KEY_OWNED = "owned"
+        const val KEY_PENDING = "pending"
+        const val KEY_MISSES = "misses"
+
+        /** It was owned here and the checks cleared it ([lapsed]). */
+        const val KEY_LAPSED = "lapsed"
+
+        /** Empty answers in a row, in separate sessions, before an owned product is cleared. */
+        const val MISSES_TO_CLEAR = 3
+
+        /** The purchase sheet was closed without buying. */
+        const val CANCELLED = "Purchase cancelled. Nothing was charged."
+
+        /** The purchase sheet couldn't open. */
+        const val UNAVAILABLE = "Google Play isn't available right now."
+
+        /** An error from the purchase flow: the purchases are checked again. */
+        const val CONFIRMING = "Couldn't confirm with Google Play. Checking again..."
+
+        /**
+         * A failed purchase whose check found nothing (#261): back to the buy button. It claims
+         * only what the app knows: never "nothing was charged" (the check sees one account).
+         */
+        const val NOT_THROUGH = "That didn't go through, so nothing was unlocked."
+
+        /**
+         * A pending payment that is gone (declined, or cancelled in Play): it granted nothing. It says
+         * only what the app knows: the check sees only the signed-in account, never "nothing was charged".
+         */
+        const val DROPPED = "The payment didn't go through, so nothing was unlocked. Google Play has the details."
+
+        /**
+         * Notes about one try at buying, that mean nothing once the purchase screen is left: the
+         * menus show them only on the screen they happened on, never in Settings (issue #213).
+         */
+        val TRANSIENT = setOf(CANCELLED, UNAVAILABLE, CONFIRMING, NOT_THROUGH)
+
+        fun isTransient(note: String?) = note in TRANSIENT
+
+        /** An offline restore for a product the player doesn't own: nothing claimed. */
+        const val OFFLINE = "Couldn't reach Google Play. Try again online."
+
+        /** What a restore says while it waits for Google Play. */
+        const val CHECKING = "Checking Google Play..."
+    }
+}

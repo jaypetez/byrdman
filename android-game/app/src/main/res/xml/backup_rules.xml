@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 11 and older: back up the save (stars, Endless best, settings) and the best-run ghosts, nothing else.
+    Only the files included here are backed up. The Full Flight unlock (full_flight.xml), the Supporter Pack (supporter_pack.xml) and the
+    debug build's fake store (fake_play.xml) are never included, so they are excluded (lint rejects an <exclude> outside an included path): a restored backup must not carry
+    the unlock to another account or phone (it is re-checked with Google Play instead).
+    The grown-up check's wrong-answer wait (grown_up_check.xml, #235) is never included either: it holds a
+    clock reading of this phone's boot, meaningless anywhere else, and a restore must not bring back a lockout.
+-->
+<full-backup-content>
+    <include domain="sharedpref" path="byrdman.xml" />
+    <include domain="file" path="ghosts/" />
+</full-backup-content>

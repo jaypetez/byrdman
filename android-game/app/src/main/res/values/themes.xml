@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Full screen, no action bar. The window is sky blue until the game's first frame (#166),
+         not black. -->
+    <style name="Theme.Byrdman" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/byrdman_sky</item>
+    </style>
+</resources>

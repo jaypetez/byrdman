@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Byrdman's face for the adaptive icon (#166): the old legacy icon's art without its sky disc,
+     on a 108 dp canvas, scaled so all of it sits inside the 66 dp safe circle in the middle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.25"
+        android:scaleY="1.25"
+        android:translateX="23.4"
+        android:translateY="22.75">
+        <path android:fillColor="#FAD23C" android:pathData="M14,12h18a6,6 0,0 1,6 6v14a6,6 0,0 1,-6 6h-18a6,6 0,0 1,-6 -6v-14a6,6 0,0 1,6 -6z" />
+        <path android:fillColor="#DC3232" android:pathData="M4,26h30v5h-30z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M28,19m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+        <path android:fillColor="#000000" android:pathData="M29.5,19m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+        <path android:fillColor="#F07828" android:pathData="M37,20l8,3l-8,3z" />
+    </group>
+</vector>

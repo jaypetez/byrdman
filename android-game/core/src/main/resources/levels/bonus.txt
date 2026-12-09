@@ -1,0 +1,88 @@
+; Secret bonus stages (batch 28): one per world, "<world>-B". The same format as stages.txt.
+; Each world's opens once every tier-1 feather of that world is found (the app decides).
+; Short (20-35 s) and full of coins, in the world's look (a backdrop of its set and one of its
+; weathers) with its gimmick, on chunks of their own (bonus_*: used by no other stage, never
+; tagged endless, so never in Endless, the daily or remix). No big coins, bosses, rides or
+; feathers; one checkpoint. BonusTest checks all of that, that the autopilot finishes each without
+; a death, and that every coin can be reached.
+
+=== 1-B Petal Skyway
+backdrop: farmland
+look: dawn petals
+start bonus_meadow_lane bonus_meadow_springs
+checkpoint
+bonus_meadow_updraft bonus_meadow_breeze
+finish
+
+=== 2-B Firefly Hollow
+backdrop: mossy_hollow
+look: night fireflies
+start bonus_forest_boughs bonus_forest_logs
+checkpoint
+bonus_forest_creek
+finish
+
+=== 3-B Crystal Rink
+backdrop: frozen_lake
+look: sunset snow
+start bonus_snow_rink bonus_snow_drifts
+checkpoint
+bonus_snow_glide
+finish
+
+=== 4-B Oasis Gold
+backdrop: oasis
+look: sunset haze
+start bonus_desert_oasis bonus_desert_gust
+checkpoint
+bonus_desert_mesas
+finish
+
+=== 5-B Ember Vault
+backdrop: magma_cave
+look: dawn ash
+start bonus_volcano_pools bonus_volcano_basalt
+checkpoint
+bonus_volcano_vents
+finish
+
+=== 6-B Cloud Bounce
+backdrop: floating_isles
+look: sunset wisps
+start bonus_sky_bounce bonus_sky_ramparts
+checkpoint
+bonus_sky_gust
+finish
+
+=== 7-B Neon Vault
+backdrop: neon_district
+look: night fog
+start bonus_night_neon bonus_night_roofs
+checkpoint
+bonus_night_lamps
+finish
+
+=== 8-B Pearl Lagoon
+backdrop: kelp_forest
+look: midnight bubbles
+start bonus_reef_lagoon bonus_reef_current
+checkpoint
+bonus_reef_bubbles
+finish
+
+=== 9-B Starlight Crater
+backdrop: star_fields
+look: night stardust
+gravity: low
+start bonus_moon_float bonus_moon_fuel
+checkpoint
+bonus_moon_craters
+finish
+
+=== 10-B Clockwork Vault
+backdrop: gear_works
+look: dusk fog
+start bonus_clock_belts bonus_clock_gears
+checkpoint
+bonus_clock_bells
+finish

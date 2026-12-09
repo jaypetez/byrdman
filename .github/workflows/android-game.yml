@@ -1,0 +1,55 @@
+name: android-game
+
+on:
+  pull_request:
+    paths: ["android-game/**", ".github/workflows/android-game.yml"]
+  push:
+    branches: [main]
+    paths: ["android-game/**", ".github/workflows/android-game.yml"]
+
+permissions:
+  contents: read
+
+# On a PR, a newer push cancels the run still going for the older one:
+# and an out-of-date result is never what gets merged. A push to main gets a group of its own (its
+# commit), so it is never cancelled or replaced in the queue: every merge commit gets its own result.
+concurrency:
+  group: android-game-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-test:
+    # GitHub-hosted only: this repo is public, so a self-hosted runner would run code from fork PRs.
+    runs-on: ubuntu-latest
+    # A full run (content changed, no cached test results) took 28 min before World 8 (batch 37),
+    # whose remix pieces grow the every-pair seam check quadratically; 43 min with World 9. World 10
+    # (batch 39, the last world) adds 40 pieces: the seam check's work grows about half again
+    # (205 pieces to 245), so 75 leaves room for it. No world comes after it.
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: android-game
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      # The release variant is compiled too (#262): a release-only compile error, or a fake billing
+      # store compiled into release, fails here instead of at upload time. No key, no APK: cheaper
+      # than assembleRelease.
+      - name: Core and app unit tests, debug APK, lint, release permissions (#124), release compile (#262)
+        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug :app:checkReleasePermissions :app:compileReleaseKotlin :app:checkReleaseHasNoFakeStore
+      - name: Check tests actually ran
+        run: |
+          total=$(grep -ho 'tests="[0-9]*"' core/build/test-results/test/*.xml | grep -o '[0-9]*' | paste -sd+ | bc)
+          echo "core tests run: $total"
+          test "$total" -gt 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reports
+          path: |
+            android-game/core/build/reports/tests
+            android-game/app/build/reports/lint-results-debug.html

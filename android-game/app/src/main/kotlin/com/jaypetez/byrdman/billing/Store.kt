@@ -1,0 +1,78 @@
+package com.jaypetez.byrdman.billing
+
+/**
+ * Where one-time products (Full Flight, the Supporter Pack) are bought: Google Play Billing in
+ * release builds ([PlayStore]), a fake in tests and debug builds ([FakeStore]). Pure Kotlin, so the
+ * entitlement rules ([OneTimeProduct]) are tested on the JVM. Several products share one store
+ * through a [StoreRouter].
+ *
+ * Callbacks arrive on the main thread (the fake may answer at once, inside the call).
+ */
+interface Store {
+    /** Starts talking to the store; purchase updates (from [launchPurchase] or later) go to [listener]. */
+    fun connect(listener: Listener)
+
+    /** Product [productId]'s local price, formatted by the store (e.g. "$4.99", "4,99 €"), or null if it can't be had (offline). */
+    fun queryPrice(productId: String, done: (String?) -> Unit)
+
+    /** Opens the store's purchase sheet for [productId]. False when it could not be opened (no price loaded, no activity). */
+    fun launchPurchase(productId: String): Boolean
+
+    /**
+     * The purchases the store holds for this account (Play Pass grants arrive here too, as a
+     * purchase). Null when the store did not answer (offline, Play unavailable): the caller keeps
+     * what it knew.
+     */
+    fun queryPurchases(done: (List<StorePurchase>?) -> Unit)
+
+    /** Acknowledges a purchase, or Play refunds it after three days. [done] says whether it worked. */
+    fun acknowledge(token: String, done: (Boolean) -> Unit)
+
+    /** Stops talking to the store (the activity is gone). */
+    fun end()
+
+    /** A debug build's "everything unlocked" switch. Always false in release ([PlayStore]). */
+    val unlocksEverything: Boolean get() = false
+
+    fun interface Listener {
+        /** The purchase flow answered: [answer], with the purchases it reported (empty unless [StoreAnswer.OK]). */
+        fun onPurchasesUpdated(answer: StoreAnswer, purchases: List<StorePurchase>)
+    }
+}
+
+/** How a purchase flow ended. */
+enum class StoreAnswer { OK, CANCELLED, ALREADY_OWNED, FAILED }
+
+/** Where a purchase stands at the store. */
+enum class PurchaseState { PURCHASED, PENDING, OTHER }
+
+/** One purchase the store reported. */
+data class StorePurchase(
+    val productId: String,
+    val token: String,
+    val state: PurchaseState,
+    val acknowledged: Boolean,
+)
+
+/** A small key-value file: SharedPreferences on the phone ([PrefsKeyValue]), a map in tests. */
+interface KeyValue {
+    fun getBoolean(key: String, default: Boolean): Boolean
+    fun putBoolean(key: String, value: Boolean)
+    fun getString(key: String): String?
+    fun putString(key: String, value: String?)
+}
+
+/**
+ * A debug build's switches for its fake store (the Settings "debug" tab). Only debug builds'
+ * `Stores.debug` returns one; release builds have no fake store to switch.
+ */
+interface StoreDebug {
+    /** The debug tab's rows. */
+    val rows: List<com.jaypetez.byrdman.ui.SettingRow>
+
+    /** A debug row's label, or null for any other row. */
+    fun label(id: String): String?
+
+    /** A tap on debug row "set:<id>"; [products] then look again, as they would on resume. */
+    fun press(id: String, products: List<OneTimeProduct>)
+}
