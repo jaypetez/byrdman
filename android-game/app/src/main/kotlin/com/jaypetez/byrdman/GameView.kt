@@ -447,7 +447,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     }
 
     /** Follows the first finger put down on the play area (not a button) during the resume countdown. */
-    private fun followCountdownFinger(event: MotionEvent) = synchronized(lock) {
+    private fun followCountdownFinger(event: MotionEvent): Unit = synchronized(lock) {
         val m = menu ?: return
         val i = event.actionIndex
         when (event.actionMasked) {
@@ -603,7 +603,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
      * from its pause menu) is kept in the progress saved next, so if Android kills the app the next
      * start plays it on from its last checkpoint; anything else clears what was kept ([ResumeRules.keep]).
      */
-    fun keepRunOnHold() = synchronized(lock) {
+    fun keepRunOnHold(): Unit = synchronized(lock) {
         val m = menu ?: return
         m.progress.resume = ResumeRules.keep(
             game, inRun = m.inRun(m.screen), demo = autopilotEnabled, void = m.progress.goals.isVoid(game),
@@ -643,7 +643,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     }
 
     /** A tap on a menu screen (or the pause button). Starts a game when a screen asks for one. */
-    private fun menuTap(x: Float, y: Float) = synchronized(lock) {
+    private fun menuTap(x: Float, y: Float): Unit = synchronized(lock) {
         val m = menu ?: return
         val before = m.screen
         val id = m.tap(x, y, width.toFloat(), height.toFloat()) ?: return
