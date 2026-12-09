@@ -9,7 +9,11 @@ kotlin {
     jvmToolchain(21)
     jvm()
     iosSimulatorArm64()
-    macosArm64()
+    macosArm64 {
+        // An optimised (-opt) test binary too: LLVM at full optimisation is where FMA contraction
+        // would show up. CI runs build/bin/macosArm64/releaseTest/test.kexe directly.
+        binaries.test(listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
+    }
 
     sourceSets {
         commonTest.dependencies {

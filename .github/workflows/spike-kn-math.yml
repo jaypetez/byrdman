@@ -39,13 +39,17 @@ jobs:
         run: ./gradlew macosArm64Test --console=plain 2>&1 | tee macos-native.log
       - name: iosSimulatorArm64Test (Kotlin/Native)
         run: ./gradlew iosSimulatorArm64Test --console=plain 2>&1 | tee ios-sim.log
+      - name: macosArm64 release (-opt) test binary (Kotlin/Native)
+        run: |
+          ./gradlew linkReleaseTestMacosArm64 --console=plain
+          ./build/bin/macosArm64/releaseTest/test.kexe 2>&1 | tee macos-native-release.log
       - name: Extract
         if: always()
         run: |
-          for f in jvm-macos macos-native ios-sim; do
+          for f in jvm-macos macos-native ios-sim macos-native-release; do
             grep 'PARITY|' "$f.log" | sed 's/^.*PARITY|/PARITY|/' > "parity-$f.txt" || true
             echo "$f: $(grep -c 'PARITY|h|' parity-$f.txt) sets"
-            grep 'PARITY|h|\|PARITY|jvmstrict' "parity-$f.txt" || true
+            grep 'PARITY|h|\|PARITY|jvmstrict\|PARITY|timing' "parity-$f.txt" || true
           done
       - uses: actions/upload-artifact@v7
         if: always()
@@ -68,7 +72,7 @@ jobs:
       - name: Extract
         run: |
           grep 'PARITY|' jvm-linux.log | sed 's/^.*PARITY|/PARITY|/' > parity-jvm-linux.txt
-          grep 'PARITY|h|\|PARITY|jvmstrict' parity-jvm-linux.txt
+          grep 'PARITY|h|\|PARITY|jvmstrict\|PARITY|timing' parity-jvm-linux.txt
       - uses: actions/upload-artifact@v7
         with:
           name: parity-linux
@@ -88,5 +92,6 @@ jobs:
         run: |
           ls -la out
           python3 diff.py jvm-macos=out/parity-jvm-macos.txt ios-sim=out/parity-ios-sim.txt \
-            macos-native=out/parity-macos-native.txt jvm-linux=out/parity-jvm-linux.txt | tee report.md
+            macos-native=out/parity-macos-native.txt macos-native-release=out/parity-macos-native-release.txt \
+            jvm-linux=out/parity-jvm-linux.txt | tee report.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
