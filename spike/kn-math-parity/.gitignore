@@ -1,0 +1,7 @@
+build/
+.gradle/
+.kotlin/
+*.log
+parity-*.txt
+out/
+report.md
