@@ -58,5 +58,5 @@ SOFTWARE.
   `merge-dependabot-prs`) and **ideaforge** (`android-verify`, `work-issues`): MIT, copyright 2026
   Jayson Petersen, the owner of this repo.
 - **chronary** (`ci`, `ci-fix`, `audit-issue`; `session-handoff` is listed above), **agent-gpu** (`audit-issue`),
-  **glean** (`triage-issue`) and **shoe4africa** (`up-next`): the owner's own repos, no
+  **glean** (`triage-issue`) and the owner's earlier private project (`up-next`): the owner's own repos, no
   third-party license.

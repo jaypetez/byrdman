@@ -92,12 +92,13 @@ gh api repos/jaypetez/byrdman --jq '{private, sa: .security_and_analysis}'
 gh api repos/jaypetez/byrdman/secret-scanning/alerts --jq 'length' 2>&1
 ```
 
-Want `secret_scanning` and `secret_scanning_push_protection` = `enabled`. As of 2026-11-28 the
-repo is **private** and `security_and_analysis` comes back `null`: secret scanning and push
-protection aren't available on it without GitHub Advanced Security / Secret Protection, so the
-local scan and the pre-commit hook are the only guard. Report that; enabling a paid feature is
-the owner's decision. If the repo is ever made public, turn both on first (Settings → Code
-security), and run this skill before flipping visibility.
+The repo has been **public** since 2026-12-09, so GitHub's secret scanning is free on it. Want
+`private: false`, and `secret_scanning`, `secret_scanning_push_protection` and
+`secret_scanning_non_provider_patterns` all `enabled`, with 0 open alerts. On 2026-12-09 the
+first two were enabled and non-provider patterns were not: the owner turns that on in Settings →
+Code security (#26). Report any setting that has switched off, and any open alert by its
+location (never its value). Push protection only catches known token formats, so the local scan
+and the pre-commit hook still matter, for a keystore or a password that isn't in a known token format.
 
 ## 4. Triage
 

@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in the game is broken or wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Please don't post personal details:** no names, ages, emails, photos or school names, yours or anyone else's. Many Byrdman players are children, and everything here is public.
+
+        Found a security or privacy problem? Don't open an issue: follow [SECURITY.md](https://github.com/jaypetez/byrdman/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected to see instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The world and stage, and what you did just before it happened.
+      placeholder: |
+        1. Open World 3, stage 2
+        2. Jump on the second moving platform
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Android
+        - iPhone
+        - iPad
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and OS version
+      placeholder: "e.g. Pixel 8, Android 16 / iPhone 15, iOS 26.1"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: "Android: Settings › Apps › Byrdman, at the bottom. iOS: the app's page in the App Store or TestFlight."
+      placeholder: "e.g. 1.0.1"
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: A screenshot of the game screen helps. Crop out anything personal first.
