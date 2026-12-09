@@ -14,7 +14,7 @@ allowed-tools: Bash, Read
 argument-hint: "[label, e.g. polish | v4] [--full]"
 ---
 
-<!-- Adapted from shoe4africa's /up-next -->
+<!-- Adapted from the owner's earlier private project's /up-next -->
 
 Decision support for "what next?". It opens no branch, assigns nothing and posts nothing.
 

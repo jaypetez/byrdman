@@ -1,0 +1,41 @@
+name: signoff
+
+# Every commit in a pull request needs a "Signed-off-by:" line: it agrees to CONTRIBUTING.md's
+# licence grant, which the App Store build needs. Exempt: Dependabot, and the maintainer's own
+# PRs (the grant is to the maintainer). A required check on main.
+#
+# pull_request, never pull_request_target: a fork's code then runs with a read-only token and no
+# secrets, and this job needs nothing more.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signoff-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  signoff:
+    # GitHub-hosted only: this repo is public, so a self-hosted runner would run code from fork PRs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test the check
+        run: bash .github/scripts/check-signoff.test.sh
+      - name: Check every commit is signed off
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$AUTHOR" = "dependabot[bot]" ] || [ "$AUTHOR" = "jaypetez" ]; then
+            echo "PR by $AUTHOR: exempt."
+            exit 0
+          fi
+          bash .github/scripts/check-signoff.sh "$BASE" "$HEAD"
