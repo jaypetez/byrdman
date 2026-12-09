@@ -1,0 +1,34 @@
+name: Idea
+description: Suggest a new stage, enemy, power-up, setting or other change.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Please don't post personal details:** no names, ages, emails, photos or school names, yours or anyone else's. Many Byrdman players are children, and everything here is public.
+
+        Byrdman will never add ads, accounts, chat, analytics or extra purchases, so ideas that need them can't be used.
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should the game have or do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it make the game better?
+      description: What would it be fun for, or what problem does it fix?
+  - type: dropdown
+    id: area
+    attributes:
+      label: What part of the game is it about?
+      options:
+        - Stages and worlds
+        - Enemies and bosses
+        - Power-ups and moves
+        - Controls
+        - Menus and settings
+        - Accessibility
+        - Something else

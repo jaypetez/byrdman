@@ -27,7 +27,7 @@ MAX_BYTES=$((10 * 1024 * 1024))
 
 usage() {
     cat <<'EOF'
-Usage: .claude/scripts/check-repo-size.sh [options]
+Usage: bash .claude/scripts/check-repo-size.sh [options]
 
 Fails when:
   * any tracked or staged file exceeds the size limit (default 10 MB), or

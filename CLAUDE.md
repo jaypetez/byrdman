@@ -4,6 +4,8 @@
 - The game is in `android-game/` (Kotlin): `:core` is the pure, deterministic, headless sim (all
   gameplay and its tests); `:app` only draws and reads input.
 - Decisions: `android-game/DESIGN.md`. Batches: `android-game/ROADMAP.md` (checkboxes).
+- iOS and iPad: the `ios` label, milestone *Byrdman iOS*, tracked by epic #25 (its decisions
+  table is binding). Research: `android-game/research/IOS.md`.
 - Current work: GitHub issues with the `v4` label (milestone *Byrdman v4*). Each issue is its
   batch's spec.
 - Research lives in `android-game/research/` (e.g. `MONETIZATION.md`, `FEATURES-v4.md`). Save

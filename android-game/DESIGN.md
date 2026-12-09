@@ -993,6 +993,8 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   Play shows the price when you're online"), "real money" said once (on the price line), BUY / NOT NOW at equal size, and RESTORE ("Already bought?") at the top right (#209, #218).
   It shows when a locked card is tapped, from Settings (not from a paused run), and once after
   the World 2 boss (the last free world's), when its results are left (never mid-run, never on a timer; #130).
+  **To change (2026-12-09):** on both platforms the grown-up check will come before any price, and
+  the paywall will never open by itself (iOS section, decision 8; #32).
   **Upsell (#277, `ui/Upsell`, draw-only):** just before that once-only offer, a **glimpse** of World 3
   (its scenery, its name and "World 3. Its first stage is free to play."; 2 s, then it goes on; a tap,
   SKIP or back goes on at once; shown with the offer, so once). On the paywall, a **trailer** in the box
@@ -1075,3 +1077,55 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
 - **Reduced motion (#208):** pickups don't bob and crumbling tiles don't shake (they show still
   cracks). The phone's Remove animations (animator duration scale 0) reduces motion whatever the
   switch says, and the row says "REDUCED MOTION: ON (PHONE SETTING)"; a first launch also saves it on.
+
+## iOS and iPadOS (agreed 2026-12-09)
+
+Byrdman comes to iPhone and iPad as one shared Kotlin engine with thin native shells. Owner
+decisions from a grilling session, tracked in #25 (milestone *Byrdman iOS*). Research, reasons and
+sources: [research/IOS.md](research/IOS.md) (its decisions table, §2–§6).
+
+Standing constraints, unchanged: a kids' audience, no ads, no analytics, no network of our own,
+one-time purchase only.
+
+1. **Renderer:** the engine writes a pre-allocated **draw list** each frame (atlas sprite, rect,
+   circle, gradient, line, text). iOS draws it with **Swift + Metal** (shaders compiled at build
+   time, sprites batched, our own frame pacing); Android replays it on its existing Canvas.
+   Compose Multiplatform / Skia rejected: runtime shader compilation stutters, and Compose owns the
+   frame clock (IOS.md §2.2, §3.1; #30, #33).
+2. **Text:** one free-licensed bitmap pixel font in the atlas, on both platforms (#31).
+3. **iOS language:** Swift for the shell, Metal, StoreKit 2, audio and controllers; one
+   Swift→Kotlin call per frame (step, get the draw buffer) (IOS.md §2.1).
+4. **Layout:** the Gradle build moves to the repo root: `core/`, `engine/`, `androidApp/` (was
+   `:app`), `iosApp/`, `docs/`. Package name, application id and saves unchanged (#27).
+5. **Timing:** R1–R3 (#27–#29) now, no behaviour change. R4 (#30) merges only with pixel-identical
+   Android screenshots, never in a release week. Android 1.0.1 (#24) ships from main before R1.
+6. **iOS CI:** free GitHub-hosted macOS runners (the repo is public). TestFlight uploads from a
+   protected `testflight` environment: main only, owner approval; fork PRs never see its secrets.
+   No self-hosted runners (IOS.md §6; #34).
+7. **App Store:** Kids Category, ages 9–11 (IOS.md §5; #38).
+8. **Grown-up check:** comes before any price is shown, and the paywall never opens by itself, on
+   both platforms; Android gets it in a normal update. This replaces the once-only paywall after
+   the World 2 boss described under Monetization (#32).
+9. **Price:** as on Android (Monetization above): Worlds 1–2, 3-1 and seasonal events free; $4.99
+   one-time Full Flight; Supporter Pack off; Apple Small Business Program (#35).
+10. **Device:** the owner has an iPhone (iOS 26) and joins the Apple Developer Program ($99/yr) at
+    the first TestFlight batch (#34).
+11. **OSS hygiene:** SECURITY.md, Code of Conduct, issue and PR templates, a sign-off check,
+    topics, badge, stale notes refreshed (#26).
+12. **Old repo name:** reworded in the two skill files; history left alone (#26).
+13. **Order:** #2 → Dependabot (Kotlin 2.5.0) → #26 → R1 → R2 → R3 → R4 → iOS batches (#33–#38).
+14. **iPad windows:** resizable (iPadOS 26 deprecates `UIRequiresFullScreen`, Apple TN3192).
+    4:3 to 21:9 fills natively, the view 15 tiles high as on Android (Platform screens, #136,
+    #187); taller windows show the 4:3 game with themed bars; a minimum window size; pause on
+    focus loss; a resize re-lays out mid-run (IOS.md §4.3; #33).
+15. **Controllers:** GameController pads and hardware keyboards feed the same shared key routing
+    as Android; touch buttons hide while a controller is in use; a trackpad click is a tap (#37).
+16. **iPhone + iPad:** one universal app; Full Flight bought on one unlocks the other. Saves stay
+    per device; iCloud sync is parked (#39).
+17. **iPad testing:** iPad simulators in CI for layout, screenshots and frame times, plus iPad
+    owners in the external TestFlight test. No iOS release until at least one tester has played
+    on a real iPad (#33, #38).
+
+**Engine rules (R2–R4):** the frame path allocates nothing (Kotlin/Native's GC is a concurrent
+mark-and-sweep); fingerprint, stamp and save text stay byte-identical on JVM and Native; the
+golden-hash tests run on the iOS simulator to catch `sin`/`cos` drift (IOS.md §3).
