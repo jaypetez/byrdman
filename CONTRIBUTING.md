@@ -20,4 +20,4 @@ So, by submitting a contribution you agree that:
 2. you also grant Jayson Petersen (the maintainer) a perpetual, worldwide, non-exclusive, royalty-free, irrevocable licence to use, change and distribute your contribution under other terms, including in the official Byrdman apps on any app store; **and**
 3. the contribution is your own work, or you have the right to submit it under these terms.
 
-To confirm this, add a `Signed-off-by: Your Name <you@example.com>` line to each commit (`git commit -s`). The `signoff` check on every pull request fails without it.
+To confirm this, add a `Signed-off-by: Your Name <you@example.com>` line to each commit (`git commit -s`). The `signoff` check fails a pull request with any commit that lacks it. Only the maintainer's own commits and Dependabot's are exempt.

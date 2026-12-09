@@ -14,8 +14,8 @@ git config commit.gpgsign false
 commit() { git commit -q --allow-empty -m "$1"; git rev-parse HEAD; }
 
 fails=0
-expect() { # expect <0|1> <description> <base> <head>
-    if out=$(bash "$script" "$3" "$4" 2>&1); then got=0; else got=1; fi
+expect() { # expect <exit code> <description> <base> <head>
+    out=$(bash "$script" "$3" "$4" 2>&1); got=$?
     if [ "$got" = "$1" ]; then
         echo "ok   $2"
     else
@@ -47,7 +47,19 @@ merge=$(git rev-parse HEAD)
 expect 0 "an unsigned merge commit of signed work passes" "$signed" "$merge"
 
 expect 0 "an empty range passes" "$signed" "$signed"
-expect 1 "a missing argument is a usage error" "$base" ""
+expect 2 "a missing argument is a usage error" "$base" ""
+
+expect 2 "an unknown base commit fails closed" "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" "$signed"
+
+# The maintainer's own commits are exempt only when listed; a contributor's commit in the
+# same PR is still checked.
+git checkout -q -b maint "$signed"
+git -c user.email=owner@example.com commit -q --allow-empty -m "Maintainer work, unsigned"
+owner_only=$(git rev-parse HEAD)
+expect 1 "a maintainer commit fails when no exemption is set" "$signed" "$owner_only"
+SIGNOFF_EXEMPT_EMAILS="owner@example.com" expect 0 "an exempt maintainer commit passes" "$signed" "$owner_only"
+contrib=$(commit "Contributor work carried by the maintainer, unsigned")
+SIGNOFF_EXEMPT_EMAILS="owner@example.com" expect 1 "a contributor commit in a maintainer PR still fails" "$signed" "$contrib"
 
 if [ "$fails" -gt 0 ]; then echo "$fails test(s) failed"; exit 1; fi
 echo "all tests passed"

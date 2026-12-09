@@ -1,11 +1,14 @@
 name: signoff
 
 # Every commit in a pull request needs a "Signed-off-by:" line: it agrees to CONTRIBUTING.md's
-# licence grant, which the App Store build needs. Exempt: Dependabot, and the maintainer's own
-# PRs (the grant is to the maintainer). A required check on main.
+# licence grant, which the App Store build needs. A required check on main.
+# Exempt: Dependabot's PRs, and in the maintainer's own PRs the maintainer's own commits (the
+# grant is to the maintainer). A contributor's commit carried in a maintainer PR is still checked.
 #
 # pull_request, never pull_request_target: a fork's code then runs with a read-only token and no
-# secrets, and this job needs nothing more.
+# secrets, and this job needs nothing more. The cost: a PR runs its own copy of this workflow
+# and script, so a fork could edit them to pass. The maintainer reviews every outside PR's
+# .github/ changes before merging; this check is a reminder, not a lock.
 on:
   pull_request:
 
@@ -34,8 +37,12 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "$AUTHOR" = "dependabot[bot]" ] || [ "$AUTHOR" = "jaypetez" ]; then
-            echo "PR by $AUTHOR: exempt."
+          if [ "$AUTHOR" = "dependabot[bot]" ]; then
+            echo "PR by Dependabot: exempt."
             exit 0
+          fi
+          if [ "$AUTHOR" = "jaypetez" ]; then
+            # The maintainer's GitHub noreply address, which their commits use.
+            export SIGNOFF_EXEMPT_EMAILS="78129710+jaypetez@users.noreply.github.com"
           fi
           bash .github/scripts/check-signoff.sh "$BASE" "$HEAD"

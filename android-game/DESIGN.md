@@ -993,6 +993,8 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   Play shows the price when you're online"), "real money" said once (on the price line), BUY / NOT NOW at equal size, and RESTORE ("Already bought?") at the top right (#209, #218).
   It shows when a locked card is tapped, from Settings (not from a paused run), and once after
   the World 2 boss (the last free world's), when its results are left (never mid-run, never on a timer; #130).
+  **To change (2026-12-09):** on both platforms the grown-up check will come before any price, and
+  the paywall will never open by itself (iOS section, decision 8; #32).
   **Upsell (#277, `ui/Upsell`, draw-only):** just before that once-only offer, a **glimpse** of World 3
   (its scenery, its name and "World 3. Its first stage is free to play."; 2 s, then it goes on; a tap,
   SKIP or back goes on at once; shown with the offer, so once). On the paywall, a **trailer** in the box

@@ -9,8 +9,8 @@ Please report security problems privately, not in a public issue:
 - **Or email** `byrdman.support@gmail.com` with "Security" in the subject.
 
 Include what you found, how to reproduce it, and which version of the app or which commit it
-affects. You'll get a reply within a week. Fixes ship in the next app update, and you're credited
-in the release notes unless you'd rather not be.
+affects. We aim to reply within a week. Fixes ship in the next app update, and we're glad to credit
+you in the release notes if you'd like.
 
 ## Scope
 
