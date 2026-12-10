@@ -141,6 +141,7 @@ class LifecycleE2ETest {
 
     @Test
     fun pullingDownTheShade_pausesTheRun_174() {
+        DeviceCapabilities.assumeSystemUi()
         launch()
         startEndless()
         try {
