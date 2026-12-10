@@ -59,10 +59,10 @@ the worktree `$DIR/wt`, `SHA`, `$DIR/known.md`, its model tier, and `out: $DIR/z
 |---|---|
 | `sim` | `core/.../Game.kt`, `Motion.kt`, `Model.kt`, `Config.kt`, `Rng.kt`, `Replay.kt`, `Daily.kt`, `Remix.kt`, `Practice.kt`, `Bonus.kt`, `Bird.kt`, `TargetTimes.kt` |
 | `collision` | `core/.../Motion.kt`, `Level.kt`, `Content.kt`, `Feathers.kt`, hit tests in `Game.kt`, `core/levels` levels |
-| `save` | `androidApp/.../ui/Progress.kt`, every `*Record.kt`, `EndlessBests.kt`, `Goals.kt`, `Upgrades.kt`, `Birds.kt`, `PrefsFiles.kt`, `res/xml/*rules.xml` |
-| `iap` | `androidApp/.../billing/*`, `ui/FullFlightRules.kt`, `SupporterRules.kt`, `ParentGate.kt`, purchase flows in `ui/Menu.kt`, `androidApp/build.gradle.kts` release guards |
+| `save` | `engine/.../ui/Progress.kt`, every `*Record.kt` (in `engine/` since #29), `EndlessBests.kt`, `Goals.kt`, `Upgrades.kt`, `Birds.kt`, `PrefsFiles.kt`, `res/xml/*rules.xml` |
+| `iap` | `engine/.../billing/*` (shared rules), `androidApp/.../billing/*` (Play), `engine/src/fakes`, `engine/.../ui/FullFlightRules.kt`, `SupporterRules.kt`, `ParentGate.kt`, purchase flows in `ui/Menu.kt`, `androidApp/build.gradle.kts` release guards |
 | `lifecycle` | `MainActivity.kt`, `GameView.kt`, `audio/*`, `feel/Haptics.kt` |
-| `render` | `GameRenderer.kt`, `*Painter.kt`, `BackdropRenderer.kt`, `art/*`, `TouchInput.kt`, `ui/*Layout.kt` |
+| `render` | `GameRenderer.kt`, `*Painter.kt`, `BackdropRenderer.kt` (androidApp); `art/*`, `TouchInput.kt`, `ui/*Layout.kt` (engine) |
 
 `--zones` narrows the sweep. Done when every zone has answered with findings or a `passed` line.
 

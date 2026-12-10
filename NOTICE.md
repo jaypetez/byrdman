@@ -4,7 +4,7 @@ Copyright (C) 2026 Jayson Petersen.
 
 ## Code
 
-The source code in this repository, including the pixel art drawn in code (`androidApp/src/main/kotlin/com/jaypetez/byrdman/art/` and the `*Painter.kt` files), is licensed under the GNU General Public License, version 3 or (at your option) any later version. The full text is in `LICENSE`.
+The source code in this repository, including the pixel art drawn in code (`engine/src/commonMain/kotlin/com/jaypetez/byrdman/art/` and the `*Painter.kt` files in `androidApp/src/main/kotlin/com/jaypetez/byrdman/`), is licensed under the GNU General Public License, version 3 or (at your option) any later version. The full text is in `LICENSE`.
 
 ## Name and brand (not licensed)
 

@@ -3,6 +3,8 @@
     "allow": [
       "Bash(./gradlew :core:jvmTest:*)",
       "Bash(./gradlew :core:iosSimulatorArm64Test:*)",
+      "Bash(./gradlew :engine:jvmTest:*)",
+      "Bash(./gradlew :engine:iosSimulatorArm64Test:*)",
       "Bash(gh pr view:*)",
       "Bash(gh pr checks:*)",
       "Bash(gh pr diff:*)",

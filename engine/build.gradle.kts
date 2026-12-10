@@ -40,8 +40,10 @@ kotlin {
     }
 }
 
-// The JVM tests read files beside the code (the sources NoPlatformImportsTest scans, the docs and the
-// app's assets some art and sound tests compare with): declared, so a change there re-runs them.
+// The JVM tests read files, not just classes: engine's sources (NoPlatformImportsTest, BirdsShopSourceTest,
+// FinaleFilesTest), the app's sources and licences asset (FinaleFilesTest) and docs/CREDITS.md. Declared,
+// so a change there re-runs them instead of coming back UP-TO-DATE or FROM-CACHE (an edit only in the
+// app's sources must still re-run FinaleFilesTest's comment check).
 tasks.named<Test>("jvmTest") {
     // RendererAllocationTest counts what the renderer allocates (#30). C1 only: it does no escape analysis,
     // so an allocation C2 would have removed still counts (Android's runtime removes few), and
@@ -51,8 +53,8 @@ tasks.named<Test>("jvmTest") {
     if (project.hasProperty("updateGoldens")) systemProperty("updateGoldens", "1")
     inputs.dir("src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("docs")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file("androidApp/src/main/kotlin")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("androidApp/src/main/assets")).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir(rootProject.file("core/src/commonTest")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // The simulator's log names every test as it passes, so a slow or stuck CI run shows where it is.

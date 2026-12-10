@@ -67,7 +67,7 @@ LIBRARY org.jetbrains.kotlinx:kotlinx-datetime
 LIBRARY org.jetbrains.kotlinx:kotlinx-datetime-jvm
 kotlinx-datetime, the Kotlin date library (the daily's and the seasonal events' dates).
 Copyright JetBrains s.r.o. and contributors.
-Licence: Apache License 2.0.
+Licence: Apache License 2.0. Its date calculations come from ThreeTen-BP (kotlinx-datetime's license/README.md), under the 3-clause BSD licence given above with the Kotlin standard library.
 
 LIBRARY com.android.billingclient:billing
 Google Play Billing Library.
