@@ -12,7 +12,7 @@ internal fun Menu.wordsOnScreen(w: Float, h: Float): List<String> {
     val u = h / 100f
     val out = ArrayList<String>()
     // Widths don't matter here, only which words: a rough measure.
-    val measure: (String, Float) -> Float = { t, size -> t.length * 0.6f * size }
+    val measure: TextMeasure = TextMeasure { t, size -> t.length * 0.6f * size }
     for (b in layout(w, h)) {
         when {
             b.id == Menu.GLIMPSE_NEXT || b.id == Menu.ENDING_NEXT || b.id == Menu.TRAILER -> Unit

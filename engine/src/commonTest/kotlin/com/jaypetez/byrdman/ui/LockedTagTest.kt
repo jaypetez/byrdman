@@ -16,9 +16,9 @@ import kotlin.test.Test
 class LockedTagTest {
     /** The menus' paint: the pixel font's Bold (#31), measured as it draws. */
     private val paint = com.jaypetez.byrdman.draw.Paint().apply { isFakeBoldText = true }
-    private val measure: (String, Float) -> Float = { s, size -> paint.textSize = size; paint.measureText(s) }
+    private val measure: TextMeasure = TextMeasure { s, size -> paint.textSize = size; paint.measureText(s) }
     private val regular = com.jaypetez.byrdman.draw.Paint()
-    private val light: (String, Float) -> Float = { s, size -> regular.textSize = size; regular.measureText(s) }
+    private val light: TextMeasure = TextMeasure { s, size -> regular.textSize = size; regular.measureText(s) }
 
     /** The pixel font's advances already hold the rim (a glyph's box sits a pixel inside its advance). */
     private val bold = 0f
@@ -117,7 +117,7 @@ class LockedTagTest {
      */
     @Test
     fun theOtherFullFlightTagsStayOnOneLineInsideTheirStrips_289() {
-        val inked: (String, Float) -> Float = { s, size -> measure(s, size) + bold * size }
+        val inked: TextMeasure = TextMeasure { s, size -> measure(s, size) + bold * size }
         val bad = ArrayList<String>()
         for ((w, h) in screens) {
             val u = h / 100f

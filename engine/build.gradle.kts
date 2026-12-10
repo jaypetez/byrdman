@@ -51,6 +51,8 @@ tasks.named<Test>("jvmTest") {
     jvmArgs("-XX:TieredStopAtLevel=1")
     // GoldenFramesTest rewrites its PNGs with -PupdateGoldens (#30).
     if (project.hasProperty("updateGoldens")) systemProperty("updateGoldens", "1")
+    // ...in this directory, named here so a test never guesses it from the working directory.
+    systemProperty("goldenDir", file("src/jvmTest/resources/golden").absolutePath)
     inputs.dir("src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("docs")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("androidApp/src/main/kotlin")).withPathSensitivity(PathSensitivity.RELATIVE)

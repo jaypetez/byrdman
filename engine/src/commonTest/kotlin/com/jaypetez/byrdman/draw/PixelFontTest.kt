@@ -63,7 +63,7 @@ class PixelFontTest {
         }
         // TextFit with the real measure: fits, and at the floor (rounded up to a step) or more.
         val u = 10.8f
-        val measure: (String, Float) -> Float = { s, size -> p.textSize = size; p.measureText(s) }
+        val measure = com.jaypetez.byrdman.ui.TextMeasure { s, size -> p.textSize = size; p.measureText(s) }
         for (room in listOf(200f, 400f, 900f)) {
             val fit = TextFit.fit("Buying Full Flight costs real money.", 6f * u, room, TextFit.MIN_UNITS * u, measure)
             assertTrue("$room ${fit.size}", fit.size >= TextFit.MIN_UNITS * u)

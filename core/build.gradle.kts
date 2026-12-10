@@ -87,6 +87,10 @@ kotlin {
 // The JVM tests read files beside the code (the level text, the sources NoPlatformMathTest scans; the
 // docs are declared below for every test task): declared, so a change there re-runs them instead of leaving them UP-TO-DATE.
 tasks.named<Test>("jvmTest") {
+    // IntObjMapTest counts what reading rocks, dives, rolls and bells allocates (#23). C1 only: it does no
+    // escape analysis, so a boxed key C2 would have removed still counts (Android's runtime removes few),
+    // and C2's occasional deoptimisation garbage does not make the count flaky. As in engine's jvmTest.
+    jvmArgs("-XX:TieredStopAtLevel=1")
     inputs.dir(levelDir).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
 }
