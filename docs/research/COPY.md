@@ -148,3 +148,6 @@ Sch 20 para 30 / EU UCPD Annex I pt 28; a door label such as GROWN-UPS is the fa
 | Wrong answer (toast, outside Settings) | That wasn't it. Buying needs a grown-up. (on the paywall) | That wasn't it. That part is for grown-ups. |
 | Wrong answer (Settings rows) | — | NOT OPENED: IT NEEDS A GROWN-UP / NOT CHECKED: IT NEEDS A GROWN-UP |
 | Lapsed toast | Full Flight wasn't found on this Google account. Bought it? RESTORE is in Settings. | The extra worlds weren't found on this account. A grown-up can RESTORE them in Settings. |
+| Lapsed note (Settings › DATA from launch, and the paywall; a restore that finds nothing) | Full Flight wasn't found on this Google account. | The extra worlds weren't found on this Google account. |
+| Restore kept an owned unlock despite an empty answer | Full Flight is kept for now. Full Flight wasn't found on this Google account. | The extra worlds are kept for now. The extra worlds weren't found on this Google account. |
+| Supporter Pack, the same two (dormant) | Supporter Pack wasn't found... / Supporter Pack is kept for now. ... | The supporter looks weren't found on this Google account. / Your supporter looks are kept for now. ... |

@@ -1,6 +1,7 @@
 package com.jaypetez.byrdman.ui
 
 import com.jaypetez.byrdman.billing.Entitlement
+import com.jaypetez.byrdman.billing.FullFlight
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.Daily
 import com.jaypetez.byrdman.core.Remix
@@ -34,9 +35,9 @@ class NoPriceBeforeGateTest {
     private fun clear(id: String) = StageResult(id, 100, 0, 3, 3, 0, 0, 0)
 
     /** A menu as the activity starts it: the stored unlock ([owned]: bought before, so a later refund is news). */
-    private fun base(p: Progress, tutorialDone: Boolean = true, owned: Boolean = false): Menu =
+    private fun base(p: Progress, tutorialDone: Boolean = true, owned: Boolean = false, note: String? = null): Menu =
         Menu(content, p, Settings(tutorialDone = tutorialDone)) { LocalDate(2026, 12, 3) }.also {
-            it.setFullFlight(owned, if (owned) Entitlement.OWNED else Entitlement.NONE, price)
+            it.setFullFlight(owned, if (owned) Entitlement.OWNED else Entitlement.NONE, price, note)
             it.setSupporter(Entitlement.NONE, supporterPrice)
             it.remixSeeds = { 7L }
         }
@@ -67,12 +68,14 @@ class NoPriceBeforeGateTest {
             }
         },
         Setup("the Supporter Pack on sale") { base(freeDone()).also { it.bossPaywallShown = true; it.supporterOnSale = true } },
+        // A lapsed unlock (#218): the store's note is on from launch, in every later session.
+        Setup("Full Flight lapsed at launch") { base(freeDone(), note = FullFlight.INFO.notFound).also { it.bossPaywallShown = true } },
         Setup("Full Flight refunded mid-run") {
             base(freeDone(), owned = true).also { m ->
                 m.bossPaywallShown = true
                 m.press("play")
                 m.press("stage:3-2")
-                m.setFullFlight(false, Entitlement.NONE, price)
+                m.setFullFlight(false, Entitlement.NONE, price, FullFlight.INFO.notFound)
             }
         },
         Setup("Full Flight refunded mid-remix") {
@@ -81,7 +84,7 @@ class NoPriceBeforeGateTest {
                 m.press("remix")
                 m.press("remixNew")
                 val course = (m.screen as Screen.Playing).remix!!
-                m.setFullFlight(false, Entitlement.NONE, price)
+                m.setFullFlight(false, Entitlement.NONE, price, FullFlight.INFO.notFound)
                 m.finished(StageResult(Remix.STAGE_ID, 100, 0, 3, 3, 0, 0, 0), course = course)
             }
         },

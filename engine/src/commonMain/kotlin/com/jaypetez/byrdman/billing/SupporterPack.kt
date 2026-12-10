@@ -40,6 +40,8 @@ class SupporterPack(
             thanks = "Thank you for supporting Byrdman! Your new looks are in the shop.",
             pending = "Payment pending. The Supporter Pack arrives when it goes through.",
             offline = "Couldn't reach Google Play. Your Supporter Pack is kept; try again online.",
+            notFound = "The supporter looks weren't found on this Google account.",
+            kept = "Your supporter looks are kept for now.",
         )
     }
 }
