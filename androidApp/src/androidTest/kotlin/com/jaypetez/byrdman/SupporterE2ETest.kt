@@ -241,6 +241,11 @@ class SupporterE2ETest {
         tap("tab:data")
         waitFor("data tab", 3_000) { (screen() as Screen.Settings).tab == "data" }
         tap("set:restore")
+        // RESTORE PURCHASE asks a grown-up first (#32).
+        waitFor("the grown-up check", 3_000) { screen() is Screen.ParentGate }
+        val q = (screen() as Screen.ParentGate).question
+        for (ch in q.answer.toString()) tap("gate:$ch")
+        tap("gate:ok")
         waitFor("both restored", 3_000) { owned() && view.withMenu { it!!.fullFlight } }
         assertEquals("Full Flight restored.", view.withMenu { it!!.purchaseNote })
         assertEquals("Supporter Pack restored.", view.withMenu { it!!.supporterNote })

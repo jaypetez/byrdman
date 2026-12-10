@@ -3083,13 +3083,8 @@ class GameRenderer(images: ImageLoader) {
                 overlay(c, w)
                 text.textSize = 9 * u
                 outlined(c, "ASK A GROWN-UP", w / 2, 14 * u)
-                val why = when (s.gateFor) {
-                    com.jaypetez.byrdman.ui.ParentGate.For.FULL_FLIGHT -> "Buying Full Flight costs real money. A grown-up can type the answer to go on:"
-                    com.jaypetez.byrdman.ui.ParentGate.For.SUPPORTER -> "Buying the Supporter Pack costs real money. A grown-up can type the answer to go on:"
-                    com.jaypetez.byrdman.ui.ParentGate.For.ERASE -> "This erases ALL progress: stars, coins, birds and outfits. A grown-up can type the answer to go on:"
-                    com.jaypetez.byrdman.ui.ParentGate.For.PRIVACY -> "The privacy policy opens in a web browser, outside the game. A grown-up can type the answer to go on:"
-                }
-                fitText(c, why, w / 2, 24 * u, w - 8 * u, 3.6f * u, rimmed = true)
+                // Its words come from the engine (#32: no price or product name before the check).
+                fitText(c, com.jaypetez.byrdman.ui.ParentGate.why(s.gateFor), w / 2, 24 * u, w - 8 * u, 3.6f * u, rimmed = true)
                 text.color = Color.rgb(255, 214, 92)
                 fitText(c, s.question.text, w / 2, 36 * u, w - 8 * u, 7 * u, rimmed = true)
                 // What has been typed, in a box above the keypad.
@@ -3439,13 +3434,9 @@ class GameRenderer(images: ImageLoader) {
         dst.set(t.left, t.top, t.right, t.bottom)
         fill.color = Color.rgb(62, 39, 49)
         c.drawRoundRect(dst, 1.2f * u, 1.2f * u, fill)
+        // Only the lock, centred (#32): no product name, and "ASK A GROWN-UP" doesn't fit; a tap asks a grown-up.
         val lock = (t.bottom - t.top) * 0.85f
-        hudIcon(c, 28, t.left + 0.6f * u, (t.top + t.bottom) / 2 - lock / 2, lock)
-        val textLeft = t.left + lock + 1.2f * u
-        val room = t.right - 0.6f * u - textLeft
-        text.color = Color.rgb(255, 214, 92)
-        fitText(c, FullFlightRules.TAG, textLeft + room / 2, door.tagText.baseline, room, door.tagText.size)
-        text.color = Color.WHITE
+        hudIcon(c, 28, (t.left + t.right) / 2 - lock / 2, (t.top + t.bottom) / 2 - lock / 2, lock)
     }
 
     /**
@@ -4382,7 +4373,7 @@ class GameRenderer(images: ImageLoader) {
             dst.set(b.left, b.top, b.right, b.bottom)
             tick(c, b.right - 1.2f * u, b.top + 1.2f * u, minOf((b.bottom - b.top) * Cues.TICK_SHARE, Cues.TICK_MAX * u))
         }
-        if (!got && !tagged) { // a tagged badge has its lock on the FULL FLIGHT strip
+        if (!got && !tagged) { // a tagged badge has its lock on the LOCKED strip
             pixel.alpha = 150
             // Not earned yet: a small lock in the bottom-left corner, beside the short reward line,
             // so the name has the card's whole width.
@@ -4429,13 +4420,13 @@ class GameRenderer(images: ImageLoader) {
             val tagText = slots.tagText
             text.color = Color.rgb(255, 214, 92)
             text.textSize = tagText.size
-            val words = text.measureText(FullFlightRules.TAG)
+            val words = text.measureText(FullFlightRules.BADGE_TAG)
             val tagRoom = t.right - t.left - lock - 2 * u
             val wide = minOf(words, tagRoom)
             val left = cx - (lock + 0.6f * u + wide) / 2
             hudIcon(c, 28, left, (t.top + t.bottom) / 2 - lock / 2, lock)
             text.textAlign = Paint.Align.LEFT
-            fitText(c, FullFlightRules.TAG, left + lock + 0.6f * u, tagText.baseline, tagRoom, tagText.size)
+            fitText(c, FullFlightRules.BADGE_TAG, left + lock + 0.6f * u, tagText.baseline, tagRoom, tagText.size)
             text.textAlign = Paint.Align.CENTER
             text.color = Color.WHITE
         }

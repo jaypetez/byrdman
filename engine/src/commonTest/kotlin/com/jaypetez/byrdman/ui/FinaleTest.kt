@@ -118,15 +118,15 @@ class FinaleTest {
     }
 
     @Test
-    fun `FLY AGAIN on the credits results after a refund opens the paywall over the last world's map`() {
+    fun `FLY AGAIN on the credits results after a refund asks a grown-up over the last world's map`() {
         val m = Menu(content, Progress().also { it.record(clear(finalStage)) })
         m.finished(clear(Credits.STAGE_ID, coins = 10))
         assertNotNull((m.screen as Screen.Results).credits)
         m.setFullFlight(false)
         m.tapButton("again")
-        assertEquals(Screen.Paywall(Screen.WorldMap(finalWorld)), m.screen)
-        m.tapButton("notNow")
-        assertEquals("NOT NOW goes back to the last world, not Training", Screen.WorldMap(finalWorld), m.screen)
+        assertEquals("the grown-up check first (#32)", Screen.WorldMap(finalWorld), (m.screen as Screen.ParentGate).back)
+        m.press("back")
+        assertEquals("BACK goes back to the last world, not Training", Screen.WorldMap(finalWorld), m.screen)
     }
 
     @Test

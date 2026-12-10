@@ -116,7 +116,7 @@ class FullFlightTest {
         third.refresh()
         assertEquals(Entitlement.NONE, third.state)
         assertFalse(unlockKv.getBoolean(FullFlight.KEY_OWNED, false))
-        assertEquals("Full Flight wasn't found on this Google account.", third.note)
+        assertEquals("The extra worlds weren't found on this Google account.", third.note)
         assertFalse("never says refunded to a child", third.note!!.contains("refund"))
     }
 

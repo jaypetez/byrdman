@@ -42,8 +42,11 @@ class FullFlight(
         /** Empty answers in a row, in separate sessions, before an owned unlock is cleared. */
         const val MISSES_TO_CLEAR = OneTimeProduct.MISSES_TO_CLEAR
 
-        /** Neutral: an empty answer may only mean another account, or Play signed out. */
-        const val NOT_FOUND = "Full Flight wasn't found on this Google account."
+        /**
+         * Neutral: an empty answer may only mean another account, or Play signed out. It names the
+         * worlds, not the product: Settings shows it to a lapsed player before the grown-up check (#32).
+         */
+        const val NOT_FOUND = "The extra worlds weren't found on this Google account."
 
         val INFO = ProductInfo(
             id = PRODUCT_ID,
@@ -52,6 +55,8 @@ class FullFlight(
             thanks = "Thank you! Full Flight is unlocked.",
             pending = "Payment pending. Full Flight unlocks when it goes through.",
             offline = "Couldn't reach Google Play. Your unlock is kept; try again online.",
+            notFound = NOT_FOUND,
+            kept = "The extra worlds are kept for now.",
         )
     }
 }

@@ -35,10 +35,14 @@ class SupporterMenuTest {
         assertEquals(id, tap((b.left + b.right) / 2, (b.top + b.bottom) / 2, w, h))
     }
 
+    /** Settings > DATA > SUPPORT BYRDMAN, then the grown-up check it opens first (#32), passed. */
     private fun Menu.openSupport() {
         tapButton("settings")
         tapButton("tab:data")
         tapButton("set:support")
+        assertEquals(ParentGate.For.SUPPORTER, (screen as Screen.ParentGate).gateFor)
+        answerGate()
+        assertTrue(screen is Screen.Support)
     }
 
     private val supporterIds = (Cosmetics.SUPPORTER_SKINS.map { it.id } + Cosmetics.SUPPORTER_HATS.map { it.id }).toSet()
@@ -175,8 +179,8 @@ class SupporterMenuTest {
         sp.restore()
         held.toList().forEach { it() }
         assertEquals(listOf(com.jaypetez.byrdman.billing.OneTimeProduct.OFFLINE), m.settingsNotes)
-        // A wrong answer at the pack's grown-up check never shows in Settings.
-        m.setSupporter(Entitlement.NONE, note = Menu.WRONG_ANSWER)
+        // A wrong answer at the pack's grown-up check never shows in Settings' notes.
+        m.setSupporter(Entitlement.NONE, note = Menu.GATE_WRONG)
         assertTrue(m.settingsNotes.none { it.contains("grown-up") })
         // The pack's owner: its line, on a line of its own.
         store.online = true
@@ -249,6 +253,7 @@ class SupporterMenuTest {
         assertEquals("SUPPORT BYRDMAN", m.button("set:support").label)
         assertFalse("no price in Settings", m.button("set:support").label!!.contains("$"))
         m.tapButton("set:support")
+        m.answerGate()
         val support = m.screen as Screen.Support
         assertTrue(support.back is Screen.Settings)
         assertEquals("GOOGLE PLAY UNAVAILABLE" to false, SupporterRules.buyButton(null, Entitlement.NONE))
@@ -276,30 +281,32 @@ class SupporterMenuTest {
     }
 
     @Test
-    fun `the grown-up check blocks the purchase - wrong answer or back starts nothing the right one asks for the pack only`() {
+    fun `the grown-up check comes before the Support screen - wrong answer or back never reaches BUY the right one opens it - issue 32`() {
         val m = menu()
         m.setSupporter(Entitlement.NONE, FakeStore.SUPPORTER_PRICE)
-        m.openSupport()
-        val support = m.screen as Screen.Support
-        m.tapButton("supportBuy")
-        assertFalse("BUY alone starts nothing", m.takeBuyRequest(SupporterPack.PRODUCT_ID))
-        var gate = m.screen as Screen.ParentGate
+        m.tapButton("settings")
+        m.tapButton("tab:data")
+        val settings = m.screen
+        m.tapButton("set:support")
+        val gate = m.screen as Screen.ParentGate
         assertTrue(gate.supporter)
-        assertEquals(support, gate.back)
+        assertEquals(settings, gate.back)
         m.answerGate(right = false)
-        assertEquals(support, m.screen)
-        assertEquals(Menu.WRONG_ANSWER, m.supportNote)
+        assertEquals(settings, m.screen)
+        assertEquals("said on its row", Menu.NOT_OPENED, m.button("set:support").label)
         assertFalse(m.takeBuyRequest(SupporterPack.PRODUCT_ID))
-        m.tapButton("supportBuy")
+        m.tapButton("set:support")
         m.tapButton("back")
-        assertEquals(support, m.screen)
-        assertFalse(m.takeBuyRequest(SupporterPack.PRODUCT_ID))
-        m.tapButton("supportBuy")
-        gate = m.screen as Screen.ParentGate
+        assertEquals(settings, m.screen)
+        m.tapButton("set:support")
         m.answerGate()
+        val support = m.screen as Screen.Support
+        assertEquals(settings, support.back)
+        assertFalse("the screen alone starts nothing", m.takeBuyRequest(SupporterPack.PRODUCT_ID))
+        m.tapButton("supportBuy")
         assertEquals(support, m.screen)
         assertFalse("never a Full Flight purchase", m.takeBuyRequest())
-        assertTrue("passed: the pack's purchase may start", m.takeBuyRequest(SupporterPack.PRODUCT_ID))
+        assertTrue("BUY past the check: the pack's purchase may start", m.takeBuyRequest(SupporterPack.PRODUCT_ID))
         assertFalse("once", m.takeBuyRequest(SupporterPack.PRODUCT_ID))
     }
 
@@ -316,8 +323,6 @@ class SupporterMenuTest {
         sp.refresh()
         m.openSupport()
         m.tapButton("supportBuy")
-        val gate = m.screen as Screen.ParentGate
-        m.answerGate()
         assertTrue(m.takeBuyRequest(SupporterPack.PRODUCT_ID))
         sp.buy()
         assertTrue(m.supporter)
@@ -360,9 +365,11 @@ class SupporterMenuTest {
     fun `a Full Flight purchase while on the pack's check leaves the check where it is`() {
         val m = menu()
         m.setSupporter(Entitlement.NONE, FakeStore.SUPPORTER_PRICE)
-        m.openSupport()
-        m.tapButton("supportBuy")
+        m.tapButton("settings")
+        m.tapButton("tab:data")
+        m.tapButton("set:support")
         val gate = m.screen
+        assertTrue(gate is Screen.ParentGate)
         // A debug build reports Full Flight "unlocked" on every change.
         m.setFullFlight(true, Entitlement.NONE)
         assertEquals(gate, m.screen)
@@ -387,8 +394,8 @@ class SupporterMenuTest {
                 assertTrue(m.settingRows(tab).none { it.id == "support" })
                 // Every row on the tab pressed, and set:support pressed directly: never the Support screen.
                 for (id in ids.filter { it.startsWith("set:") } + "set:support") {
-                    // Rows that open their own screen (the erase and privacy checks, the paywall, the licences) are not Support either.
-                    if (id in setOf("set:reset", "set:fullFlight", "set:licences", "set:privacy")) continue
+                    // Rows that open their own screen (the erase, privacy and restore checks, the paywall's check, the licences) are not Support either.
+                    if (id in setOf("set:reset", "set:fullFlight", "set:licences", "set:privacy", "set:restore")) continue
                     m.press(id)
                     assertFalse("$id on $tab reached Support", m.screen is Screen.Support)
                     assertTrue(m.screen is Screen.Settings)
@@ -427,13 +434,6 @@ class SupporterMenuTest {
         sp.refresh()
         m.openSupport()
         m.tapButton("supportBuy")
-        val gate = m.screen as Screen.ParentGate
-        m.answerGate(right = false)
-        assertEquals(Menu.WRONG_ANSWER, m.supportNote)
-        assertTrue(m.settingsNotes.none { it == Menu.WRONG_ANSWER })
-        m.tapButton("supportBuy")
-        val right = m.screen as Screen.ParentGate
-        m.answerGate()
         assertTrue(m.takeBuyRequest(SupporterPack.PRODUCT_ID))
         sp.buy()
         assertEquals(com.jaypetez.byrdman.billing.OneTimeProduct.CANCELLED, m.supportNote)
@@ -442,6 +442,7 @@ class SupporterMenuTest {
         assertTrue("not in Settings: ${m.settingsNotes}", m.settingsNotes.none { it == com.jaypetez.byrdman.billing.OneTimeProduct.CANCELLED })
         sp.refresh()
         m.tapButton("set:support")
+        m.answerGate()
         assertEquals(null, m.supportNote)
     }
 }

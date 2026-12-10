@@ -79,6 +79,10 @@ class UpsellRenderTest {
         m.tapOn("play", w, h)
         assertEquals("the map opens on World 3, where 3-1 is free", Screen.WorldMap(3), m.screen)
         m.tapOn("stage:3-2", w, h)
+        // The grown-up check comes first (#32): answered, the paywall.
+        val q = (m.screen as Screen.ParentGate).question
+        for (c in q.answer.toString()) m.press("gate:$c")
+        m.press("gate:ok")
         assertTrue(m.screen is Screen.Paywall)
         return m
     }
@@ -145,8 +149,9 @@ class UpsellRenderTest {
             val d = draw(m, w, h)
             assertTrue("with reduced motion it stands still", c.sameAs(d))
             renderer.reducedMotion = false
-            m.tick(Upsell.GLIMPSE_TICKS)
-            assertTrue("then the offer", m.screen is Screen.Paywall)
+            m.tick(Upsell.GLIMPSE_TICKS * 5)
+            assertTrue("it waits: never an offer by itself (#32)", m.screen is Screen.Glimpse)
+            assertTrue("its ASK A GROWN-UP button", m.buttons(w.toFloat(), h.toFloat()).any { it.id == Menu.GLIMPSE_ASK })
         }
     }
 

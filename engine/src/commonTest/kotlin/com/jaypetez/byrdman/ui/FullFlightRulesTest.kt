@@ -88,16 +88,16 @@ class FullFlightRulesTest {
         assertEquals(setOf("peak3", "hawk", "dune4", "vulture", "volcano5", "phoenix", "sky6", "eagle", "night7", "bat", "reef8", "crab", "moon9", "ufo", "clock10", "crowking", "golden"), tagged)
         assertEquals(17, tagged.size)
         for (a in Goals.ACHIEVEMENTS) assertFalse("${a.id} untagged once owned", FullFlightRules.achievementTagged(a.id, true))
-        // Issue #133: the mark is "FULL FLIGHT" in its own slot on the card (GoalsLayout.badgeSlots),
+        // Issue #133: the mark is its own slot on the card (GoalsLayout.badgeSlots; "LOCKED" since #32),
         // no longer on the reward line (#167 put it there), which is the same for everyone.
         for (a in Goals.ACHIEVEMENTS) for (got in listOf(false, true)) {
             val line = FullFlightRules.achievementReward(a.reward, got)
             assertEquals(if (got) "DONE  +${a.reward}" else "+${a.reward}", line)
-            assertFalse(line.contains(FullFlightRules.TAG))
+            assertFalse(line.contains(FullFlightRules.BADGE_TAG))
         }
-        // The card's own strip (what drawBadge draws): FULL FLIGHT on exactly the tagged badges, never for an owner.
+        // The card's own strip (what drawBadge draws): LOCKED on exactly the tagged badges, never for an owner.
         for (a in Goals.ACHIEVEMENTS) {
-            assertEquals(a.id, if (a.id in tagged) "FULL FLIGHT" else null, GoalsLayout.badgeTag(a.id, fullFlight = false))
+            assertEquals(a.id, if (a.id in tagged) "LOCKED" else null, GoalsLayout.badgeTag(a.id, fullFlight = false))
             assertEquals("${a.id} for an owner", null, GoalsLayout.badgeTag(a.id, fullFlight = true))
         }
         // Every id the map names is a real achievement (a typo would tag nothing).

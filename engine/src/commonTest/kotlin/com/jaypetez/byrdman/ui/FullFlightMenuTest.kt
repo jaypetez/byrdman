@@ -72,9 +72,11 @@ class FullFlightMenuTest {
             val id = if (world == 3) "3-2" else "$world-1"
             val card = m.button("stage:$id")
             assertTrue("$id is marked Full Flight", card.fullFlight)
-            assertTrue("$id can be tapped (it opens the paywall)", card.enabled)
+            assertTrue("$id can be tapped (it asks a grown-up, then opens the paywall)", card.enabled)
             assertFalse(m.buttons(w, h).any { it.id == "iron:$id" || it.id == "practice:$id" })
             m.tapButton("stage:$id")
+            assertEquals("the grown-up check first (#32)", Screen.WorldMap(world), (m.screen as Screen.ParentGate).back)
+            m.answerGate()
             assertEquals(Screen.Paywall(Screen.WorldMap(world)), m.screen)
             m.tapButton("notNow")
             assertEquals(Screen.WorldMap(world), m.screen)
@@ -101,7 +103,7 @@ class FullFlightMenuTest {
         val m = menu(p)
         assertEquals(3, p.starsFor("3-2"))
         m.press("stage:3-2")
-        assertTrue(m.screen is Screen.Paywall)
+        assertTrue(m.screen is Screen.ParentGate)
         assertEquals("nothing is taken away", 3, p.starsFor("3-2"))
     }
 
@@ -124,17 +126,17 @@ class FullFlightMenuTest {
     }
 
     @Test
-    fun `a direct start of a locked stage its Iron its practice or again on its results opens the paywall`() {
+    fun `a direct start of a locked stage its Iron its practice or again on its results asks a grown-up - never the paywall itself`() {
         val m = menu(everything(), owned = true)
         m.finished(clear("3-2"))
         // Refunded while on the results screen: AGAIN can't start it.
         m.setFullFlight(false, Entitlement.NONE)
         m.press("again")
-        assertEquals(Screen.Paywall(Screen.WorldMap(3)), m.screen)
+        assertEquals(Screen.WorldMap(3), (m.screen as Screen.ParentGate).back)
         for (id in listOf("iron:3-2", "practice:3-2", "stage:6-1")) {
             m.press("back")
             m.press(id)
-            assertTrue(id, m.screen is Screen.Paywall)
+            assertTrue(id, m.screen is Screen.ParentGate)
         }
     }
 
@@ -159,7 +161,7 @@ class FullFlightMenuTest {
     }
 
     @Test
-    fun `Full Flight gone during a run - RESTART is refused QUIT shows the paywall after the run`() {
+    fun `Full Flight gone during a run - RESTART is refused QUIT goes back to the map with no paywall`() {
         val m = menu(everything(), owned = true)
         m.press("stage:3-2")
         m.press("pause")
@@ -173,7 +175,7 @@ class FullFlightMenuTest {
         assertTrue("the run itself plays on", m.screen == Screen.Playing("3-2"))
         m.press("pause")
         m.tapButton("quit")
-        assertEquals(Screen.Paywall(Screen.WorldMap(3)), m.screen)
+        assertEquals("the map, not an offer (#32)", Screen.WorldMap(3), m.screen)
 
         // World 1 restarts as ever.
         val free = menu()
@@ -187,7 +189,7 @@ class FullFlightMenuTest {
     private val upToTheOwl get() = Progress().apply { record(clear("1-1")); record(clear("1-2")); record(clear("2-1")) }
 
     @Test
-    fun `the paywall shows after the World 2 boss once on leaving its results never in its place`() {
+    fun `the glimpse shows after the World 2 boss once on leaving its results never in its place - and no paywall follows by itself`() {
         var remembered = 0
         val m = menu(upToTheOwl)
         m.onBossPaywallShown = { remembered++ }
@@ -197,13 +199,13 @@ class FullFlightMenuTest {
         m.finished(clear("2-2"))
         assertTrue("the results come first", m.screen is Screen.Results)
         m.tapButton("continue")
-        // First the glimpse of World 3 (#277), then the offer: both counted as shown at once.
-        assertEquals(Screen.Glimpse(Screen.Paywall(Screen.WorldMap(2), afterBoss = true)), m.screen)
+        // The glimpse of World 3 (#277), counted as shown; it waits, and never opens the offer (#32).
+        assertEquals(Screen.Glimpse(Screen.WorldMap(2)), m.screen)
         assertEquals(1, remembered)
         assertTrue(m.bossPaywallShown)
-        m.tick(Upsell.GLIMPSE_TICKS)
-        assertEquals(Screen.Paywall(Screen.WorldMap(2), afterBoss = true), m.screen)
-        m.tapButton("notNow")
+        m.tick(Upsell.GLIMPSE_TICKS * 10)
+        assertEquals(Screen.Glimpse(Screen.WorldMap(2)), m.screen)
+        m.press(Menu.GLIMPSE_SKIP)
         assertEquals(Screen.WorldMap(2), m.screen)
 
         // Cleared again: no second time.
@@ -232,11 +234,11 @@ class FullFlightMenuTest {
     }
 
     @Test
-    fun `the boss paywall also shows on back from the results and not after other stages a demo practice or for an owner`() {
+    fun `the boss glimpse also shows on back from the results and not after other stages a demo practice or for an owner`() {
         val m = menu()
         m.finished(clear("2-2"))
         m.back()
-        assertTrue(((m.screen as Screen.Glimpse).then as Screen.Paywall).afterBoss)
+        assertEquals(Screen.Glimpse(Screen.WorldMap(2)), m.screen)
 
         val other = menu()
         other.finished(clear("2-1"))
@@ -254,7 +256,7 @@ class FullFlightMenuTest {
         practice.press("pstart:0")
         practice.finished(clear("2-2", practice = true))
         practice.press("continue")
-        assertFalse(practice.screen is Screen.Paywall)
+        assertEquals(Screen.WorldMap(2), practice.screen)
 
         val owner = menu(owned = true)
         owner.finished(clear("2-2"))
@@ -276,12 +278,11 @@ class FullFlightMenuTest {
         ff.refresh()
         m.press("play")
         m.tapButton("stage:3-2")
+        // The card asks a grown-up (#32); past the check, BUY goes to the store.
+        m.answerGate()
         assertTrue(m.screen is Screen.Paywall)
         assertEquals("BUY FOR $4.99", m.button("buy").label)
-        // BUY asks a grown-up; the right answer lets the activity hand BUY to the store.
         m.tapButton("buy")
-        val gate = m.screen as Screen.ParentGate
-        m.answerGate()
         assertTrue(m.takeBuyRequest())
         ff.buy()
         assertEquals(Screen.WorldMap(3), m.screen)
@@ -291,32 +292,35 @@ class FullFlightMenuTest {
     }
 
     @Test
-    fun `BUY needs the grown-up check - a wrong answer or back never starts a purchase`() {
+    fun `BUY is past the grown-up check - a wrong answer or back never reaches it - issue 32`() {
         val m = menu()
         m.setFullFlight(false, Entitlement.NONE, "$4.99")
+        m.press("play")
+        val map = m.screen
         m.press("stage:3-2")
-        val paywall = m.screen as Screen.Paywall
-        m.tapButton("buy")
-        assertFalse("BUY alone starts nothing", m.takeBuyRequest())
         val gate = m.screen as Screen.ParentGate
-        assertEquals(paywall, gate.back)
+        assertEquals(map, gate.back)
         assertEquals(ParentGate.For.FULL_FLIGHT, gate.gateFor)
         m.answerGate(right = false)
-        assertEquals(paywall, m.screen)
+        assertEquals("a wrong answer: back to the map, no BUY anywhere", map, m.screen)
         assertFalse(m.takeBuyRequest())
-        m.tapButton("buy")
+        assertEquals("said in a toast", Menu.GATE_WRONG, m.progress.goals.toast)
+        m.press("stage:3-2")
         m.tapButton("back")
-        assertEquals(paywall, m.screen)
+        assertEquals(map, m.screen)
         assertFalse(m.takeBuyRequest())
-        m.tapButton("buy")
+        m.press("stage:3-2")
         m.answerGate()
+        val paywall = m.screen as Screen.Paywall
+        assertFalse("the panel alone starts nothing", m.takeBuyRequest())
+        m.tapButton("buy")
         assertEquals(paywall, m.screen)
-        assertTrue("passed: the purchase may start", m.takeBuyRequest())
+        assertTrue("BUY on the panel past the check: the purchase may start", m.takeBuyRequest())
         assertFalse("once", m.takeBuyRequest())
     }
 
     @Test
-    fun `remix needs Full Flight - without it REMIX is marked and opens the paywall with it the remix menu`() {
+    fun `remix needs Full Flight - without it REMIX is marked and asks a grown-up with it the remix menu`() {
         val p = Progress()
         for (st in Content.default.stages.filter { Progress.worldOf(it.id) <= 1 }) p.record(clear(st.id))
         val locked = menu(p, c = Content.default)
@@ -327,6 +331,8 @@ class FullFlightMenuTest {
         // Issue #220: the name at full size; the lock and tag are drawn from fullFlight, not squeezed into the label.
         assertEquals("REMIX", b.label)
         locked.tapButton("remix")
+        assertEquals(Screen.Title, (locked.screen as Screen.ParentGate).back)
+        locked.answerGate()
         assertEquals(Screen.Paywall(Screen.Title), locked.screen)
         assertTrue(RemixRules.needsFullFlight)
         assertFalse(RemixRules.available(p, Content.default.stages, fullFlight = false))
@@ -338,12 +344,12 @@ class FullFlightMenuTest {
     }
 
     @Test
-    fun `the title's REMIX is a purchase door without Full Flight before World 1 too - never a play button saying locked - issue 220`() {
+    fun `the title's REMIX is a locked door without Full Flight before World 1 too - never a play button saying locked - issue 220`() {
         // A fresh save, free player: greyed (World 1 not done), but already the door, not "REMIX (locked)".
         val fresh = menu(Progress(), c = Content.default)
         val door = fresh.button("remix")
         assertFalse("World 1 not done", door.enabled)
-        assertTrue("drawn with the lock and the FULL FLIGHT tag", door.fullFlight)
+        assertTrue("drawn with the lock (#32: no words in its strip)", door.fullFlight)
         assertEquals("REMIX", door.label)
         // A tap says what play does (World 1's boss), with no promise that playing alone opens it.
         val tap = fresh.tap((door.left + door.right) / 2, (door.top + door.bottom) / 2, w, h)
@@ -366,7 +372,6 @@ class FullFlightMenuTest {
             assertTrue("the name inside the button", d.label.baseline - GoalsLayout.ASCENT * d.label.size >= b.top)
             assertTrue("the name above the tag", labelBottom <= d.tag.top + 0.001f)
             assertTrue("the tag inside the button", d.tag.left >= b.left && d.tag.right <= b.right && d.tag.top >= b.top && d.tag.bottom <= b.bottom)
-            assertTrue("the tag's words inside the tag", d.tagText.baseline - GoalsLayout.ASCENT * d.tagText.size >= d.tag.top && d.tagText.baseline + GoalsLayout.DESCENT * d.tagText.size <= d.tag.bottom)
         }
     }
 
@@ -377,7 +382,6 @@ class FullFlightMenuTest {
             val m = menu()
             m.setFullFlight(false, Entitlement.NONE, "$4.99")
             m.press("stage:3-2")
-            m.tapButton("buy")
             (m.screen as Screen.ParentGate).question
         }
         assertTrue("many different first questions: ${first.toSet().size}", first.toSet().size > 10)
@@ -387,6 +391,7 @@ class FullFlightMenuTest {
     fun `the paywall without a price - offline - says so and can't buy pending can't buy twice`() {
         val m = menu()
         m.press("stage:3-2")
+        m.answerGate()
         assertNull(m.price)
         assertFalse(m.button("buy").enabled)
         m.setFullFlight(false, Entitlement.PENDING, "$4.99")
@@ -400,15 +405,22 @@ class FullFlightMenuTest {
     }
 
     @Test
-    fun `Settings - the data tab shows Full Flight and restore its line opens the paywall from the title`() {
+    fun `Settings - the data tab shows Full Flight and restore its line opens the paywall from the title past the check`() {
         val m = menu()
         m.press("settings")
         m.tapButton("tab:data")
-        assertEquals("FULL FLIGHT: SEE WHAT'S IN IT", m.button("set:fullFlight").label)
+        val settings = m.screen
+        assertEquals("names no product or price (#32)", FullFlightRules.SETTINGS_DOOR, m.button("set:fullFlight").label)
         assertTrue(m.button("set:restore").enabled)
         m.tapButton("set:restore")
-        assertTrue("restore stays on Settings (the activity asks the store)", m.screen is Screen.Settings)
+        assertEquals("restore asks a grown-up first (#32)", ParentGate.For.RESTORE, (m.screen as Screen.ParentGate).gateFor)
+        assertFalse(m.takeRestoreRequest())
+        m.answerGate()
+        assertEquals("then back on Settings (the activity asks the store)", settings, m.screen)
+        assertTrue(m.takeRestoreRequest())
+        assertFalse("once", m.takeRestoreRequest())
         m.tapButton("set:fullFlight")
+        m.answerGate()
         val pw = m.screen as Screen.Paywall
         m.tapButton("back")
         assertEquals(pw.back, m.screen)
@@ -478,10 +490,11 @@ class FullFlightMenuTest {
         return Triple(m, store, ff)
     }
 
+    /** From the grown-up check a locked card opened: the right answer, then BUY on the panel (#32). */
     private fun Menu.passGate() {
-        tapButton("buy")
-        val gate = screen as Screen.ParentGate
         answerGate()
+        assertTrue(screen is Screen.Paywall)
+        tapButton("buy")
     }
 
     @Test
@@ -491,7 +504,7 @@ class FullFlightMenuTest {
         m.press("play")
         while ((m.screen as Screen.WorldMap).world != 3) m.press("nextWorld")
         m.tapButton("stage:3-2")
-        assertTrue(m.screen is Screen.Paywall)
+        assertTrue(m.screen is Screen.ParentGate)
         assertNull("nothing announced yet", m.progress.goals.toast)
         m.passGate()
         assertTrue(m.takeBuyRequest())
@@ -520,6 +533,7 @@ class FullFlightMenuTest {
         val m = menu()
         m.setFullFlight(false, Entitlement.NONE, "$4.99", FullFlight.NOT_FOUND)
         m.press("stage:3-2")
+        m.answerGate()
         val pw = m.screen as Screen.Paywall
         val restore = m.button("restore")
         assertTrue(restore.enabled)
@@ -540,22 +554,28 @@ class FullFlightMenuTest {
     }
 
     @Test
-    fun `a wrong answer is said on the paywall only - never in Settings gone once the paywall is left - issue 213`() {
+    fun `a wrong answer from Settings is said on its row only - never in the notes gone once Settings is left - issues 213 and 32`() {
         val m = menu()
         m.setFullFlight(false, Entitlement.NONE, "$4.99")
         m.press("settings")
         m.press("tab:data")
+        val settings = m.screen
         m.press("set:fullFlight")
-        m.tapButton("buy")
-        val gate = m.screen as Screen.ParentGate
         m.answerGate(right = false)
-        assertEquals(Menu.WRONG_ANSWER, m.paywallNote)
+        assertEquals(settings, m.screen)
+        assertEquals(Menu.NOT_OPENED, m.button("set:fullFlight").label)
         assertTrue("not in Settings' notes", m.settingsNotes.isEmpty())
+        m.press("set:restore")
+        m.answerGate(right = false)
+        assertEquals("each row says its own", Menu.NOT_CHECKED, m.button("set:restore").label)
+        assertEquals(FullFlightRules.SETTINGS_DOOR, m.button("set:fullFlight").label)
         m.tapButton("back")
-        assertTrue(m.screen is Screen.Settings)
-        assertTrue(m.settingsNotes.isEmpty())
+        m.press("settings")
+        m.press("tab:data")
+        assertEquals("gone once Settings is left", "RESTORE PURCHASE", m.button("set:restore").label)
         m.press("set:fullFlight")
-        assertNull("a later paywall visit starts clean", m.paywallNote)
+        m.answerGate()
+        assertNull("the paywall starts clean", m.paywallNote)
     }
 
     @Test
@@ -596,31 +616,24 @@ class FullFlightMenuTest {
         assertTrue(m.button("stage:3-2").enabled)
         for (n in m.settingsNotes + listOfNotNull(m.purchaseNote)) assertFalse(n, n.contains("pending", ignoreCase = true))
         m.press("stage:3-2")
+        m.answerGate()
         assertTrue("BUY works again", m.button("buy").enabled)
         assertEquals(com.jaypetez.byrdman.billing.OneTimeProduct.DROPPED, m.paywallNote)
     }
 
     @Test
-    fun `after a wrong answer RESTORE's result replaces the wrong-answer line - review PR issue 233`() {
+    fun `RESTORE on the paywall says the store's answer there - review PR issue 233`() {
         val m = menu()
         m.setFullFlight(false, Entitlement.NONE, "$4.99")
         m.press("stage:3-2")
-        m.tapButton("buy")
-        val gate = m.screen as Screen.ParentGate
-        m.answerGate(right = false)
-        assertEquals(Menu.WRONG_ANSWER, m.paywallNote)
+        m.answerGate()
         m.tapButton("restore")
-        assertNull("pressing RESTORE drops the old line", m.paywallNote)
+        assertNull(m.paywallNote)
         // The store answers: checking, then not found.
         m.setFullFlight(false, Entitlement.NONE, note = com.jaypetez.byrdman.billing.OneTimeProduct.CHECKING)
         assertEquals(com.jaypetez.byrdman.billing.OneTimeProduct.CHECKING, m.paywallNote)
         m.setFullFlight(false, Entitlement.NONE, note = FullFlight.NOT_FOUND)
         assertEquals(FullFlight.NOT_FOUND, m.paywallNote)
-        // A new store word replaces the wrong answer even without RESTORE (a resume's check).
-        m.tapButton("buy")
-        val again = m.screen as Screen.ParentGate
-        m.answerGate(right = false)
-        assertEquals(Menu.WRONG_ANSWER, m.paywallNote)
         m.setFullFlight(false, Entitlement.NONE, note = com.jaypetez.byrdman.billing.OneTimeProduct.DROPPED)
         assertEquals(com.jaypetez.byrdman.billing.OneTimeProduct.DROPPED, m.paywallNote)
     }

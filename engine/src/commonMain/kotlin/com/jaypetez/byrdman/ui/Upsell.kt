@@ -5,17 +5,17 @@ package com.jaypetez.byrdman.ui
  * with [Menu]; the renderer only draws what they say. Draw-only: neither touches the sim, its
  * digests or the save.
  *
- * - **The shop trailer** on the Full Flight screen ([Screen.Paywall]): a few seconds passing each
- *   locked world's scenery with its boss as a dark silhouette, one world after another, in a box
- *   between the fine print and the one-time-purchase line ([trailerBox]): clear of BUY, NOT NOW,
- *   RESTORE and BACK (`UpsellTest`). It plays once per visit (a trip to the grown-up check and back
- *   is the same visit); a tap on it skips it. When it ends, is skipped, or REDUCED MOTION (or the
- *   phone's Remove animations) is on, the box shows a still strip: every locked world side by side.
- * - **The glimpse** ([Screen.Glimpse]): after the first clear of the World 2 boss, before the
- *   once-only Full Flight offer, a look at World 3 ([GLIMPSE_WORLD]) for [GLIMPSE_TICKS] (2 s, and
- *   under the asked-for 3 s at the slowest GAME SPEED too, which stretches menu ticks). A tap anywhere, SKIP or back ends it. It is shown with the offer, so
- *   exactly when the offer is and only once ([Menu.bossPaywallShown]). With reduced motion its
- *   scenery stands still.
+ * - **The shop trailer** on the Full Flight screen ([Screen.Paywall], reached only through the
+ *   grown-up check, #32): a few seconds passing each locked world's scenery with its boss as a dark
+ *   silhouette, one world after another, in a box between the fine print and the one-time-purchase
+ *   line ([trailerBox]): clear of BUY, NOT NOW, RESTORE and BACK (`UpsellTest`). It plays once per
+ *   visit; a tap on it skips it. When it ends, is skipped, or REDUCED MOTION (or the phone's Remove
+ *   animations) is on, the box shows a still strip: every locked world side by side.
+ * - **The glimpse** ([Screen.Glimpse]): after the first clear of the World 2 boss, once
+ *   ([Menu.bossPaywallShown]), a look at World 3 ([GLIMPSE_WORLD]). It waits for a tap (#32: it no
+ *   longer goes on by itself into an offer): ASK A GROWN-UP ([askButton]) opens the grown-up check,
+ *   and a tap anywhere else, SKIP or back goes on to the map. No price and no offer on it. With
+ *   reduced motion its scenery stands still.
  *
  * Families rules (owner decision on #277): no timer, no urgency, no reward for buying, and no call
  * to action aimed at a child. The words say what is there, never "buy".
@@ -92,9 +92,8 @@ object Upsell {
     const val GLIMPSE_WORLD = FullFlightRules.FIRST_PAID_WORLD
 
     /**
-     * How long it shows before going on by itself, in menu ticks: 2 s at normal speed. The owner
-     * asked for 3 s or less; menu ticks slow with the GAME SPEED assist, and at its slowest (70%)
-     * this is 2.9 s.
+     * How long its scenery takes to pan across once, in menu ticks: 2 s at normal speed. (Until #32
+     * the glimpse went on by itself after this long, into the offer; now it waits for a tap.)
      */
     const val GLIMPSE_TICKS = 120
 
@@ -106,6 +105,12 @@ object Upsell {
 
     /** SKIP: top right, small, like the ending's. */
     fun skipButton(w: Float, u: Float) = Button(Menu.GLIMPSE_SKIP, w - 19 * u, 3 * u, w - 4 * u, 10.5f * u, label = "SKIP")
+
+    /** Its button's words (#32): the way on to Full Flight is through a grown-up. */
+    const val ASK_LABEL = "ASK A GROWN-UP"
+
+    /** ASK A GROWN-UP (#32): under the words, centred; it opens the grown-up check, never a price. */
+    fun askButton(w: Float, u: Float) = Button(Menu.GLIMPSE_ASK, w / 2 - 30 * u, 70 * u, w / 2 + 30 * u, 82 * u, label = ASK_LABEL)
 
     /** The rest of the screen: a tap anywhere goes on. Never drawn. */
     fun nextButton(w: Float, h: Float) = Button(Menu.GLIMPSE_NEXT, 0f, 0f, w, h, label = "")

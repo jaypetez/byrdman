@@ -105,7 +105,7 @@ class PracticeTest {
         m.openWorld(3)
         assertEquals(listOf("practice:3-1"), m.ids().filter { it.startsWith("practice:") })
         m.press("practice:3-2")
-        assertEquals(Screen.Paywall(Screen.WorldMap(3)), m.screen)
+        assertEquals("the grown-up check first (#32)", Screen.WorldMap(3), (m.screen as Screen.ParentGate).back)
         assertTrue(PracticeRules.needsFullFlight(7) && !PracticeRules.needsFullFlight(2) && !PracticeRules.needsFullFlight(1) && !PracticeRules.needsFullFlight(0))
     }
 

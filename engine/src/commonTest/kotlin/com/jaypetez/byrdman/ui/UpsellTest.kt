@@ -54,7 +54,7 @@ class UpsellTest {
     // ------------------------------------------------------------------ the free taste
 
     @Test
-    fun `3-1 plays without Full Flight once the World 2 boss is beaten and 3-2 stays a locked card that opens the paywall`() {
+    fun `3-1 plays without Full Flight once the World 2 boss is beaten and 3-2 stays a locked card that asks a grown-up`() {
         val p = progress("2-5")
         val m = menu(p)
         m.press("play")
@@ -75,7 +75,7 @@ class UpsellTest {
         assertTrue("3-2 is next in order", p.unlocked(content.stages.first { it.id == "3-2" }, content.stages))
         assertTrue("but locked behind Full Flight", m.button("stage:3-2").fullFlight)
         m.tapButton("stage:3-2")
-        assertEquals(Screen.Paywall(Screen.WorldMap(3)), m.screen)
+        assertEquals(Screen.WorldMap(3), (m.screen as Screen.ParentGate).back)
         // No World 3 badge from one stage: those still need the rest of the world.
         assertFalse(p.goals.unlocked("peak3"))
         assertFalse(p.goals.unlocked("hawk"))
@@ -97,10 +97,12 @@ class UpsellTest {
     }
 
     @Test
-    fun `an unlock during the glimpse skips the offer - no buy screen for an owner`() {
+    fun `an unlock on the glimpse's grown-up check closes it - no buy screen for an owner`() {
         val m = menu()
         beatTheOwl(m)
         assertTrue(m.screen is Screen.Glimpse)
+        m.tapButton(Menu.GLIMPSE_ASK)
+        assertTrue(m.screen is Screen.ParentGate)
         m.setFullFlight(true, Entitlement.OWNED, "$4.99")
         assertEquals(Screen.WorldMap(2), m.screen)
         m.tick(Upsell.GLIMPSE_TICKS * 2)
@@ -112,6 +114,7 @@ class UpsellTest {
         val m = menu(progress("2-5"))
         m.press("play")
         m.press("stage:3-2")
+        m.answerGate()
         m.updateSettings { it.copy(reducedMotion = true) }
         // Motion is the renderer's call (it also reads the phone's Remove animations): the box is the same either way.
         assertTrue(m.has(Menu.TRAILER))
@@ -145,24 +148,19 @@ class UpsellTest {
     // ------------------------------------------------------------------ the glimpse
 
     @Test
-    fun `the glimpse shows once after the World 2 boss before the offer and goes on by itself in 3 s or less`() {
+    fun `the glimpse shows once after the World 2 boss and waits for a tap - it never goes on into an offer - issue 32`() {
         var shown = 0
         val m = menu()
         m.onBossPaywallShown = { shown++ }
         beatTheOwl(m)
-        val offer = Screen.Paywall(Screen.WorldMap(2), afterBoss = true)
-        assertEquals(Screen.Glimpse(offer), m.screen)
+        assertEquals(Screen.Glimpse(Screen.WorldMap(2)), m.screen)
         assertEquals(1, shown)
-        // 3 s or less, also at the slowest GAME SPEED (menu ticks stretch with it).
-        val slowest = Settings.SPEEDS.min()
-        assertTrue("3 s or less at $slowest%", Upsell.GLIMPSE_TICKS * 100.0 / slowest <= 3 * 60)
         assertFalse("no toast over the glimpse", GoalsLayout.toastShown(m.screen, tutorialOn = false))
-        m.tick(Upsell.GLIMPSE_TICKS - 1)
-        assertTrue("still on it", m.screen is Screen.Glimpse)
-        assertEquals((Upsell.GLIMPSE_TICKS - 1).toLong(), m.glimpseTicks)
-        m.tick()
-        assertEquals(offer, m.screen)
-        m.tapButton("notNow")
+        m.tick(Upsell.GLIMPSE_TICKS * 30)
+        assertTrue("still on it: nothing goes on by itself", m.screen is Screen.Glimpse)
+        assertEquals((Upsell.GLIMPSE_TICKS * 30).toLong(), m.glimpseTicks)
+        assertEquals(Upsell.ASK_LABEL, m.button(Menu.GLIMPSE_ASK).label)
+        m.tapButton(Menu.GLIMPSE_SKIP)
         assertEquals(Screen.WorldMap(2), m.screen)
         // Beaten again: no glimpse, no offer.
         m.press("stage:2-5")
@@ -173,23 +171,29 @@ class UpsellTest {
     }
 
     @Test
-    fun `the glimpse is skippable - SKIP a tap anywhere or back goes straight to the offer`() {
-        val offer = Screen.Paywall(Screen.WorldMap(2), afterBoss = true)
-        for (how in listOf("skip", "anywhere", "back")) {
+    fun `the glimpse is skippable - SKIP a tap anywhere or back goes on to the map - ASK A GROWN-UP to the check`() {
+        for (how in listOf("skip", "anywhere", "back", "ask")) {
             val m = menu()
             beatTheOwl(m)
             assertTrue(how, m.screen is Screen.Glimpse)
             when (how) {
                 "skip" -> m.tapButton(Menu.GLIMPSE_SKIP)
-                "anywhere" -> assertEquals(Menu.GLIMPSE_NEXT, m.tap(w / 2, h * 0.7f, w, h))
+                "anywhere" -> assertEquals(Menu.GLIMPSE_NEXT, m.tap(w / 2, h * 0.5f, w, h))
+                "ask" -> m.tapButton(Menu.GLIMPSE_ASK)
                 else -> m.back()
             }
-            assertEquals(how, offer, m.screen)
+            if (how == "ask") {
+                val gate = m.screen as Screen.ParentGate
+                assertEquals(ParentGate.For.FULL_FLIGHT, gate.gateFor)
+                assertEquals(Screen.WorldMap(2), gate.back)
+            } else {
+                assertEquals(how, Screen.WorldMap(2), m.screen)
+            }
         }
     }
 
     @Test
-    fun `the price is asked for when the glimpse opens since it goes on to the offer by itself`() {
+    fun `the price is asked for only once the grown-up check opens the paywall - never on the glimpse - issue 32`() {
         val m = menu()
         m.press("play")
         m.press("stage:2-5")
@@ -197,10 +201,12 @@ class UpsellTest {
         val results = m.screen
         m.tapButton("continue")
         val glimpse = m.screen
-        assertTrue(Menu.asksForPrice(results, glimpse))
-        m.tick(Upsell.GLIMPSE_TICKS)
-        assertTrue(m.screen is Screen.Paywall)
-        assertFalse("not again on the way in: it was asked for already", Menu.asksForPrice(glimpse, glimpse))
+        assertFalse("the glimpse asks no price", Menu.asksForPrice(results, glimpse))
+        m.tapButton(Menu.GLIMPSE_ASK)
+        val gate = m.screen
+        assertFalse("nor the check", Menu.asksForPrice(glimpse, gate))
+        m.answerGate()
+        assertTrue("the paywall, past the check, does", Menu.asksForPrice(gate, m.screen))
         assertTrue(Menu.asksForPrice(Screen.WorldMap(3), Screen.Paywall(Screen.WorldMap(3))))
         assertFalse(Menu.asksForPrice(Screen.Paywall(Screen.Title), Screen.Paywall(Screen.Title)))
         assertFalse(Menu.asksForPrice(Screen.Title, Screen.WorldMap(1)))
@@ -265,6 +271,7 @@ class UpsellTest {
             m.press("play")
             m.press("nextWorld")
             m.press("stage:3-2")
+            m.answerGate()
             assertTrue(m.screen is Screen.Paywall)
             val all = m.layout(sw, sh)
             val box = all.single { it.id == Menu.TRAILER }
@@ -290,10 +297,11 @@ class UpsellTest {
     }
 
     @Test
-    fun `the trailer plays once per visit - a tap skips it the grown-up check and back is the same visit a new visit plays it again`() {
+    fun `the trailer plays once per visit - a tap skips it BUY keeps the visit a new visit plays it again`() {
         val m = menu(progress("2-5"))
         m.press("play")
         m.press("stage:3-2")
+        m.answerGate()
         val paywall = m.screen as Screen.Paywall
         assertTrue(m.trailerRunning)
         assertEquals(listOf(3, 4, 5, 6, 7, 8, 9, 10), m.trailerWorlds)
@@ -305,16 +313,15 @@ class UpsellTest {
         assertTrue(m.trailerSkipped)
         assertFalse(m.trailerRunning)
         assertFalse("its box no longer takes taps", m.has(Menu.TRAILER))
-        // BUY's grown-up check and back: the same visit, still skipped.
+        // BUY (past the check, #32) stays on the panel: the same visit, still skipped.
         m.tapButton("buy")
-        assertTrue(m.screen is Screen.ParentGate)
-        m.back()
         assertEquals(paywall, m.screen)
         assertTrue(m.trailerSkipped)
         assertFalse(m.trailerRunning)
         // A new visit plays it from the start.
         m.tapButton("notNow")
         m.press("stage:3-2")
+        m.answerGate()
         assertFalse(m.trailerSkipped)
         assertEquals(0L, m.trailerTicks)
         assertTrue(m.trailerRunning)
