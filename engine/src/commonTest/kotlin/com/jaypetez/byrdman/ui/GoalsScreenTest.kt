@@ -1,0 +1,303 @@
+package com.jaypetez.byrdman.ui
+
+import com.jaypetez.byrdman.core.Content
+import com.jaypetez.byrdman.testing.assertEquals
+import com.jaypetez.byrdman.testing.assertFalse
+import com.jaypetez.byrdman.testing.assertTrue
+import kotlin.test.Test
+
+class GoalsScreenTest {
+    /** 16:9 and 4:3 phones and tablets. */
+    private val sizes = listOf(1920f to 1080f, 1440f to 1080f, 2400f to 1080f, 1024f to 768f) + PlatformLayoutTest.TABLETS
+
+    private fun Menu.tapButton(id: String, w: Float = 1920f, h: Float = 1080f) {
+        val b = buttons(w, h).single { it.id == id }
+        assertEquals(id, tap((b.left + b.right) / 2, (b.top + b.bottom) / 2, w, h))
+    }
+
+    private fun assertFits(what: String, all: List<Button>, w: Float, h: Float) {
+        for (b in all) assertTrue("$what: ${b.id} on screen at ${w}x$h", b.top >= 0 && b.bottom <= h && b.left >= 0 && b.right <= w)
+        for (i in all.indices) for (j in i + 1 until all.size) {
+            val b = all[i]
+            val o = all[j]
+            assertFalse("$what: ${b.id} overlaps ${o.id} at ${w}x$h", b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom)
+        }
+    }
+
+    @Test
+    fun `goals opens from the title switches tabs and back returns to the title`() {
+        val m = Menu(Content.default, Progress())
+        m.tapButton("goals")
+        assertEquals(Screen.Goals("missions"), m.screen)
+        for (t in GoalsLayout.TABS) {
+            m.tapButton("goals:$t")
+            assertEquals(Screen.Goals(t), m.screen)
+        }
+        m.tapButton("back")
+        assertEquals(Screen.Title, m.screen)
+        m.tapButton("goals")
+        m.back()
+        assertEquals("the Android back button too", Screen.Title, m.screen)
+    }
+
+    @Test
+    fun `the title still fits with the goals button`() {
+        for ((w, h) in sizes) {
+            val m = Menu(Content.default, Progress())
+            assertFits("title", m.buttons(w, h), w, h)
+        }
+    }
+
+    @Test
+    fun `every goals tab fits on 16 by 9 and 4 by 3 cards and buttons apart`() {
+        for ((w, h) in sizes) {
+            val m = Menu(Content.default, Progress())
+            m.tapButton("goals", w, h)
+            for (t in GoalsLayout.TABS) {
+                m.tapButton("goals:$t", w, h)
+                val cells = GoalsLayout.cells(t, w, h)
+                val want = when (t) {
+                    "missions", "event" -> 3
+                    "achievements" -> GoalsLayout.ACHIEVEMENT_PAGES.first().size
+                    else -> Stat.entries.size
+                }
+                assertEquals(t, want, cells.size)
+                assertTrue("$t cards are labels", cells.none { it.enabled })
+                assertFits(t, m.buttons(w, h) + cells, w, h)
+                // Big enough to read: at least 4% of the height tall (the badges' text is checked line by line below).
+                for (c in cells) assertTrue("$t ${c.id} tall enough", c.bottom - c.top >= 0.04f * h)
+            }
+        }
+    }
+
+    /** Phones (16:9, 20:9, 4:3) and tablets (16:10). */
+    private val badgeSizes = listOf(1920f to 1080f, 1440f to 1080f, 2400f to 1080f, 1024f to 768f, 1280f to 800f, 2560f to 1600f)
+
+    @Test
+    fun `every badge's lines sit inside its own card apart on every page and screen - issue 133`() {
+        for ((w, h) in badgeSizes) for (page in GoalsLayout.ACHIEVEMENT_PAGES.indices) {
+            val m = Menu(Content.default, Progress())
+            m.press("goals")
+            m.press("goals:achievements")
+            repeat(page) { m.tapButton(GoalsLayout.NEXT, w, h) }
+            assertEquals(Screen.Goals("achievements", page), m.screen)
+            val cells = GoalsLayout.cells("achievements", w, h, page)
+            assertFits("page $page", m.buttons(w, h) + cells, w, h)
+            for (card in cells) {
+                val s = GoalsLayout.badgeSlots(card)
+                val where = "${w}x$h page $page ${card.id}"
+                fun top(l: GoalsLayout.Line) = l.baseline - GoalsLayout.ASCENT * l.size
+                fun bottom(l: GoalsLayout.Line) = l.baseline + GoalsLayout.DESCENT * l.size
+                for (l in s.lines) assertTrue("$where: a line ($l) inside the card ${card.top}..${card.bottom}", top(l) >= card.top && bottom(l) <= card.bottom)
+                // Top to bottom without touching: name, two description lines, the tag strip, the reward.
+                val above = listOf(s.name) + s.description
+                for (k in 1 until above.size) assertTrue("$where: line $k clear of the one above", top(above[k]) >= bottom(above[k - 1]))
+                assertTrue("$where: the description clear of the tag", bottom(s.description.last()) <= s.tag.top)
+                assertTrue("$where: the tag's words in its strip", top(s.tagText) >= s.tag.top && bottom(s.tagText) <= s.tag.bottom)
+                assertTrue("$where: the reward under the tag, not on it (#233 left FULL FLIGHT on it)", top(s.reward) >= s.tag.bottom)
+                assertTrue("$where: the tag inside the card", s.tag.left >= card.left && s.tag.right <= card.right)
+                // Readable: the name at 3u or more, the rest at 2.6u or more (was 2.4u).
+                val u = h / 100
+                assertTrue("$where: name size", s.name.size >= 3 * u)
+                for (l in s.description + s.reward + s.tagText) assertTrue("$where: text size ${l.size / u}u", l.size >= 2.6f * u)
+            }
+        }
+    }
+
+    @Test
+    fun `38 badges make 5 pages of at most 8 each badge once with the arrows only where there is a page to go to - issue 133`() {
+        val pages = GoalsLayout.ACHIEVEMENT_PAGES
+        assertEquals(5, pages.size)
+        for (p in pages) assertTrue("a page of ${p.size}", p.size in 1..GoalsLayout.PAGE_SIZE)
+        assertEquals(Goals.ACHIEVEMENTS.indices.toList(), pages.flatten().sorted())
+        val m = Menu(Content.default, Progress())
+        m.tapButton("goals")
+        m.tapButton("goals:achievements")
+        fun ids() = m.buttons(1920f, 1080f).map { it.id }
+        assertFalse("no < on page 1", GoalsLayout.PREV in ids())
+        assertEquals("1 / 5", GoalsLayout.pagerLabel(0))
+        for (p in 1 until pages.size) {
+            m.tapButton(GoalsLayout.NEXT)
+            assertEquals(Screen.Goals("achievements", p), m.screen)
+            assertTrue("< from page ${p + 1}", GoalsLayout.PREV in ids())
+        }
+        assertFalse("no > on the last page", GoalsLayout.NEXT in ids())
+        assertEquals("5 / 5", GoalsLayout.pagerLabel(pages.size - 1))
+        m.tapButton(GoalsLayout.PREV)
+        assertEquals(Screen.Goals("achievements", pages.size - 2), m.screen)
+        // Another tab, and back: page 1 again. Other tabs have no pager.
+        m.tapButton("goals:stats")
+        assertEquals(Screen.Goals("stats"), m.screen)
+        assertTrue(ids().none { it == GoalsLayout.PREV || it == GoalsLayout.NEXT })
+        m.tapButton("goals:achievements")
+        assertEquals(Screen.Goals("achievements", 0), m.screen)
+        // The cards say which badge they show, page by page.
+        for (p in pages.indices) assertEquals(pages[p].map { "achievement:$it" }, GoalsLayout.cells("achievements", 1920f, 1080f, p).map { it.id })
+    }
+
+    @Test
+    fun `a world's badges share a page general ones first - issue 133`() {
+        val pages = GoalsLayout.ACHIEVEMENT_PAGES
+        fun pageOf(id: String) = pages.indexOfFirst { p -> p.any { Goals.ACHIEVEMENTS[it].id == id } }
+        val byWorld = Goals.ACHIEVEMENTS.filter { it.id in GoalsLayout.ACHIEVEMENT_WORLD }.groupBy { GoalsLayout.ACHIEVEMENT_WORLD.getValue(it.id) }
+        assertEquals("Training and every world 1 to 10", (0..10).toList(), byWorld.keys.sorted())
+        for ((world, badges) in byWorld) {
+            assertEquals("world $world on one page", 1, badges.map { pageOf(it.id) }.distinct().size)
+        }
+        // Each world's pair together: its 3-star badge and its boss.
+        assertEquals(pageOf("peak3"), pageOf("hawk"))
+        assertEquals(pageOf("clock10"), pageOf("golden"))
+        // General badges before any world's, worlds in order.
+        val order = pages.flatten().map { Goals.ACHIEVEMENTS[it].id }
+        val firstWorld = order.indexOfFirst { it in GoalsLayout.ACHIEVEMENT_WORLD }
+        assertTrue(order.drop(firstWorld).all { it in GoalsLayout.ACHIEVEMENT_WORLD })
+        val worlds = order.drop(firstWorld).map { GoalsLayout.ACHIEVEMENT_WORLD.getValue(it) }
+        assertEquals(worlds.sorted(), worlds)
+    }
+
+    @Test
+    fun `a badge's description wraps between words into its two lines`() {
+        val measure = { s: String -> s.length * 10f }
+        assertEquals(listOf("Finish a stage"), GoalsLayout.wrap("Finish a stage", 200f, 2, measure))
+        assertEquals(listOf("3 stars on every", "Snowy Peaks stage"), GoalsLayout.wrap("3 stars on every Snowy Peaks stage", 180f, 2, measure))
+        // Too long for two: the second line takes the rest (the renderer shrinks it).
+        assertEquals(listOf("one two", "three four five six"), GoalsLayout.wrap("one two three four five six", 80f, 2, measure))
+        // A single word longer than the room stays whole.
+        assertEquals(listOf("Supercalifragilistic"), GoalsLayout.wrap("Supercalifragilistic", 50f, 2, measure))
+    }
+
+    @Test
+    fun `every achievement says something of its own - issue 216`() {
+        val texts = Goals.ACHIEVEMENTS.map { it.text }
+        assertEquals("duplicates: ${texts.groupBy { it }.filter { it.value.size > 1 }.keys}", texts.size, texts.toSet().size)
+        assertEquals(Goals.ACHIEVEMENTS.size, Goals.ACHIEVEMENTS.map { it.name }.toSet().size)
+    }
+
+    @Test
+    fun `THE END results - the coins line sits a line above the wallet line under the bird - issue 172`() {
+        val coinsBottom = EndingRules.COINS_Y + GoalsLayout.DESCENT * EndingRules.COINS_SIZE
+        val headerTop = GoalsLayout.RUN_HEADER_Y - GoalsLayout.ASCENT * GoalsLayout.RUN_HEADER_SIZE
+        assertTrue("coins line ($coinsBottom) clear of the wallet line ($headerTop)", coinsBottom <= headerTop)
+        val lineHeight = maxOf(EndingRules.COINS_SIZE, GoalsLayout.RUN_HEADER_SIZE) * (GoalsLayout.ASCENT + GoalsLayout.DESCENT)
+        assertTrue("baselines a line apart", GoalsLayout.RUN_HEADER_Y - EndingRules.COINS_Y >= lineHeight)
+        // The bird jumps with his feet at 50: the coins line's glyphs start below them.
+        assertTrue(EndingRules.COINS_Y - GoalsLayout.ASCENT * EndingRules.COINS_SIZE >= 50f)
+    }
+
+    @Test
+    fun `cards can't be tapped`() {
+        val m = Menu(Content.default, Progress())
+        m.tapButton("goals")
+        val card = GoalsLayout.cells("missions", 1920f, 1080f).first()
+        assertEquals(null, m.tap((card.left + card.right) / 2, (card.top + card.bottom) / 2, 1920f, 1080f))
+        assertEquals(Screen.Goals("missions"), m.screen)
+    }
+
+    @Test
+    fun `a toast never covers a button - title map play pause results at any width`() {
+        val result = com.jaypetez.byrdman.core.StageResult("0-1", 100, 3, 1, 3, 0, 0, 30)
+        val screens = listOf<(Menu) -> Unit>(
+            {},
+            { it.press("play") },
+            { it.press("play"); it.press("stage:0-1") },
+            { it.press("play"); it.press("stage:0-1"); it.press("pause") },
+            { it.finished(result) },
+        )
+        for ((w, h) in sizes) for (open in screens) {
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)))
+            open(m)
+            val s = m.screen
+            assertTrue(GoalsLayout.toastShown(s, tutorialOn = false))
+            val playing = s is Screen.Playing && !s.paused
+            for (toastW in listOf(40 * h / 100, w / 2, w)) {
+                val t = GoalsLayout.toastBox(GoalsLayout.toastAvoids(m, w, h), w, h, toastW, playing)
+                assertTrue("toast on screen", t.top >= 0 && t.bottom <= h && t.left >= 0 && t.right <= w)
+                for (b in GoalsLayout.toastAvoids(m, w, h)) {
+                    assertFalse("toast on $s covers ${b.id} at ${w}x$h (toast $toastW wide)", t.left < b.right && b.left < t.right && t.top < b.bottom && b.top < t.bottom)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the results toast never covers the goals footer - issue 94`() {
+        // The renderer draws "+N more: see GOALS" at RESULTS_FOOTER_Y (RESULTS_FOOTER_SIZE text),
+        // centred, as wide as the line needs; the finale's credits go on the 97 line under it.
+        val result = com.jaypetez.byrdman.core.StageResult("1-1", 100, 3, 1, 3, 0, 0, 30)
+        for ((w, h) in sizes + listOf(1920f to 1080f, 2400f to 1080f)) {
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 3)))
+            m.finished(result)
+            assertTrue(m.screen is Screen.Results)
+            val u = h / 100
+            val textTop = (GoalsLayout.RESULTS_FOOTER_Y - GoalsLayout.RESULTS_FOOTER_SIZE) * u
+            val textBottom = 98 * u
+            val textHalf = 30 * u // "+12 more: see GOALS" at 3u is about 32u wide
+            for (toastW in listOf(20 * u, 40 * u, w / 2, w)) {
+                val t = GoalsLayout.toastBox(GoalsLayout.toastAvoids(m, w, h), w, h, toastW, playing = false)
+                val covers = t.left < w / 2 + textHalf && w / 2 - textHalf < t.right && t.top < textBottom && textTop < t.bottom
+                assertFalse("${w}x$h: a $toastW-wide toast (${t.top}..${t.bottom}) covers the footer ($textTop..$textBottom)", covers)
+            }
+        }
+    }
+
+    @Test
+    fun `the pause menu's buttons keep clear of the HUD behind the dim - issue 95`() {
+        for ((w, h) in sizes + listOf(2960f to 1440f, 1280f to 720f)) for (practice in listOf(false, true)) {
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), Settings(tutorialDone = true))
+            m.press("play")
+            if (practice) {
+                m.press("practice:0-1")
+                m.press("pstart:0")
+            } else {
+                m.press("stage:0-1")
+            }
+            m.press("pause")
+            val s = m.screen
+            assertTrue("paused: $s", s is Screen.Playing && s.paused && s.practice == practice)
+            val u = h / 100
+            val hud = listOf(HudLayout.rightColumn(w, h), HudLayout.leftColumn(w, h))
+            val buttons = m.buttons(w, h)
+            assertTrue("SETTINGS in the pause menu", buttons.any { it.id == "settings" })
+            for (b in buttons) for (c in hud) {
+                val near = b.left < c.right + 2 * u && c.left - 2 * u < b.right && b.top < c.bottom + 2 * u && c.top - 2 * u < b.bottom
+                assertFalse("${w}x$h${if (practice) " practice" else ""}: ${b.id} within 2u of the HUD's ${c.id}", near)
+            }
+        }
+    }
+
+    @Test
+    fun `a pause toast of any width keeps clear of the HUD and the buttons - 4 by 3 16 by 9 20 by 9`() {
+        for ((w, h) in listOf(1440f to 1080f, 1024f to 768f, 1920f to 1080f, 2400f to 1080f, 3200f to 1440f)) for (practice in listOf(false, true)) {
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), Settings(tutorialDone = true))
+            m.press("play")
+            if (practice) {
+                m.press("practice:0-1")
+                m.press("pstart:0")
+            } else {
+                m.press("stage:0-1")
+            }
+            m.press("pause")
+            val u = h / 100
+            val hud = listOf(HudLayout.leftColumn(w, h), HudLayout.rightColumn(w, h))
+            // The longest toasts: as wide as the screen allows (toastBox caps them at w - 8u).
+            for (toastW in listOf(60 * u, w / 2, w - 30 * u, w)) {
+                val t = GoalsLayout.toastBox(GoalsLayout.toastAvoids(m, w, h), w, h, toastW, playing = false)
+                for (b in hud + m.buttons(w, h)) {
+                    assertFalse(
+                        "${w}x$h${if (practice) " practice" else ""}: a $toastW-wide pause toast (${t.top / u}..${t.bottom / u}u) covers ${b.id}",
+                        t.left < b.right && b.left < t.right && t.top < b.bottom && b.top < t.bottom,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `toasts are hidden over goals settings and a tutorial prompt`() {
+        assertFalse(GoalsLayout.toastShown(Screen.Goals("missions"), false))
+        assertFalse(GoalsLayout.toastShown(Screen.Settings("audio", Screen.Title), false))
+        assertFalse(GoalsLayout.toastShown(Screen.Shop("skins", "classic"), false))
+        assertFalse(GoalsLayout.toastShown(Screen.Playing("0-1"), tutorialOn = true))
+        assertTrue(GoalsLayout.toastShown(Screen.Playing("0-1"), tutorialOn = false))
+    }
+}

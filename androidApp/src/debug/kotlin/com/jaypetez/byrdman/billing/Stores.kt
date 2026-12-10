@@ -8,7 +8,7 @@ import android.os.Looper
 /**
  * Debug builds: the fake store ([FakeStore]), with everything unlocked until its switch in the
  * Settings debug tab is turned off. Release builds have their own `Stores` (Google Play only),
- * and the fake's classes live only in this source set, so a release build can't contain them.
+ * and the fake's classes (engine/src/fakes) are compiled into debug builds only, so a release build can't contain them.
  */
 object Stores {
     @Suppress("UNUSED_PARAMETER")

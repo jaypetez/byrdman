@@ -1,0 +1,80 @@
+package com.jaypetez.byrdman.billing
+
+import com.jaypetez.byrdman.testing.assertEquals
+import com.jaypetez.byrdman.testing.assertFalse
+import com.jaypetez.byrdman.testing.assertTrue
+import kotlin.test.Test
+
+/**
+ * The unlocks' saved form (issue #29, R3: the pure billing moves to `:engine` and must keep reading
+ * and writing the same files). Each product keeps a few keys in its own SharedPreferences file;
+ * these pin the file names, the key names and the values written, and check that files as the Play
+ * builds (1.0.0 and 1.0.1, the same here) wrote them load unchanged. No `java.*`.
+ */
+class BillingPrefsGoldenTest {
+
+    @Test
+    fun `product ids files and keys are as before`() {
+        assertEquals("full_flight", FullFlight.PRODUCT_ID)
+        assertEquals("full_flight", FullFlight.PREFS)
+        assertEquals("full_flight", FullFlight.INFO.prefs)
+        assertEquals("supporter_pack", SupporterPack.PRODUCT_ID)
+        assertEquals("supporter_pack", SupporterPack.PREFS)
+        assertEquals("supporter_pack", SupporterPack.INFO.prefs)
+        assertEquals("owned", OneTimeProduct.KEY_OWNED)
+        assertEquals("pending", OneTimeProduct.KEY_PENDING)
+        assertEquals("misses", OneTimeProduct.KEY_MISSES)
+        assertEquals("lapsed", OneTimeProduct.KEY_LAPSED)
+        assertEquals("installId", FullFlight.KEY_STALE_INSTALL_ID)
+    }
+
+    private val play = FakeStore(MemoryKeyValue()).also { it.unlockAll = false }
+
+    @Test
+    fun `a purchase writes exactly the keys it wrote before`() {
+        val kv = MemoryKeyValue()
+        val ff = FullFlight(play, kv).also { it.start() }
+        ff.refresh()
+        assertTrue(ff.buy())
+        assertEquals(Entitlement.OWNED, ff.state)
+        assertEquals(mapOf<String, Any>("owned" to true, "pending" to false), kv.map)
+    }
+
+    @Test
+    fun `a pending purchase writes exactly the keys it wrote before`() {
+        val kv = MemoryKeyValue()
+        play.buyMode = FakeStore.BuyMode.PENDING
+        val ff = FullFlight(play, kv).also { it.start() }
+        ff.refresh()
+        assertTrue(ff.buy())
+        assertEquals(Entitlement.PENDING, ff.state)
+        assertEquals(mapOf<String, Any>("owned" to false, "pending" to true), kv.map)
+    }
+
+    @Test
+    fun `unlock files written by the Play builds load unchanged`() {
+        // Owned, before the store has answered (offline at launch): the unlock holds.
+        val owned = MemoryKeyValue().apply { map += mapOf("owned" to true, "pending" to false, "misses" to "2") }
+        val ff = FullFlight(play, owned)
+        assertEquals(Entitlement.OWNED, ff.state)
+        assertTrue(ff.unlocked)
+        assertEquals(2, ff.misses)
+        assertFalse(ff.lapsed)
+
+        val pending = MemoryKeyValue().apply { map += mapOf("owned" to false, "pending" to true) }
+        assertEquals(Entitlement.PENDING, FullFlight(play, pending).state)
+
+        val lapsed = MemoryKeyValue().apply { map += mapOf("owned" to false, "pending" to false, "lapsed" to true) }
+        val l = FullFlight(play, lapsed)
+        assertEquals(Entitlement.NONE, l.state)
+        assertTrue(l.lapsed)
+
+        val supporter = MemoryKeyValue().apply { map += mapOf("owned" to true, "pending" to false) }
+        assertEquals(Entitlement.OWNED, SupporterPack(play, supporter).state)
+
+        // A file from before #123 still holding the per-install id: it is deleted, the rest kept.
+        val stale = MemoryKeyValue().apply { map += mapOf("owned" to true, "installId" to "0f1e2d3c") }
+        assertEquals(Entitlement.OWNED, FullFlight(play, stale).state)
+        assertEquals(mapOf<String, Any>("owned" to true), stale.map)
+    }
+}

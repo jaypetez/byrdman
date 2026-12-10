@@ -73,7 +73,7 @@ check what changed: `git log --oneline -5 -- <file>`, `git diff origin/main...HE
 ## 4. Fix and verify
 
 - Fix the **earliest** failure only, minimally. Rerun that task, then the full gate line:
-  `./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`, and count the
+  `./gradlew :core:jvmTest :engine:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`, and count the
   tests from the XMLs (0 is a failure).
 - **Never mask an error**: no `@Ignore`, no loosened assertion, no lint suppression, no
   `continue-on-error`, no lowered timeout bar. Change a test only when its expectation was wrong,

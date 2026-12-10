@@ -15,7 +15,7 @@ class KeyRouterTest {
     private var backs = 0
     private var last = false
 
-    private val router = KeyRouter(touch, object : KeyRouter.Host {
+    private val router = KeyRouter(touch, actionFor = GameKeys::actionFor, host = object : KeyRouter.Host {
         override fun where() = where
         override fun wantsBack() = where != Where.MENUS || onSettings
         override fun back() {

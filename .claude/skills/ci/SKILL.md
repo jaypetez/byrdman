@@ -18,7 +18,7 @@ argument-hint: "[run-id] (default: the 8 most recent runs)"
 
 There is one workflow, `.github/workflows/ci.yml` (job `build-test`, ubuntu, 30-minute
 timeout). It runs the same gates as `/batch-pr` minus the device suite:
-`./gradlew --no-daemon :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`, then
+`./gradlew --no-daemon :core:jvmTest :engine:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`, then
 fails if the `:core` or `:androidApp` test XMLs sum to 0 tests. It triggers only on changes to the game and its docs (`core/`, `androidApp/`, Gradle files, `docs/`, `store/`, `scripts/`)
 or the workflow file, so a PR touching only `.claude/` has **no** CI run: say so rather than wait.
 

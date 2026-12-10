@@ -170,7 +170,7 @@ Every upload to Play, the closed test included, goes through these steps in orde
 runs steps 1–4 and 8; the owner does the rest. Record each upload in the table at the end.
 
 1. **Gates green** on the merged commit, from the repo root:
-   `./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`, then the device
+   `./gradlew :core:jvmTest :engine:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`, then the device
    suite on a leased emulator (`ANDROID_SERIAL=<serial> ./gradlew :androidApp:connectedDebugAndroidTest`).
    Count the tests from the XML reports; 0 tests is a failure. CI must be green on the same commit.
 2. **Release checks:** `./gradlew :androidApp:checkReleasePermissions` passes (the permissions and SDKs

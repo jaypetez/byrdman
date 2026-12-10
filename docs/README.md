@@ -231,7 +231,7 @@ From a terminal:
 ## Tests
 
 ```sh
-./gradlew :core:jvmTest :androidApp:testDebugUnitTest   # JVM, about 10 s, no device needed
+./gradlew :core:jvmTest :engine:jvmTest :androidApp:testDebugUnitTest   # JVM, about 10 s, no device needed
 ./gradlew :androidApp:connectedDebugAndroidTest      # on an emulator or a phone
 ```
 

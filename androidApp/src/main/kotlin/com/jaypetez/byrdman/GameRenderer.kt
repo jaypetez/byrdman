@@ -45,6 +45,7 @@ import com.jaypetez.byrdman.core.Tile
 import com.jaypetez.byrdman.core.TargetTimes
 import com.jaypetez.byrdman.ui.BonusOutcome
 import com.jaypetez.byrdman.ui.BossBanner
+import com.jaypetez.byrdman.ui.epochDay
 import com.jaypetez.byrdman.ui.BonusRules
 import com.jaypetez.byrdman.ui.Button
 import com.jaypetez.byrdman.ui.ButtonText
@@ -2991,7 +2992,7 @@ class GameRenderer(assets: AssetManager) {
             is Screen.Results -> if (s.daily != null) {
                 drawDailyResults(c, menu, s, w, u)
             } else if (s.bonus != null) {
-                drawBonusResults(c, menu, s, s.bonus, w, u)
+                drawBonusResults(c, menu, s, s.bonus!!, w, u)
             } else if (s.remix != null) {
                 drawRemixResults(c, menu, s, w, u)
             } else if (s.credits != null) {
@@ -3007,7 +3008,7 @@ class GameRenderer(assets: AssetManager) {
                 if (s !== creditsShown || owner != creditsThanksOwner) {
                     if (s !== creditsShown) {
                         creditsOutfit = if (menu.progress.goldEarned()) goldOutfit else menu.progress.wardrobe.outfit
-                        creditsLine = s.credits.coinsLine(s.result.coins)
+                        creditsLine = s.credits!!.coinsLine(s.result.coins)
                     }
                     creditsShown = s
                     creditsThanksOwner = owner
@@ -3810,7 +3811,7 @@ class GameRenderer(assets: AssetManager) {
         val room = dst.width() - 3 * u
         val top = dst.top
         val date = menu.today()
-        val day = date.toEpochDay()
+        val day = date.epochDay
         val daily = menu.progress.daily
         text.textAlign = Paint.Align.CENTER
         text.color = orange
@@ -3918,7 +3919,7 @@ class GameRenderer(assets: AssetManager) {
         val bestLine = when {
             o.assisted -> Words.ASSISTED_NO_RECORD + (o.best?.let { "  •  best ${RemixRecord.formatMargin(it.margin)} over par" } ?: "")
             o.newBest -> "New best for ${o.course.pieces} pieces!"
-            o.best != null -> "Best ${RemixRecord.formatMargin(o.best.margin)} over par (${RemixRecord.format(o.best.ticks)})"
+            o.best != null -> "Best ${RemixRecord.formatMargin(o.best!!.margin)} over par (${RemixRecord.format(o.best!!.ticks)})"
             else -> "No best yet"
         }
         menuLine(c, bestLine, w / 2, 43 * u, w)

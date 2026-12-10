@@ -14,7 +14,7 @@ import java.io.File
  * `HttpURLConnection` or `Settings.Secure.ANDROID_ID` in our sources would still pass it.
  *
  * This scans every Kotlin and Java source that ships (`androidApp/src/main`, `androidApp/src/release`,
- * `core/src/commonMain` and `jvmMain`) for network, identifier, reflection and link-out APIs, and the shipped
+ * `core/src/commonMain` and `jvmMain`, and `:engine`'s the same) for network, identifier, reflection and link-out APIs, and the shipped
  * resources and build scripts for web addresses. Comments are skipped, so a line explaining why we
  * don't use one is fine. Each allowed use is one pattern on one line of one file ([allowed]): the
  * privacy policy's address and its gated browser opener ([com.jaypetez.byrdman.ui.PrivacyLink],
@@ -66,9 +66,9 @@ class NoNetworkTest {
 
     private val allowed = listOf(
         // The privacy policy's address, opened in the browser after the grown-up check.
-        Allowed("androidApp/src/main/kotlin/com/jaypetez/byrdman/ui/PrivacyLink.kt", WEB, "const val URL = \"https://"),
+        Allowed("engine/src/commonMain/kotlin/com/jaypetez/byrdman/ui/PrivacyLink.kt", WEB, "const val URL = \"https://"),
         // "NO BROWSER. VISIT <the address without https://>": shown, not opened.
-        Allowed("androidApp/src/main/kotlin/com/jaypetez/byrdman/ui/Menu.kt", WEB, "PrivacyLink.URL.removePrefix(\"https://\")"),
+        Allowed("engine/src/commonMain/kotlin/com/jaypetez/byrdman/ui/Menu.kt", WEB, "PrivacyLink.URL.removePrefix(\"https://\")"),
         // The gated opener for that address (LicencesTest pins it: one ACTION_VIEW, BROWSABLE only).
         Allowed("androidApp/src/main/kotlin/com/jaypetez/byrdman/MainActivity.kt", LINK_OUT, "Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))"),
         // Remove animations (#208): reads the animator scale, never sends it.
@@ -81,7 +81,7 @@ class NoNetworkTest {
             .first { File(it, "androidApp/src/main").isDirectory && File(it, "core/src/commonMain").isDirectory }
 
     /**
-     * Every source file that ships: app main and release, and core's commonMain and jvmMain. A root that is missing or
+     * Every source file that ships: app main and release, and core's and engine's commonMain and jvmMain. A root that is missing or
      * holds no sources fails, so a renamed source set can't drop out of the scan unnoticed.
      */
     internal fun sources(root: File): List<File> =
@@ -96,7 +96,7 @@ class NoNetworkTest {
     private fun nonCodeFiles(root: File): List<File> =
         listOf("androidApp/src/main/res", "androidApp/src/release/res").map { File(root, it) }.filter { it.isDirectory }
             .flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.extension == "xml" }.toList() } +
-            listOf("androidApp/src/main/AndroidManifest.xml", "androidApp/build.gradle.kts", "core/build.gradle.kts", "build.gradle.kts", "settings.gradle.kts")
+            listOf("androidApp/src/main/AndroidManifest.xml", "androidApp/build.gradle.kts", "core/build.gradle.kts", "engine/build.gradle.kts", "build.gradle.kts", "settings.gradle.kts")
                 .map { File(root, it) }.filter { it.isFile }
 
     /** [text] with its comments blanked out (line and block comments, not inside strings). */
@@ -221,7 +221,7 @@ class NoNetworkTest {
         val settings = code(File(moduleRoot(), "settings.gradle.kts").readText())
         val modules = Regex("include\\(([^)]*)\\)").findAll(settings)
             .flatMap { Regex("\"([^\"]+)\"").findAll(it.groupValues[1]).map { m -> m.groupValues[1] } }.toSet()
-        assertEquals("a new module must be added to SOURCE_ROOTS (and this set)", setOf(":core", ":androidApp"), modules)
+        assertEquals("a new module must be added to SOURCE_ROOTS (and this set)", setOf(":core", ":engine", ":androidApp"), modules)
     }
 
     @Test
@@ -282,7 +282,7 @@ class NoNetworkTest {
                 )
             }
             // The allowlist is keyed by path and rule: the same line elsewhere, or another rule on the allowed line, is caught.
-            val privacy = File(dir, "androidApp/src/main/kotlin/com/jaypetez/byrdman/ui/PrivacyLink.kt").apply { parentFile.mkdirs() }
+            val privacy = File(dir, "engine/src/commonMain/kotlin/com/jaypetez/byrdman/ui/PrivacyLink.kt").apply { parentFile.mkdirs() }
             privacy.writeText("const val URL = \"https://a\"; val j = java.net.URL(URL)\n")
             val copy = File(dir, "other/PrivacyLink.kt").apply { parentFile.mkdirs() }
             copy.writeText("const val URL = \"https://b\"\n")
@@ -298,7 +298,7 @@ class NoNetworkTest {
             val keyed = findings(listOf(privacy, copy), dir)
             assertEquals(
                 "java.net on the allowed line, and the address in a PrivacyLink.kt elsewhere: $keyed",
-                listOf("androidApp/src/main/kotlin/com/jaypetez/byrdman/ui/PrivacyLink.kt:1: java.net (URL, sockets, HTTP)", "other/PrivacyLink.kt:1: $WEB"),
+                listOf("engine/src/commonMain/kotlin/com/jaypetez/byrdman/ui/PrivacyLink.kt:1: java.net (URL, sockets, HTTP)", "other/PrivacyLink.kt:1: $WEB"),
                 keyed.map { it.substringBeforeLast(": const") },
             )
         } finally {
@@ -328,7 +328,7 @@ class NoNetworkTest {
     }
 
     private companion object {
-        val SOURCE_ROOTS = listOf("androidApp/src/main", "androidApp/src/release", "core/src/commonMain", "core/src/jvmMain")
+        val SOURCE_ROOTS = listOf("androidApp/src/main", "androidApp/src/release", "core/src/commonMain", "core/src/jvmMain", "engine/src/commonMain", "engine/src/jvmMain")
         val ADDRESS = Regex("https?://[^\\s\"'<>\\\\]*")
         const val WEB = "a web address"
         const val LINK_OUT = "a link-out or off-app send (intent, share, mail, store)"
