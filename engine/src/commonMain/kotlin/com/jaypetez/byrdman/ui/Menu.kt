@@ -467,6 +467,8 @@ class Menu(
         if (news && state == Entitlement.NONE && was == Entitlement.OWNED) purchaseNotice(LAPSED)
         val s = screen
         if (unlocked && s is Screen.Paywall) screen = afterPurchase(s.back)
+        // The glimpse sells nothing to a player who has the worlds: it goes where it was going.
+        if (unlocked && s is Screen.Glimpse) screen = afterPurchase(s.then)
         // Only the check before the Full Flight panel closes (nothing left to show past it): one for
         // the Support screen, a restore or anything else stays where it is.
         if (unlocked && s is Screen.ParentGate && s.gateFor == ParentGate.For.FULL_FLIGHT) screen = afterPurchase(s.back)

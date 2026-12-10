@@ -111,6 +111,23 @@ class GateFirstTest {
     }
 
     @Test
+    fun `an unlock while the glimpse shows leaves it for the map - no ASK A GROWN-UP for worlds already open - review of PR 53`() {
+        val m = menu(freeDone(boss = false))
+        m.bossPaywallShown = false
+        val owl = FullFlightRules.lastFreeBoss(content.stages)!!
+        m.press("play")
+        m.press("stage:$owl")
+        m.finished(clear(owl))
+        m.tapButton("continue")
+        val glimpse = m.screen
+        assertTrue("the glimpse shows after the boss: $glimpse", glimpse is Screen.Glimpse)
+        // Bought or restored meanwhile (a purchase made elsewhere, found on resume).
+        m.setFullFlight(true, Entitlement.OWNED)
+        assertEquals("the glimpse gives way to where it was going", (glimpse as Screen.Glimpse).then, m.screen)
+        assertTrue("no ASK A GROWN-UP left on screen", m.buttons(w, h).none { it.label == "ASK A GROWN-UP" })
+    }
+
+    @Test
     fun `a locked world card opens the check first and says ASK A GROWN-UP`() {
         val m = menu()
         m.press("play")
