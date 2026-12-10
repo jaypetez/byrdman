@@ -77,7 +77,9 @@ iOS compile found one more kind of difference this table missed: **`Float.toStri
 And the sin/cos drift of §3.2 was real: the sim uses `DetMath` ([KN-MATH.md](KN-MATH.md)). The
 portable tests are in `commonTest` (test names lost their `,()#`, which Kotlin/Native rejects), with a
 common SHA-256 (`Sha256`), `JavaRandom` and `parMap`; the file, `java.time` and generator tests and the
-every-pair remix seam check stay in `jvmTest`. CI's `core-ios` job runs `commonTest` on the simulator.
+every-pair remix seam check stay in `jvmTest`, and 22 exhaustive content sweeps are `@JvmOnly` (skipped
+on iOS, where `parMap` has one thread). CI's `core-ios` job runs `commonTest` on the simulator from the
+optimised test binary: 586 tests (564 run, 22 skipped) in about 27 minutes.
 
 `:core` is 23 source files (7,649 lines) and 41 test files (14,266 lines). It imports nothing
 from Android. The JVM-only API uses found by the search below are listed here. None are deep:
