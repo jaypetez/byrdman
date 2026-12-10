@@ -231,6 +231,32 @@ class TextLayoutTest {
         assertEquals(emptyList(), bad)
     }
 
+    /**
+     * Each world's map with its secret bonus card still locked (#31): the hint, one line under the title,
+     * stays in the card (the longest wrapped over the title and out of the card's foot).
+     */
+    @Test
+    fun theBonusHintFitsItsCard() {
+        val bad = ArrayList<String>()
+        var cards = 0
+        for ((w, h) in goalsSizes) for (t in TextSize.entries) {
+            // Every stage cleared, no feather found: every bonus card shown, locked, with its hint.
+            val m = cleared(t, 10, true, "play")
+            while (m.buttons(w.toFloat(), h.toFloat()).any { it.id == "prevWorld" }) m.press("prevWorld")
+            while (true) {
+                val world = (m.screen as Screen.WorldMap).world
+                val bonus = m.buttons(w.toFloat(), h.toFloat()).filter { it.id.startsWith("bonus:") }.map(::rect)
+                cards += bonus.size
+                val s = shoot("map $world", t, w, h, bonus) { r, c -> r.drawMenu(c, m) }
+                bad += problems(s)
+                if (m.buttons(w.toFloat(), h.toFloat()).none { it.id == "nextWorld" }) break
+                m.press("nextWorld")
+            }
+        }
+        assertTrue(cards >= 10 * goalsSizes.size * TextSize.entries.size, "bonus cards drawn: $cards")
+        assertEquals(emptyList(), bad)
+    }
+
     /** The Goals screens' sizes: a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
     private val goalsSizes = listOf(960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
 
