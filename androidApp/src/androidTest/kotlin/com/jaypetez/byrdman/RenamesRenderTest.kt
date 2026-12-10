@@ -141,6 +141,10 @@ class RenamesRenderTest {
                 // The paywall's world list, for a player without Full Flight.
                 val free = cleared(lastWorld = 2, fullFlight = false)
                 free.press("remix")
+                // The grown-up check comes first (#32): answered, the paywall.
+                val q = (free.screen as Screen.ParentGate).question
+                for (c in q.answer.toString()) free.press("gate:$c")
+                free.press("gate:ok")
                 assertTrue("the paywall: ${free.screen}", free.screen is Screen.Paywall)
                 renderer.shrunk.clear()
                 draw(free, w, h, "paywall")

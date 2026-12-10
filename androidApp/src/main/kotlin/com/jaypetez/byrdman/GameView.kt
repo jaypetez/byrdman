@@ -124,8 +124,9 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     @Volatile var onSettings: ((Settings) -> Unit)? = null
 
     /**
-     * Called (UI thread, after the tap) for Full Flight: "buy", "set:restore", a debug row
-     * ("set:debug..."), or "paywall" when the paywall just opened.
+     * Called (UI thread, after the tap) for Full Flight: "buy", "set:restore" (once the grown-up
+     * check is passed for it, or the paywall's RESTORE), a debug row ("set:debug..."), or "paywall"
+     * when the paywall just opened (only ever past the check, #32).
      */
     @Volatile var onBilling: ((String) -> Unit)? = null
 
@@ -523,7 +524,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         if (m.screen == Screen.Title) return false
         val before = m.screen
         m.back()
-        // Back from the last free world's boss's results can open the paywall (after its glimpse, #277): it asks for the price.
+        // Back never opens the paywall (#32: only the grown-up check does), but ask the same question as a tap would.
         if (Menu.asksForPrice(before, m.screen)) onBilling?.let { cb -> post { cb("paywall") } }
         // Back on the first ending's panels skips to the credits flight (batch 40): it starts here.
         val s = m.screen
@@ -672,15 +673,17 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         // the Support screen just opened (it asks for the price again). Handed to the activity
         // after this tap, outside the game's lock.
         val billing = when {
-            // BUY only opens the grown-up check; the purchase starts once it is passed.
+            // BUY on a panel only the grown-up check opens (#32): the purchase starts.
             m.takeBuyRequest() -> "buy"
             m.takeBuyRequest(com.jaypetez.byrdman.billing.SupporterPack.PRODUCT_ID) -> "supporterBuy"
-            id == "set:restore" || id.startsWith("set:debug") -> id
-            // The paywall's RESTORE (#218): the same check as Settings' RESTORE PURCHASE.
+            // Settings' RESTORE PURCHASE, once the grown-up check is passed for it (#32).
+            m.takeRestoreRequest() -> "set:restore"
+            id.startsWith("set:debug") -> id
+            // The paywall's RESTORE (#218): the same as Settings' RESTORE PURCHASE (the paywall is past the check).
             id == "restore" && before is Screen.Paywall -> "set:restore"
             Menu.asksForPrice(before, s) -> "paywall"
-            // Support Byrdman just opened: it asks for the Supporter Pack's price again.
-            s is Screen.Support && before !is Screen.Support && before !is Screen.ParentGate -> "support"
+            // Support Byrdman just opened (past the grown-up check): it asks for the Supporter Pack's price again.
+            s is Screen.Support && before !is Screen.Support -> "support"
             else -> null
         }
         if (billing != null) onBilling?.let { cb -> post { cb(billing) } }

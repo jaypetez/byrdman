@@ -133,15 +133,26 @@ class FullFlightE2ETest {
         assertFalse("3-1 is the free taste", button("stage:3-1").fullFlight)
     }
 
-    /** BUY, then the grown-up check's right answer (BUY alone starts nothing). */
-    private fun buyThroughTheGate(shot: String? = null) {
-        tap("buy")
+    /** The grown-up check on screen, answered right: typed on the keypad, then OK (#109). */
+    private fun answerTheGate(shot: String? = null) {
         waitFor("the grown-up check", 3_000) { screen() is Screen.ParentGate }
         if (shot != null) shot(shot)
-        // The answer typed on the keypad, then OK (#109).
         val q = (screen() as Screen.ParentGate).question
         for (ch in q.answer.toString()) tap("gate:$ch")
         tap("gate:ok")
+    }
+
+    /** The locked 3-2 card: the grown-up check first (#32), then, answered, the paywall. */
+    private fun openPaywallFromTheCard(shot: String? = null) {
+        tap("stage:3-2")
+        waitFor("the grown-up check before any price", 3_000) { screen() is Screen.ParentGate }
+        answerTheGate(shot)
+        waitFor("paywall", 3_000) { screen() == Screen.Paywall(Screen.WorldMap(3)) }
+    }
+
+    /** BUY on the paywall (the grown-up check came before it, #32). */
+    private fun buyThroughTheGate() {
+        tap("buy")
     }
 
     /** The store's re-check on resume: pause and resume the activity. */
@@ -170,12 +181,11 @@ class FullFlightE2ETest {
         assertFalse(unlocked())
         assertTrue("3-2 is locked behind Full Flight", button("stage:3-2").fullFlight)
         shot("locked-map")
-        tap("stage:3-2")
-        waitFor("paywall", 3_000) { screen() == Screen.Paywall(Screen.WorldMap(3)) }
+        openPaywallFromTheCard(shot = "parent-gate")
         waitFor("the local price", 3_000) { button("buy").enabled }
         assertEquals("BUY FOR ${FakeStore.PRICE}", button("buy").label)
         shot("paywall")
-        buyThroughTheGate(shot = "parent-gate")
+        buyThroughTheGate()
         waitFor("bought: back on the map, unlocked", 3_000) { screen() == Screen.WorldMap(3) && unlocked() }
         assertEquals(Entitlement.OWNED, state())
         assertTrue("acknowledged", fake().acknowledged)
@@ -197,22 +207,21 @@ class FullFlightE2ETest {
         launch()
         openWorld3()
         tap("stage:3-2")
-        waitFor("paywall", 3_000) { screen() == Screen.Paywall(Screen.WorldMap(3)) }
-        waitFor("the local price", 3_000) { button("buy").enabled }
-        tap("buy")
         waitFor("the grown-up check", 3_000) { screen() is Screen.ParentGate }
         val q = (screen() as Screen.ParentGate).question
         repeat(3) {
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-            waitFor("back on the paywall", 3_000) { screen() is Screen.Paywall }
-            tap("buy")
+            waitFor("back on the map", 3_000) { screen() == Screen.WorldMap(3) }
+            tap("stage:3-2")
             waitFor("the grown-up check again", 3_000) { screen() is Screen.ParentGate }
             assertEquals("the same question after Back", q, (screen() as Screen.ParentGate).question)
         }
         assertEquals("Back is not a miss", 0, view.withMenu { it!!.gateMisses })
-        // Answered: the purchase goes ahead as usual.
+        // Answered: the paywall, and the purchase goes ahead as usual.
         for (ch in q.answer.toString()) tap("gate:$ch")
         tap("gate:ok")
+        waitFor("paywall with a price", 3_000) { screen() is Screen.Paywall && button("buy").enabled }
+        tap("buy")
         waitFor("bought", 3_000) { unlocked() }
     }
 
@@ -257,8 +266,7 @@ class FullFlightE2ETest {
         assertTrue(button("stage:3-2").fullFlight)
         relaunch()
         openWorld3()
-        tap("stage:3-2")
-        waitFor("paywall", 3_000) { screen() is Screen.Paywall }
+        openPaywallFromTheCard()
         waitFor("the lapsed note, a session later", 3_000) { view.withMenu { it!!.paywallNote } == FullFlight.NOT_FOUND }
         assertTrue("RESTORE is on the paywall", button("restore").enabled)
         shot("paywall-lapsed")
@@ -270,8 +278,7 @@ class FullFlightE2ETest {
         fakePrefs().edit().putString("held", "PURCHASED").putBoolean("ack", true).putBoolean("online", false).commit()
         launch()
         openWorld3()
-        tap("stage:3-2")
-        waitFor("paywall", 3_000) { screen() == Screen.Paywall(Screen.WorldMap(3)) }
+        openPaywallFromTheCard()
         assertEquals(com.jaypetez.byrdman.ui.FullFlightRules.RESTORE_LABEL, button("restore").label)
         fake().online = true
         tap("restore")
@@ -285,8 +292,8 @@ class FullFlightE2ETest {
     fun aPurchaseShowsAThankYou_onAPlayableMap() {
         launch()
         openWorld3()
-        tap("stage:3-2")
-        waitFor("paywall with a price", 3_000) { screen() is Screen.Paywall && button("buy").enabled }
+        openPaywallFromTheCard()
+        waitFor("paywall with a price", 3_000) { button("buy").enabled }
         buyThroughTheGate()
         waitFor("bought", 3_000) { unlocked() && screen() is Screen.WorldMap }
         assertEquals(FullFlight.INFO.thanks, view.withMenu { it!!.progress.goals.toast })
@@ -327,6 +334,11 @@ class FullFlightE2ETest {
         waitFor("data tab", 3_000) { (screen() as Screen.Settings).tab == "data" }
         shot("settings-restore")
         tap("set:restore")
+        // RESTORE PURCHASE asks a grown-up first (#32): nothing is asked of the store before.
+        waitFor("the grown-up check", 3_000) { (screen() as? Screen.ParentGate)?.gateFor == com.jaypetez.byrdman.ui.ParentGate.For.RESTORE }
+        Thread.sleep(300)
+        assertFalse("nothing restored before the check", unlocked())
+        answerTheGate()
         waitFor("restored", 3_000) { unlocked() }
         assertEquals("Full Flight restored.", view.withMenu { it!!.purchaseNote })
         assertEquals("FULL FLIGHT: UNLOCKED", button("set:fullFlight").label)
@@ -340,8 +352,8 @@ class FullFlightE2ETest {
         fakePrefs().edit().putString("buyMode", "PENDING").commit()
         launch()
         openWorld3()
-        tap("stage:3-2")
-        waitFor("paywall with a price", 3_000) { screen() is Screen.Paywall && button("buy").enabled }
+        openPaywallFromTheCard()
+        waitFor("paywall with a price", 3_000) { button("buy").enabled }
         buyThroughTheGate()
         waitFor("pending", 3_000) { state() == Entitlement.PENDING }
         assertFalse(unlocked())

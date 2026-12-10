@@ -381,7 +381,7 @@ resolved before the admin merge (see the repo's `CLAUDE.md` and `/batch-pr`).
   - **Full Flight:** the bonus stages of World 3 and up need it (`WorldContent.BONUS`; Worlds 1 and 2 are free since 2026-12-01, #130). A free player never
     sees those cards (their feathers are locked too, so a lock and hint would only point at a
     purchase: the Families policy), and a launch extra can't start a locked bonus stage. Results
-    of one whose unlock lapsed go back to the map, never to the paywall.
+    of one whose unlock lapsed go back to the map, never to the paywall (and since #32 nothing opens it by itself).
   - **Save version 11**, chained after batch 32's 10 (birds): `bn.<world>=<best coins>`. Older saves
     read as before (a `bn.` key in one is junk and dropped); a best over the stage's coins is
     clamped, an unknown world's dropped. A one-way door only in that an older build drops the bests.
@@ -984,32 +984,49 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
 
 **As built (batch 35):**
 - **Rules:** `ui/FullFlightRules` (pure). The gate goes by the world's number (`world >= FIRST_PAID_WORLD`, 3), so
-  new worlds are covered. Locked cards still show the stars already earned, with a lock and a
-  "FULL FLIGHT" tag; a tap opens the paywall. Iron and practice buttons hide for locked worlds.
-  World-tied achievements in a paid world show a lock and "FULL FLIGHT" on a strip of their own above the reward line (#133; #167 first put it on the reward line; `FullFlightRules.WORLD_ACHIEVEMENTS`: add a new world's
+  new worlds are covered. Locked cards still show the stars already earned, with a lock and an
+  "ASK A GROWN-UP" tag over two lines ("FULL FLIGHT" until #32); a tap opens the grown-up check, and only past it the paywall. Iron and practice buttons hide for locked worlds.
+  World-tied achievements in a paid world show a lock and "LOCKED" ("FULL FLIGHT" until #32) on a strip of their own above the reward line (#133; #167 first put it on the reward line; `FullFlightRules.WORLD_ACHIEVEMENTS`: add a new world's
   badges there). Remix and seasonal events call `FullFlightRules.open(Feature.REMIX / SEASONAL_EVENT, ...)`;
   `SEASONAL_EVENT` is free since #155.
 - **Paywall:** "N more worlds" (counted from the content) with the world names over two lines, what stays free ("Worlds 1 and 2, ...", from the same constant), that worlds still open in order, the local price from Play (or "Real money. Google
   Play shows the price when you're online"), "real money" said once (on the price line), BUY / NOT NOW at equal size, and RESTORE ("Already bought?") at the top right (#209, #218).
-  It shows when a locked card is tapped, from Settings (not from a paused run), and once after
-  the World 2 boss (the last free world's), when its results are left (never mid-run, never on a timer; #130).
-  **To change (2026-12-09):** on both platforms the grown-up check will come before any price, and
-  the paywall will never open by itself (iOS section, decision 8; #32).
-  **Upsell (#277, `ui/Upsell`, draw-only):** just before that once-only offer, a **glimpse** of World 3
-  (its scenery, its name and "World 3. Its first stage is free to play."; 2 s, then it goes on; a tap,
-  SKIP or back goes on at once; shown with the offer, so once). On the paywall, a **trailer** in the box
+  **The grown-up check comes before any price, and the paywall never opens by itself (2026-12-10,
+  #32; owner decision 2026-12-09, iOS section decision 8; both platforms).** Every way in opens the
+  check (`ui/ParentGate`) first, and only its right answer opens the panel: a locked card (stage,
+  Iron, practice, or AGAIN on a lapsed stage's results), Settings' Full Flight row (not from a paused
+  run; it reads "MORE WORLDS: ASK A GROWN-UP" until bought), the title's REMIX (a locked door with
+  only a lock since #32, and RETRY on a lapsed remix's results), and the glimpse's ASK A GROWN-UP.
+  The Support screen the same way, and Settings' RESTORE PURCHASE (the activity asks the store only
+  once the check is passed; the paywall's own RESTORE is already past it). The check's own words
+  (`ParentGate.why`) name no product, price or "buy" ("The next part is for grown-ups."). Nothing
+  leads to the panel without a tap: quitting a stage or a remix whose unlock lapsed mid-run goes
+  to the map or the title. On the panel, BUY opens Google Play's own sheet directly (one check per
+  visit, not two in a row; Play's sign-in and Family Link approval still apply). A wrong answer goes
+  back where the check was opened, saying so on the Settings row it came from ("NOT OPENED" /
+  "NOT CHECKED: IT NEEDS A GROWN-UP") or in a toast elsewhere. The price is asked of the store
+  only when the panel opens (and on resume, never shown). Pinned by `NoPriceBeforeGateTest` (walks
+  every screen a child reaches without the check, from six kinds of player, and fails on any
+  price, BUY outside the coin shop, or Full Flight / Supporter Pack offer words) and
+  `GateFirstTest` (one test per way in). The lapsed toast no longer names the product either.
+  **Review fallback (iOS):** `ParentGate.Questions.HARD` (three-digit sums, or two-digit sums
+  written in words) is built and tested but unused: `ParentGate.IOS_QUESTIONS` stays `STANDARD`
+  until App Review asks for a harder check (research/IOS.md §5, 1.3 row); Android never uses it.
+  **Upsell (#277, `ui/Upsell`, draw-only):** after the first clear of the World 2 boss, once, a
+  **glimpse** of World 3 (its scenery, its name and "World 3. Its first stage is free to play."). It
+  waits for a tap (#32: it no longer goes on by itself into the offer): ASK A GROWN-UP opens the
+  check, and a tap anywhere else, SKIP or back goes on to the map. On the paywall, a **trailer** in the box
   where the bird stood (52.5 to 65.5, clear of every button): each locked world's scenery with its boss
-  as a dark silhouette, 0.6 s each (4.8 s), once per visit (the grown-up check and back is the same
-  visit); a tap skips it. When it ends, is skipped, or REDUCED MOTION or the phone's Remove animations
+  as a dark silhouette, 0.6 s each (4.8 s), once per visit; a tap skips it. When it ends, is skipped, or REDUCED MOTION or the phone's Remove animations
   is on, the box shows a still strip of all eight. No boss is shown in colour and nothing of the ending.
   Families: no timer, no urgency, no reward for buying, and no words that tell a child to buy.
-  A purchase closes it with a "Thank you! Full Flight is unlocked." toast, onto the furthest playable world when the map it came from has nothing open yet (#196). Notes about one try (a wrong answer, a cancel) stay on that paywall visit and never show in Settings; a dropped pending payment says so (#213).
-  BUY first asks a grown-up (`ui/ParentGate`, #109, LAUNCH.md decision 5): a two-digit sum or a times-table
+  A purchase closes it with a "Thank you! Full Flight is unlocked." toast, onto the furthest playable world when the map it came from has nothing open yet (#196). Notes about one try (a cancel) stay on that paywall visit and never show in Settings; a dropped pending payment says so (#213).
+  The grown-up check (`ui/ParentGate`, #109, LAUNCH.md decision 5; before the panel since #32): a two-digit sum or a times-table
   question (4 × 4 to 9 × 9), answered by typing the number on a keypad (no answer choices, so random taps pass
   about 1 time in 100); every try gets a new question, but a question left with BACK (or by going to the
   background, or killing the app: it is kept with the misses) is asked again until it is answered, so a child can't reroll until an easy one comes up (#263;
   BACK is not a miss, so a grown-up who leaves by mistake isn't locked out); 3 misses in a row grey the keypad
-  for 30 seconds; no timer while answering. Only the right answer opens Play's purchase sheet. Going to the background closes the check.
+  for 30 seconds; no timer while answering. Only the right answer opens the panel with the price and BUY. Going to the background closes the check.
   (Both waits count game-loop ticks, so the game-speed assist stretches them a little: at 70% the 30 s wait is about 43 s. They only get stricter.)
   RESET PROGRESS uses the same check (#180), says PROGRESS ERASED on its row after, and re-arms the tutorial (#201).
   The shop's TAP AGAIN TO BUY / UPGRADE confirm counts only half a second after the first tap, so a double tap
@@ -1105,7 +1122,7 @@ one-time purchase only.
 7. **App Store:** Kids Category, ages 9–11 (IOS.md §5; #38).
 8. **Grown-up check:** comes before any price is shown, and the paywall never opens by itself, on
    both platforms; Android gets it in a normal update. This replaces the once-only paywall after
-   the World 2 boss described under Monetization (#32).
+   the World 2 boss (#32, built 2026-12-10: see Monetization, "As built").
 9. **Price:** as on Android (Monetization above): Worlds 1–2, 3-1 and seasonal events free; $4.99
    one-time Full Flight; Supporter Pack off; Apple Small Business Program (#35).
 10. **Device:** the owner has an iPhone (iOS 26) and joins the Apple Developer Program ($99/yr) at

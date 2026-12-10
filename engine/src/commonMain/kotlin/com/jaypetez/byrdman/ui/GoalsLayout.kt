@@ -196,7 +196,7 @@ object GoalsLayout {
      * What a badge's own tag strip says ([BadgeSlots.tag]): [FullFlightRules.TAG] for a badge of a world
      * that needs Full Flight, without it ([FullFlightRules.achievementTagged]); null (no strip) otherwise.
      */
-    fun badgeTag(id: String, fullFlight: Boolean): String? = if (FullFlightRules.achievementTagged(id, fullFlight)) FullFlightRules.TAG else null
+    fun badgeTag(id: String, fullFlight: Boolean): String? = if (FullFlightRules.achievementTagged(id, fullFlight)) FullFlightRules.BADGE_TAG else null
 
     /** A line of text: its baseline and its text size, in pixels. */
     data class Line(val baseline: Float, val size: Float)

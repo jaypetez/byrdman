@@ -37,25 +37,28 @@ class MenuRefundFlowTest {
             "on ${m.screen}: NEW COURSE is shown enabled but tapping it does nothing",
             m.screen is Screen.RemixMenu && newCourse?.enabled == true,
         )
-        assertEquals(Screen.Paywall(Screen.Title), remixResultsAfterRefund().also { it.press("continue") }.screen)
+        assertEquals("the title, never the paywall (#32)", Screen.Title, remixResultsAfterRefund().also { it.press("continue") }.screen)
     }
 
     @Test
-    fun `a refund during a remix - Back from its results goes to the paywall as AGAIN does`() {
+    fun `a refund during a remix - Back from its results goes to the title and AGAIN asks a grown-up - never the paywall itself`() {
         val m = remixResultsAfterRefund()
         m.back()
-        assertEquals(Screen.Paywall(Screen.Title), m.screen)
+        assertEquals(Screen.Title, m.screen)
+        val again = remixResultsAfterRefund()
+        again.press("again")
+        assertEquals(Screen.Title, (again.screen as Screen.ParentGate).back)
     }
 
     @Test
-    fun `a refund during a remix - quitting it from pause goes to the paywall`() {
+    fun `a refund during a remix - quitting it from pause goes to the title not the paywall`() {
         val p = Progress().apply { for (s in Content.default.stages) record(StageResult(s.id, 100, 3, 0, 0, 0, 0, 30)) }
         val m = menu(p)
         m.setFullFlight(true, Entitlement.OWNED)
         m.press("remix"); m.press("remixNew"); m.press("pause")
         m.setFullFlight(false, Entitlement.NONE)
         m.press("quit")
-        assertEquals(Screen.Paywall(Screen.Title), m.screen)
+        assertEquals(Screen.Title, m.screen)
     }
 
     @Test

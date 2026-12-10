@@ -122,6 +122,25 @@ rules: no timer, no urgency, no reward for buying, no words telling a child to b
 | Glimpse (new), small line | — | World 3. Its first stage is free to play. |
 | Glimpse (new), button | — | SKIP |
 | Trailer (new) | — | No words: scenery and boss silhouettes only (the world names are already listed above it) |
+
+### #32: the grown-up check before any price (2026-12-10)
+
+No product name, price or "buy" on any screen a child reaches before the check (Apple Kids
+Category 1.3, decided for both platforms). Text lives in `ui/FullFlightRules`, `ui/ParentGate`,
+`ui/Upsell` and `ui/Menu`; `NoPriceBeforeGateTest` walks every screen and pins it.
+
+| Where | Before | After |
+|---|---|---|
+| Locked stage card's tag | FULL FLIGHT | ASK A / GROWN-UP (two lines) |
+| Badge tag in a locked world | FULL FLIGHT | LOCKED |
+| Title's REMIX door strip | FULL FLIGHT | a lock, no words |
+| Settings' Full Flight row (not bought) | FULL FLIGHT: SEE WHAT'S IN IT | MORE WORLDS: ASK A GROWN-UP |
+| Glimpse, second button | — | ASK A GROWN-UP |
+| Grown-up check, Full Flight / Support | Buying Full Flight costs real money. A grown-up can type the answer to go on: | The next part is for grown-ups. A grown-up can type the answer to go on: |
+| Grown-up check, RESTORE PURCHASE (new) | — | This asks the store about past purchases. A grown-up can type the answer to go on: |
+| Wrong answer (toast, outside Settings) | That wasn't it. Buying needs a grown-up. (on the paywall) | That wasn't it. That part is for grown-ups. |
+| Wrong answer (Settings rows) | — | NOT OPENED: IT NEEDS A GROWN-UP / NOT CHECKED: IT NEEDS A GROWN-UP |
+| Lapsed toast | Full Flight wasn't found on this Google account. Bought it? RESTORE is in Settings. | The extra worlds weren't found on this account. A grown-up can RESTORE them in Settings. |
 | Play Console product description | Unlocks Worlds 3 to 10, the ending and remix. One-time purchase. | Unlocks the rest of World 3 (its first stage is free), Worlds 4 to 10, the ending and remix. One-time purchase. |
 | Store listing, what's free | Training and Worlds 1 and 2 … Worlds 3 to 10, the ending and remix are one one-time purchase | … and so is the first stage of World 3, Snowy Peaks … The rest of World 3, Worlds 4 to 10, the ending and remix are one one-time purchase |
 
