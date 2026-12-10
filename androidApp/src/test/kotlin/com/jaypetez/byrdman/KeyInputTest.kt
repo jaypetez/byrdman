@@ -17,16 +17,16 @@ class KeyInputTest {
     @Test
     fun `the keys map to jump, slide, throw and pause`() {
         for (k in listOf(KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_BUTTON_A)) {
-            assertEquals("key $k", GameKeys.Action.JUMP, GameKeys.actionFor(k))
+            assertEquals("key $k", KeyRouter.Action.JUMP, GameKeys.actionFor(k))
         }
         for (k in listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_BUTTON_B)) {
-            assertEquals("key $k", GameKeys.Action.SLIDE, GameKeys.actionFor(k))
+            assertEquals("key $k", KeyRouter.Action.SLIDE, GameKeys.actionFor(k))
         }
         for (k in listOf(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_BUTTON_X)) {
-            assertEquals("key $k", GameKeys.Action.THROW, GameKeys.actionFor(k))
+            assertEquals("key $k", KeyRouter.Action.THROW, GameKeys.actionFor(k))
         }
-        assertEquals(GameKeys.Action.PAUSE, GameKeys.actionFor(KeyEvent.KEYCODE_BUTTON_START))
-        assertEquals("Esc is back", GameKeys.Action.BACK, GameKeys.actionFor(KeyEvent.KEYCODE_ESCAPE))
+        assertEquals(KeyRouter.Action.PAUSE, GameKeys.actionFor(KeyEvent.KEYCODE_BUTTON_START))
+        assertEquals("Esc is back", KeyRouter.Action.BACK, GameKeys.actionFor(KeyEvent.KEYCODE_ESCAPE))
         // The back key stays the system's (#134), and the menus' keys are untouched.
         assertNull(GameKeys.actionFor(KeyEvent.KEYCODE_BACK))
         assertNull(GameKeys.actionFor(KeyEvent.KEYCODE_VOLUME_UP))

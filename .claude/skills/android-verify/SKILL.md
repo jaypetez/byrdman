@@ -17,10 +17,10 @@ use only the emulator serial you leased. The git-guard hook refuses most of thes
 
 | Rung | Command | When |
 | --- | --- | --- |
-| 1 | `./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.<Class>'` | While fixing; seconds |
-| 2 | `./gradlew :core:jvmTest` | The sim changed |
+| 1 | `./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.<Class>'`, or `:engine:jvmTest --tests 'com.jaypetez.byrdman.ui.<Class>'` | While fixing; seconds |
+| 2 | `./gradlew :core:jvmTest`, or `:engine:jvmTest` | The sim changed, or `:engine` (menus, saves, billing, art, input) |
 | 3 | `./gradlew :androidApp:testDebugUnitTest` | `:androidApp` changed |
-| 4 | `./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug` | The gate (CI runs exactly this) |
+| 4 | `./gradlew :core:jvmTest :engine:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug` | The gate (CI runs exactly this) |
 | 5 | `ANDROID_SERIAL=<leased> ./gradlew :androidApp:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` | Device; once, on the final head |
 
 Climb only as far as the change needs, then run rung 4 (and 5 for any `:androidApp` change) once
@@ -35,7 +35,7 @@ Gradle says BUILD SUCCESSFUL when nothing ran (a filter that matched nothing, a 
 install). Read the numbers:
 
 ```bash
-grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' core/build/test-results/jvmTest/*.xml
+grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' core/build/test-results/jvmTest/*.xml engine/build/test-results/jvmTest/*.xml
 grep -ho 'tests="[0-9]*"[^>]*failures="[0-9]*"' androidApp/build/test-results/testDebugUnitTest/*.xml
 grep -rho 'tests="[0-9]*" failures="[0-9]*"' androidApp/build/outputs/androidTest-results/connected
 ```

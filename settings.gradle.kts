@@ -23,5 +23,6 @@ dependencyResolutionManagement {
 rootProject.name = "byrdman"
 
 // :core is the whole game with no Android in it: rules, physics, level generator,
-// autopilot and replays. Tests play it headless. :androidApp draws it and reads touches.
-include(":core", ":androidApp")
+// autopilot and replays. Tests play it headless. :engine is what both apps share on top of it
+// (menus, saves, art, input; Kotlin Multiplatform, no Android). :androidApp draws it and reads touches.
+include(":core", ":engine", ":androidApp")

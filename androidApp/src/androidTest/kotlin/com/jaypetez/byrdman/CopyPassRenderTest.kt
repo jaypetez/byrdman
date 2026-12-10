@@ -21,7 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 /**
  * The launch copy pass (batch 12), drawn for real: nothing of the run prints through the pause
@@ -90,7 +90,7 @@ class CopyPassRenderTest {
     fun theEventCalendarIsOnePanelAndMissionsAreCards_200() {
         // Halloween is on: everyone sees the mission cards (events are free since #155), with or
         // without Full Flight. Between events, the calendar is one text panel.
-        val m = Menu(Content.default, Progress(), Settings(tutorialDone = true)) { LocalDate.of(2026, 10, 20) }
+        val m = Menu(Content.default, Progress(), Settings(tutorialDone = true)) { LocalDate(2026, 10, 20) }
         m.press("goals")
         m.press("goals:event")
         assertEquals(Screen.Goals("event"), m.screen)
@@ -99,7 +99,7 @@ class CopyPassRenderTest {
             renderer.drawMenu(canvas, m)
             assertFalse("Full Flight $owned: the mission cards", renderer.eventCalendarDrawn)
         }
-        val between = Menu(Content.default, Progress(), Settings(tutorialDone = true)) { LocalDate.of(2026, 11, 20) }
+        val between = Menu(Content.default, Progress(), Settings(tutorialDone = true)) { LocalDate(2026, 11, 20) }
         between.press("goals")
         between.press("goals:event")
         renderer.drawMenu(canvas, between)

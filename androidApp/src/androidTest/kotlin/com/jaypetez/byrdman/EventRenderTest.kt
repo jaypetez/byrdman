@@ -22,7 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 import kotlin.math.floor
 
 /**
@@ -40,15 +40,15 @@ class EventRenderTest {
     private val h = 1080
 
     private val dates = mapOf(
-        SeasonEvent.HALLOWEEN to LocalDate.of(2026, 10, 20),
-        SeasonEvent.WINTER to LocalDate.of(2026, 12, 24),
-        SeasonEvent.SPRING to LocalDate.of(2027, 4, 1),
-        SeasonEvent.SUMMER to LocalDate.of(2027, 7, 1),
+        SeasonEvent.HALLOWEEN to LocalDate(2026, 10, 20),
+        SeasonEvent.WINTER to LocalDate(2026, 12, 24),
+        SeasonEvent.SPRING to LocalDate(2027, 4, 1),
+        SeasonEvent.SUMMER to LocalDate(2027, 7, 1),
         // #154: the four new events.
-        SeasonEvent.SNOW_DAY to LocalDate.of(2027, 2, 10),
-        SeasonEvent.BIRDWATCH to LocalDate.of(2027, 5, 1),
-        SeasonEvent.AUTUMN to LocalDate.of(2027, 9, 25),
-        SeasonEvent.BIRTHDAY to com.jaypetez.byrdman.ui.Launch.BIRTHDAY.atYear(2027).plusDays(3),
+        SeasonEvent.SNOW_DAY to LocalDate(2027, 2, 10),
+        SeasonEvent.BIRDWATCH to LocalDate(2027, 5, 1),
+        SeasonEvent.AUTUMN to LocalDate(2027, 9, 25),
+        SeasonEvent.BIRTHDAY to com.jaypetez.byrdman.ui.Launch.BIRTHDAY.atYear(2027).let { com.jaypetez.byrdman.ui.Dates.ofEpochDay(it.toEpochDays() + 3) },
     )
 
     private fun save(bmp: Bitmap, name: String) =
@@ -101,7 +101,7 @@ class EventRenderTest {
             assertFalse("${e.id}: on and off differ", on.sameAs(plain))
         }
         // Between events: nothing at all.
-        val none = Menu(Content.default, Progress(), Settings(tutorialDone = true)) { LocalDate.of(2027, 5, 20) }
+        val none = Menu(Content.default, Progress(), Settings(tutorialDone = true)) { LocalDate(2027, 5, 20) }
         menuShot(none, null)
         assertEquals(0, renderer.decorDrawn)
         assertTrue(none.buttons(w.toFloat(), h.toFloat()).none { it.id == "event" })
@@ -221,7 +221,7 @@ class EventRenderTest {
         fresh.press("shop")
         fresh.press("shop:event")
         menuShot(fresh, "event-hats-shop-unearned")
-        val between = Menu(Content.default, Progress(), Settings(tutorialDone = true)) { LocalDate.of(2027, 5, 20) }
+        val between = Menu(Content.default, Progress(), Settings(tutorialDone = true)) { LocalDate(2027, 5, 20) }
         between.press("goals")
         between.press("goals:event")
         menuShot(between, "event-goals-tab-between")

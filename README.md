@@ -15,7 +15,8 @@ runs through ten worlds of tile-built stages and their bosses.
 | Path | What it is |
 |---|---|
 | `core` | The game itself: a pure, deterministic, headless Kotlin simulation, plus all its tests. No Android code. |
-| `androidApp` | The Android app: drawing, input, audio, saves and Play Billing. |
+| `engine` | What the Android and iOS apps share on top of `core`: menus and their rules, saves, the grown-up check, Full Flight's rules, art as text, touch and key input. Kotlin Multiplatform, no Android code. |
+| `androidApp` | The Android app: drawing (Canvas), audio, the activity, saved files and Play Billing. |
 | `docs/DESIGN.md` | Design decisions. |
 | `docs/ROADMAP.md` | Batches of work, with checkboxes. |
 | `docs/research/` | Research notes behind each decision. |
@@ -29,7 +30,7 @@ runs through ten worlds of tile-built stages and their bosses.
 You need JDK 21 and the Android SDK. From the repo root:
 
 ```sh
-./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
+./gradlew :core:jvmTest :engine:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
 ```
 
 Release builds need the maintainer's upload key and Play licence key, which are not in this repo.

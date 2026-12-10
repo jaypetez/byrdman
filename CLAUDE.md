@@ -2,7 +2,10 @@
 
 ## Layout
 - The game is at the repo root (Kotlin): `:core` (`core/`) is the pure, deterministic, headless sim (all
-  gameplay and its tests); `:androidApp` (`androidApp/`) only draws and reads input.
+  gameplay and its tests); `:engine` (`engine/`, #29) is what both apps share on top of it (menus and
+  their rules, saves, the grown-up check, Full Flight's rules, art as text, touch and key input);
+  `:androidApp` (`androidApp/`) only draws (Canvas), plays sound, and holds the Android pieces (activity,
+  SharedPreferences, ghost files, Play Billing).
 - Decisions: `docs/DESIGN.md`. Batches: `docs/ROADMAP.md` (checkboxes).
 - iOS and iPad: the `ios` label, milestone *Byrdman iOS*, tracked by epic #25 (its decisions
   table is binding). Research: `docs/research/IOS.md`.
@@ -26,13 +29,17 @@
 
 ## Tests (from the repo root)
 - Gates (the same as `/batch-pr` step 2):
-  `./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`.
+  `./gradlew :core:jvmTest :engine:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`.
   Count the tests from the XML reports (`core/build/test-results/jvmTest/*.xml`,
-  `androidApp/build/test-results/testDebugUnitTest/*.xml`).
+  `engine/build/test-results/jvmTest/*.xml`, `androidApp/build/test-results/testDebugUnitTest/*.xml`).
 - `:core` is Kotlin Multiplatform (#28): `:core:jvmTest` runs commonTest and jvmTest on the JVM.
   `:core:iosSimulatorArm64Test` runs commonTest on the iOS simulator: macOS only, so CI's `core-ios`
   job runs it (`gh run watch`). On Windows, `:core:compileTestKotlinIosSimulatorArm64` still compiles
   it, so a JVM-only call in common code fails here first.
+- `:engine` is Kotlin Multiplatform too (#29), the same way: `:engine:jvmTest`, and
+  `:engine:iosSimulatorArm64Test` in CI's `engine-ios` job (`:engine:compileTestKotlinIosSimulatorArm64`
+  on Windows). Its tests are in `commonTest`, on a JUnit-shaped assert shim (`testing/Asserts.kt`), with
+  the file-reading ones in `jvmTest`; tests that need Android or `FileGhostDir` stay in `:androidApp`.
 - Device: `ANDROID_SERIAL=<serial> ./gradlew :androidApp:connectedDebugAndroidTest`, then count
   `tests=` in `androidApp/build/outputs/androidTest-results/connected`. Emulators: `byrdman_test` =
   `emulator-5554`, `byrdman_test2` = `emulator-5556`. Use only the one you were given.
@@ -61,6 +68,10 @@
   commonMain has no platform imports (no `java.*`), no `kotlin.math` sin/cos/atan2/pow/exp (use
   `DetMath`; NoPlatformMathTest) and no `Float.toString` in fingerprint or save text (use `.text`).
   Save-format changes bump the save version and add a migration test.
+- `:engine` purity: `engine/src/commonMain` imports nothing from `android.*`, `java.*` or `javax.*`
+  (`NoPlatformImportsTest`); a platform service is a small interface the app implements (`GhostDir`,
+  `JobQueue`, `KeyValue`, the `Menu` clocks). Saves stay byte-identical: `SaveGoldenTest` and
+  `BillingPrefsGoldenTest` hold strings captured before the move; fix the code, never the golden.
 - Bug-fix PRs carry a **Bug class & siblings** section listing the root pattern, the search
   you ran, and the sibling instances you fixed or filed.
 

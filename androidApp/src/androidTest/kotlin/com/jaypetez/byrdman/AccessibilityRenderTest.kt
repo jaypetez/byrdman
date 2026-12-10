@@ -17,7 +17,7 @@ import com.jaypetez.byrdman.ui.Settings
 import com.jaypetez.byrdman.ui.TextFit
 import com.jaypetez.byrdman.ui.TextSize
 import com.jaypetez.byrdman.ui.Words
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -137,7 +137,7 @@ class AccessibilityRenderTest {
     @Test
     fun resultsStatLinesShareOneSize_atEveryTextSize_146() {
         val result = StageResult(Daily.STAGE_ID, 1800, 24, 1, 3, 0, 0, 500)
-        val daily = Menu(Content.default, Progress(), Settings(tutorialDone = true)) { LocalDate.of(2026, 12, 3) }.apply {
+        val daily = Menu(Content.default, Progress(), Settings(tutorialDone = true)) { LocalDate(2026, 12, 3) }.apply {
             press("daily")
             finished(result)
         }

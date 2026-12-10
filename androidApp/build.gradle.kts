@@ -6,6 +6,9 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// checkReleaseHasNoFakeStore scans :engine's compiled classes too (#29), so its tasks must exist first.
+evaluationDependsOn(":engine")
+
 // Upload key for Google Play (PUBLISHING.md, "Signing"). Read from ~/.gradle/gradle.properties
 // or environment variables, never from the repo. Without them, a release APK stays unsigned so CI
 // and other machines still build, but an AAB (bundleRelease) fails (#262). A blank value counts as
@@ -78,6 +81,13 @@ android {
         buildConfig = true
     }
 
+    // The fake billing store (FakeStore, FakeStoreRows) is pure Kotlin, so it lives with :engine
+    // (engine/src/fakes), whose common tests use it too. Debug builds compile it in; release builds
+    // never do (checkReleaseHasNoFakeStore).
+    sourceSets {
+        getByName("debug").kotlin.srcDir("../engine/src/fakes/kotlin")
+    }
+
     androidResources {
         // SoundPool and MediaPlayer open audio straight from the APK: it must stay uncompressed.
         noCompress += "ogg"
@@ -91,6 +101,8 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    // What the app shares with iOS (#29): menus, saves, art, input. No Android in it.
+    implementation(project(":engine"))
     // Full Flight (batch 35). Brings the com.android.vending.BILLING permission and its own R8 rules.
     implementation(libs.play.billing)
 
@@ -102,17 +114,24 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
 }
 
-// The fake billing store lives only in src/debug. This fails any release build (APK or bundle)
-// whose compiled classes contain one, so a release can never ship it.
+// The fake billing store lives only in engine/src/fakes, compiled into debug builds and :engine's
+// tests. This fails any release build (APK or bundle) whose compiled classes contain one, so a release
+// can never ship it. It scans what a release compiles of ours: this module's release classes and
+// :engine's JVM classes (the billing rules moved there, #29). It also fails if it stops seeing either
+// (a class it knows from each must be among them), so a renamed task can't leave it checking nothing.
 val checkReleaseHasNoFakeStore by tasks.registering {
     description = "Fails if a fake billing store class is compiled into the release build."
     group = "verification"
-    val compiled = files(tasks.named("compileReleaseKotlin"))
+    val compiled = files(tasks.named("compileReleaseKotlin"), project(":engine").tasks.named("compileKotlinJvm"))
     inputs.files(compiled)
     doLast {
+        val all = compiled.asFileTree.files
+        val sentinels = listOf("com/jaypetez/byrdman/MainActivity.class", "com/jaypetez/byrdman/billing/FullFlight.class")
+        val unseen = sentinels.filter { s -> all.none { it.invariantSeparatorsPath.endsWith(s) } }
+        if (unseen.isNotEmpty()) throw GradleException("checkReleaseHasNoFakeStore no longer sees $unseen: it would check nothing there (#29)")
         val fakes = compiled.asFileTree.matching { include("**/*Fake*.class") }.files
         if (fakes.isNotEmpty()) throw GradleException("Release build contains fake store classes: ${fakes.map { it.name }}")
-        logger.lifecycle("Release classes: no fake store (${compiled.asFileTree.files.size} files checked).")
+        logger.lifecycle("Release classes: no fake store (${all.size} files checked, :androidApp's and :engine's).")
     }
 }
 tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
@@ -189,14 +208,19 @@ tasks.withType<Test>().configureEach {
     // PlatformResourcesTest reads the manifest and the launcher icon's resources (#136, #166).
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file("src/main/AndroidManifest.xml").withPathSensitivity(PathSensitivity.RELATIVE)
-    // NoNetworkTest scans the release sources and core's too (#266): a change there re-runs it.
+    // NoNetworkTest scans the release sources and core's and engine's too (#266, #29): a change there re-runs it.
+    // FinaleFilesTest and BirdsShopFilesTest read engine's sources too.
     inputs.dir("src/release").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("../core/src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("../core/src/jvmMain").withPathSensitivity(PathSensitivity.RELATIVE)
-    // BossLooksTest reads core's BossFairnessTest for the crab's HUD row.
+    inputs.dir("../engine/src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("../engine/src/jvmMain").withPathSensitivity(PathSensitivity.RELATIVE)
+    // ReleaseStoreTest checks the fake store's folder.
+    inputs.dir("../engine/src/fakes").withPathSensitivity(PathSensitivity.RELATIVE)
+    // BossLooksFilesTest reads core's BossFairnessTest for the crab's HUD row.
     inputs.file("../core/src/commonTest/kotlin/com/jaypetez/byrdman/core/BossFairnessTest.kt").withPathSensitivity(PathSensitivity.RELATIVE)
     // ...and the build scripts for web addresses, and settings.gradle.kts for its module list.
-    inputs.files("build.gradle.kts", "../core/build.gradle.kts", "../build.gradle.kts", "../settings.gradle.kts")
+    inputs.files("build.gradle.kts", "../core/build.gradle.kts", "../engine/build.gradle.kts", "../build.gradle.kts", "../settings.gradle.kts")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // StoreListingTest reads the store listing (#141) and StoreDescriptionTest the Full Flight
     // description in PUBLISHING.md and its walkthrough: a text-only edit re-runs them.
@@ -360,6 +384,9 @@ val checkReleasePermissions = tasks.register<CheckReleasePermissions>("checkRele
             "com.google.firebase:firebase-encoders-json",
             "com.google.firebase:firebase-encoders-proto",
             "javax.inject:javax.inject",
+            // Dates in :engine (#29): JetBrains' pure date library (no network, no data, no Android API).
+            "org.jetbrains.kotlinx:kotlinx-datetime",
+            "org.jetbrains.kotlinx:kotlinx-datetime-jvm",
         ),
     )
     // The Diagnostics-only Data safety answer was read from these versions (research/DATA-SAFETY.md).

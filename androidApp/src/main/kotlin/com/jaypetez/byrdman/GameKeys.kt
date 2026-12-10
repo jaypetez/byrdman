@@ -16,16 +16,15 @@ import android.view.KeyEvent
  * Only ints, so it is unit-tested on the JVM.
  */
 object GameKeys {
-    enum class Action { JUMP, SLIDE, THROW, PAUSE, BACK }
-
-    fun actionFor(keyCode: Int): Action? = when (keyCode) {
+    /** The actions themselves are shared with iOS ([KeyRouter.Action], #29); the key codes are Android's. */
+    fun actionFor(keyCode: Int): KeyRouter.Action? = when (keyCode) {
         KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_BUTTON_A,
-        -> Action.JUMP
-        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_BUTTON_B -> Action.SLIDE
-        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_BUTTON_X -> Action.THROW
-        KeyEvent.KEYCODE_BUTTON_START -> Action.PAUSE
-        KeyEvent.KEYCODE_ESCAPE -> Action.BACK
+        -> KeyRouter.Action.JUMP
+        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_BUTTON_B -> KeyRouter.Action.SLIDE
+        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_BUTTON_X -> KeyRouter.Action.THROW
+        KeyEvent.KEYCODE_BUTTON_START -> KeyRouter.Action.PAUSE
+        KeyEvent.KEYCODE_ESCAPE -> KeyRouter.Action.BACK
         else -> null
     }
 }

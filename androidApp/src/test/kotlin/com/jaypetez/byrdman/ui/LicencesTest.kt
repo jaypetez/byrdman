@@ -110,6 +110,11 @@ class LicencesTest {
             "SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
         )) assertTrue("the stdlib entry has: $line", line in stdlib)
         assertTrue(stdlib, stdlib.lines().any { it.startsWith("Licence: Apache License 2.0.") && "MathJVM.kt" in it && "Boost" in it })
+        // kotlinx-datetime's date calculations are ThreeTen-BP's too (its license/README.md; in the -jvm jar, #29):
+        // its entry names that BSD licence and points to the notice above, which comes before it on the page.
+        val datetime = Licences.shipsSection(asset).substringAfter("LIBRARY org.jetbrains.kotlinx:kotlinx-datetime-jvm\n").substringBefore("\nLIBRARY ")
+        assertTrue(datetime, datetime.lines().any { it.startsWith("Licence: Apache License 2.0.") && "ThreeTen-BP" in it && "3-clause BSD" in it && "Kotlin standard library" in it })
+        assertTrue("the BSD notice comes first", asset.indexOf("LIBRARY org.jetbrains.kotlin\n") < asset.indexOf("LIBRARY org.jetbrains.kotlinx:kotlinx-datetime\n"))
         // Boost's licence is given in full in Kotlin's notice, as the intro says.
         val kotlin = asset.substringAfter("\nKotlin: Apache License 2.0 and the other licences in its notice.\n").substringBefore("\nkotlin: BSD-style licence.")
         assertTrue("Boost's licence in Kotlin's notice", "Boost Software License - Version 1.0 - August 17th, 2003" in kotlin)

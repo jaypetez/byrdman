@@ -106,7 +106,7 @@ class MainActivity : Activity() {
         // Read and written on one background thread of their own, never on the game or UI thread.
         gameView.ghosts = com.jaypetez.byrdman.ui.GhostKeeper(
             com.jaypetez.byrdman.ui.GhostStore(java.io.File(filesDir, GHOST_DIR)),
-            ghostThread,
+            { job -> ghostThread.execute(job) },
         )
         // Debug builds only (release builds' DevLaunch answers NONE). Even then a stage that needs
         // Full Flight is only started straight away when it is unlocked; otherwise the menus open
@@ -133,7 +133,7 @@ class MainActivity : Activity() {
                     .putBoolean(KEY_CLASSIC_REPAIRED, true).apply()
             }
             progress.keepClassicBest(classicKey)
-            val menu = Menu(Content.default, progress, settings) { clock?.invoke() ?: java.time.LocalDate.now() }
+            val menu = Menu(Content.default, progress, settings, clock = { clock?.invoke() ?: com.jaypetez.byrdman.ui.Dates.today() }, nanoTime = System::nanoTime)
             // Until the store answers, the stored unlock is trusted (offline play keeps it).
             // Its note too: a lapsed unlock says so from the start of the session (#218).
             menu.setFullFlight(fullFlight.unlocked, fullFlight.state, fullFlight.price, fullFlight.note, checked = false)
@@ -392,7 +392,7 @@ class MainActivity : Activity() {
          * Tests only: the date the daily challenge sees instead of the phone's. Set it before the
          * activity starts (same process); null means the real calendar date.
          */
-        @Volatile var clock: (() -> java.time.LocalDate)? = null
+        @Volatile var clock: (() -> kotlinx.datetime.LocalDate)? = null
 
         /**
          * How long the screen is kept on with no touch or key (#223): longer than every hands-free

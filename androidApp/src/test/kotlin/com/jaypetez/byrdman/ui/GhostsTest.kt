@@ -19,7 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 class GhostsTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -146,9 +146,9 @@ class GhostsTest {
         val game = Game.stage("1-1")
         val rec = finish(game)
         assertFalse(s.offer("1-2", game.result!!, rec.replay()))
-        assertFalse(s.offer(GhostStore.dailyKey(LocalDate.of(2026, 11, 26)), game.result!!, rec.replay()))
+        assertFalse(s.offer(GhostStore.dailyKey(LocalDate(2026, 11, 26)), game.result!!, rec.replay()))
         assertEquals(emptyList<String>(), s.keys())
-        val day = LocalDate.of(2026, 11, 26)
+        val day = LocalDate(2026, 11, 26)
         val daily = Game.daily(DailyRecord.seedFor(day))
         val drec = finish(daily)
         assertFalse(s.offer(GhostStore.dailyKey(day.plusDays(1)), daily.result!!, drec.replay()))
@@ -174,7 +174,7 @@ class GhostsTest {
     @Test
     fun `daily ghosts are keyed by date and only the latest few saved are kept`() {
         val s = store()
-        val days = (0L..4L).map { LocalDate.of(2026, 11, 20).plusDays(it) }
+        val days = (0L..4L).map { LocalDate(2026, 11, 20).plusDays(it) }
         for ((i, d) in days.withIndex()) {
             assertTrue(offerDaily(s, d))
             File(dir, GhostStore.dailyKey(d) + ".txt").setLastModified(1_000_000_000_000L + i * 60_000L)
@@ -192,12 +192,12 @@ class GhostsTest {
     fun `days from a wrong clock never push out the day just saved`() {
         val s = store()
         // Saved earlier while the phone's clock was years ahead.
-        val future = (0L..3L).map { LocalDate.of(2099, 1, 1).plusDays(it) }
+        val future = (0L..3L).map { LocalDate(2099, 1, 1).plusDays(it) }
         for (d in future) {
             assertTrue(offerDaily(s, d))
             File(dir, GhostStore.dailyKey(d) + ".txt").setLastModified(1_000_000_000_000L)
         }
-        val today = LocalDate.of(2026, 11, 26)
+        val today = LocalDate(2026, 11, 26)
         assertTrue(offerDaily(s, today))
         assertNotNull("today's ghost is kept", s.load(GhostStore.dailyKey(today)))
         assertEquals(GhostStore.KEEP_DAILIES, s.keys().size)
@@ -285,7 +285,7 @@ class GhostsTest {
 
     @Test
     fun `the keeper does every read and write on its executor, in order`() {
-        val jobs = ArrayDeque<Runnable>()
+        val jobs = ArrayDeque<() -> Unit>()
         val keeper = GhostKeeper(store(), { jobs.addLast(it) })
         val game = Game.stage("1-1")
         val rec = finish(game)
@@ -296,13 +296,13 @@ class GhostsTest {
         keeper.load("1-1") { loaded = it; called = true }
         assertFalse("nothing read on the caller's thread", called)
         keeper.clear()
-        jobs.removeFirst().run()
+        jobs.removeFirst()()
         assertTrue(File(dir, "1-1.txt").exists())
         assertEquals(1, keeper.saved)
-        jobs.removeFirst().run()
+        jobs.removeFirst()()
         assertTrue(called)
         assertNotNull(loaded)
-        jobs.removeFirst().run()
+        jobs.removeFirst()()
         assertFalse("reset after the save erases it", File(dir, "1-1.txt").exists())
         assertTrue(jobs.isEmpty())
     }

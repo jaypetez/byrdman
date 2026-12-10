@@ -127,6 +127,23 @@ through the row-2 loader). The remaining 15 (files, `java.time`, generators) sta
 
 After R1 (#27) `:app` is `androidApp/`; R3 (#29) moves the Android-free parts into `engine/`.
 
+**Done in R3 (#29).** `:engine` is Kotlin Multiplatform (jvm, iosArm64, iosSimulatorArm64) on top of
+`:core`: the 87 Android-free files (`ui/`, `art/`, the pure billing, `TouchInput`, `KeyRouter`, `MenuTaps`,
+`FrameBlend`, `LaunchRequest`, `audio/SoundMap` and `FocusKeeper`) are in its `commonMain`, which imports
+nothing from `android.*`, `java.*` or `javax.*` (`NoPlatformImportsTest`). The swaps: `java.time` became
+`kotlinx-datetime` 0.8.0, with the day and month names written out in `ui/Dates.kt` (a `MonthDay` of our
+own; `DatesJvmTest` checks every day 2026-9999 against `java.time`); `TreeMap`/`TreeSet`/`sortedSetOf`/
+`sortedMapOf`/`toSortedMap` became `ui/Sorted.kt`'s `SortedSet`/`SortedMap`, which iterate and print as
+before (`SortedJvmTest`); hex through `toUInt()`/`toULong()`; `String.format` through `padStart`;
+`Math.*` through `kotlin.math` and `mod` (art and layout only: nothing there reaches a save or a stamp,
+so it keeps the platform's `pow`/`sin`/`cos`); `@Volatile` from `kotlin.concurrent`; `@Synchronized` as
+an optional expectation (`JvmSynchronized`: a lock on the JVM, nothing on iOS). The platform services are
+interfaces the app implements: `GhostDir` (Android: `FileGhostDir`), `JobQueue` (the ghost thread),
+`KeyValue` (already there), `KeyRouter`'s key map (`GameKeys`), and `Menu`'s two clocks. `SaveGoldenTest`
+and `BillingPrefsGoldenTest`, captured before the move (#47), pass unchanged on the JVM and the iOS
+simulator. The fake store moved to `engine/src/fakes`, compiled into the common tests and Android's debug
+build only.
+
 | Area | Files (lines) | Android API in use | Ports as |
 |---|---|---|---|
 | Drawing | `GameRenderer.kt` (4,914), `BackdropRenderer.kt` (137), 9 painters (2,874 lines): `ClockPainter` 514, `EndingPainter` 380, `GimmickPainter` 547, `MoonPainter` 265, `NightPainter` 263, `ReefPainter` 311, `RidePainter` 181, `SkyPainter` 223, `VolcanoPainter` 190 | `Canvas`, `Paint`, `Path`, `RectF`, `Bitmap`, `BitmapFactory`, `LinearGradient`/`RadialGradient`, `PorterDuff*`, `LightingColorFilter`, `Matrix` | moved into `engine/` and re-pointed to write draw-list commands instead of Canvas calls (#30, §2). The drawing logic, coordinates and colours don't change |

@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.security.MessageDigest
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 import javax.imageio.ImageIO
 
 /**
@@ -38,7 +38,8 @@ class StoreListingTest {
     private val title = fence("Title")
 
     /** The app's main sources (Kotlin), from the repo root. */
-    private val mainSources = File(root, "androidApp/src/main/kotlin").walk().filter { it.extension == "kt" }.toList()
+    private val mainSources = listOf("androidApp/src/main/kotlin", "engine/src/commonMain/kotlin")
+        .flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() }
 
     @Test
     fun `nothing else to buy holds only while the Supporter Pack is off sale`() {

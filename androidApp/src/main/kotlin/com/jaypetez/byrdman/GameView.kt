@@ -198,7 +198,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private fun startRun() {
         val g = game
         // No ghost in Endless, Iron or practice (see GhostStore.keyFor).
-        runKey = com.jaypetez.byrdman.ui.GhostStore.keyFor(g, menu?.dailyDate ?: java.time.LocalDate.now())
+        runKey = com.jaypetez.byrdman.ui.GhostStore.keyFor(g, menu?.dailyDate ?: com.jaypetez.byrdman.ui.Dates.today())
         recorder = if (runKey != null) com.jaypetez.byrdman.core.Recorder(g) else null
         ghostRun = null
         runStartedAt = -1
@@ -312,7 +312,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             // A remix has no power-ups (like the daily: its bests are compared per length).
             com.jaypetez.byrdman.core.Remix.STAGE_ID -> Game.remix(requireNotNull(remix) { "a remix needs its course" }, assist = assist)
             Daily.STAGE_ID -> {
-                menu?.dailyGame(assist) ?: Game.daily(DailyRecord.seedFor(java.time.LocalDate.now()), assist = assist)
+                menu?.dailyGame(assist) ?: Game.daily(DailyRecord.seedFor(com.jaypetez.byrdman.ui.Dates.today()), assist = assist)
             }
             else -> when {
                 practice -> Game.practice(stageId, start, assist = if (iron) assist.copy(extraHearts = 0) else assist, iron = iron, powerUps = powerUps, bird = bird)
@@ -541,7 +541,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
      */
     fun gameKey(keyCode: Int, down: Boolean, repeatCount: Int = 0): Boolean = keys.key(keyCode, down, repeatCount)
 
-    private val keys = KeyRouter(touch, object : KeyRouter.Host {
+    private val keys = KeyRouter(touch, actionFor = GameKeys::actionFor, host = object : KeyRouter.Host {
         override fun where(): KeyRouter.Where = synchronized(lock) {
             val m = menu ?: return KeyRouter.Where.PLAYING
             val s = m.screen
