@@ -64,5 +64,5 @@ suggest; you change nothing until the owner picks.
 - Skills (`.claude/skills/`) and agents (`.claude/agents/`): procedures and reviewer lenses.
   Coding standards go to the review stage (`pr-hunter`), not CLAUDE.md, because the reviewer
   reads a diff while the builder is short on context.
-- `docs/DESIGN.md` and `research/`: product decisions and their evidence.
+- `docs/DESIGN.md` and `docs/research/`: product decisions and their evidence.
 - Memory: facts about the owner and the machine the repo doesn't record (emulators, keys' locations).

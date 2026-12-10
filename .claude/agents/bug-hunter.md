@@ -67,7 +67,7 @@ its bug.
   - moving platforms and rides carrying or dropping the player wrongly
   - checkpoints that respawn into a hazard (a softlock)
   - feathers or pickups unreachable by design rules (see `FeatherPlacementTest`)
-- **save** (`app/ui/Progress.kt` and every `*Record.kt`, `EndlessBests.kt`, `Goals.kt`,
+- **save** (`androidApp/.../ui/Progress.kt` and every `*Record.kt`, `EndlessBests.kt`, `Goals.kt`,
   `Upgrades.kt`, `Birds.kt`, `PrefsFiles.kt`, `res/xml/backup_rules.xml`,
   `data_extraction_rules.xml`):
   - **save version numbering**: two features claiming the same `Progress.VERSION`, a version
@@ -75,7 +75,7 @@ its bug.
     a read that throws on an older or newer save, a key written but never read back
   - malformed or truncated lines crashing the load instead of falling back
   - backup/restore carrying an entitlement or a clock-dependent value it shouldn't
-- **iap** (`app/billing/*`, `ui/FullFlightRules.kt`, `SupporterRules.kt`, `ParentGate.kt`,
+- **iap** (`androidApp/.../billing/*`, `ui/FullFlightRules.kt`, `SupporterRules.kt`, `ParentGate.kt`,
   `Menu.kt` purchase flows):
   - entitlement: Full Flight unlocked without a purchase, or lost after a refund/restore race;
     Supporter Pack unlocking Full Flight; a pending purchase treated as owned; unacknowledged

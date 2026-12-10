@@ -92,3 +92,14 @@ tasks.register<JavaExec>("run") {
     mainClass.set("com.jaypetez.byrdman.core.CliKt")
     standardInput = System.`in`
 }
+
+// Some tests read files, not just classes: LineEndingsTest scans the game's folders, DifficultyCurveTest
+// reads docs/research/DIFFICULTY.md, and others read level text and docs. Declared as inputs, so a
+// docs-only or store-only change re-runs them instead of coming back UP-TO-DATE or FROM-CACHE.
+tasks.withType<Test>().configureEach {
+    listOf("docs", "store", "scripts", "gradle").forEach { dir ->
+        inputs.dir(rootProject.file(dir)).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+    inputs.files(rootProject.files("settings.gradle.kts", "build.gradle.kts", "gradle.properties"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

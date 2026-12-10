@@ -1,7 +1,7 @@
 // Kover coverage for :core without touching the project's build files.
 //
 // From the repo root:
-//   ./gradlew -I ../.claude/scripts/kover.init.gradle.kts :core:koverXmlReport :core:koverLog
+//   ./gradlew -I .claude/scripts/kover.init.gradle.kts :core:koverXmlReport :core:koverLog
 // Reports: core/build/reports/kover/report.xml (and html/ via :core:koverHtmlReport).
 //
 // Used by the /coverage skill. Only :core gets Kover; :androidApp is untouched. Running it changes the
