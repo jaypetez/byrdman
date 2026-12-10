@@ -20,6 +20,8 @@ class Bitmap private constructor(
     val srcY: Int,
     /** The app's file it was loaded from (null: made from pixels), for a backend that loads it itself. */
     val assetPath: String?,
+    /** An alpha mask (the pixel font's atlas, #31): drawn in the paint's colour, its pixels only saying where. */
+    val isMask: Boolean = false,
 ) : Resource() {
     enum class Config { ARGB_8888 }
 
@@ -71,6 +73,15 @@ class Bitmap private constructor(
         fun createBitmap(source: Bitmap, x: Int, y: Int, width: Int, height: Int): Bitmap {
             require(x >= 0 && y >= 0 && x + width <= source.width && y + height <= source.height) { "region outside the picture" }
             return Bitmap(width, height, null, source, x, y, null)
+        }
+
+        /**
+         * An alpha mask of [width] × [height] from [pixels] (only their alpha counts): a backend draws it in
+         * the paint's colour, as Android draws an ALPHA_8 bitmap (#31: the pixel font's glyphs).
+         */
+        fun createMask(pixels: IntArray, width: Int, height: Int): Bitmap {
+            require(pixels.size >= width * height) { "too few pixels" }
+            return Bitmap(width, height, pixels.copyOf(width * height), null, 0, 0, null, isMask = true)
         }
 
         /** A picture loaded from the app's file [path], with its [pixels] (a platform's [ImageLoader] makes these). */

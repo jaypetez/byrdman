@@ -14,12 +14,3 @@ object JvmImages : ImageLoader {
     }
 }
 
-/**
- * A text measure for JVM tests that is the same on every machine: each character 0.55 of the size
- * (0.6 bold). It allocates nothing, so the allocation test can count the renderer alone.
- */
-object FixedTextMeasurer : TextMeasurer {
-    private fun per(p: Paint) = p.textSize * if (p.isFakeBoldText) 0.6f else 0.55f
-    override fun measure(paint: Paint, text: CharSequence, start: Int, count: Int): Float = count * per(paint)
-    override fun measure(paint: Paint, text: CharArray, start: Int, count: Int): Float = count * per(paint)
-}

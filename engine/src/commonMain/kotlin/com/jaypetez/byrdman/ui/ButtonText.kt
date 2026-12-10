@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.draw.PixelFont
 import kotlin.math.abs
 
 /** How a plain menu button's label is laid out (pure, so tests can check it fits). */
@@ -48,7 +49,7 @@ object ButtonText {
         val room = (b.right - b.left) - 2 * PAD * u - arrows
         val size = labelSize(b, u, scale)
         val wide = measure(label, size)
-        return if (wide > room && room > 0f) size * room / wide else size
+        return PixelFont.fit(size, wide, room)
     }
 
     /** True when [a] and [b] sit in one row: the same top and bottom. */
@@ -90,7 +91,7 @@ object ButtonText {
         val room = (b.right - b.left) - 2 * PAD * u
         var size = labelSize(b, u)
         val wide = measure(label, size)
-        if (wide + lock + gap > room && room > lock + gap) size *= (room - lock - gap) / wide
+        if (wide + lock + gap > room && room > lock + gap) size = PixelFont.fit(size, wide, room - lock - gap)
         val textWidth = measure(label, size)
         val lockLeft = (b.left + b.right) / 2 - (lock + gap + textWidth) / 2
         return Locked(label, size, lockLeft, lock, lockLeft + lock + gap, textWidth)

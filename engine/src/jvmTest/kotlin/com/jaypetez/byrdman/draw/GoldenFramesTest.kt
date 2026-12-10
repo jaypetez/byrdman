@@ -36,10 +36,6 @@ class GoldenFramesTest {
     private val h = 540
     private val today = LocalDate(2026, 3, 3)
 
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private fun clear(id: String) = StageResult(id, 1000, 40, 0, 3, 1, 0, 0)
 
     private fun menu(upTo: String = "3-5"): Menu {

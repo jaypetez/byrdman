@@ -1,5 +1,7 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.draw.PixelFont
+
 /**
  * Where a stage card locked behind Full Flight puts its stage number, its big lock or earned
  * stars, and its "ASK A GROWN-UP" tag ([FullFlightRules.TAG]; "FULL FLIGHT" until #32, issue
@@ -26,7 +28,7 @@ object LockedTag {
      */
     const val INSET = 0.3f
     const val PAD_X = 0.15f
-    const val PAD_Y = 0.4f
+    const val PAD_Y = 0.35f
 
     /** The one-line tag's height (units). */
     const val ONE_LINE_HEIGHT = 4.8f
@@ -38,13 +40,13 @@ object LockedTag {
     const val LOCK_GAP = 0.4f
 
     /**
-     * Per pixel of text size: how far capitals reach above the baseline (Roboto's 0.71, with fake
-     * bold), the room kept under it, and from one line's baseline to the next. The words are all
+     * Per pixel of text size: how far capitals reach above the baseline (the pixel font's 9 pixels and
+     * the rim's one at 12.5 a pixel, #31: sizes are whole steps, [PixelFont.atMost]), the room kept under it, and from one line's baseline to the next. The words are all
      * capitals, so the gap between two lines can be small.
      */
-    const val CAP = 0.75f
-    const val DESCENT = 0.2f
-    const val PITCH = 1.1f
+    const val CAP = 0.8f
+    const val DESCENT = 0.12f
+    const val PITCH = 1.0f
 
     /** The stage number's baseline below the card's top, and the highest it may move to for stars (units). */
     const val NUMBER_BASELINE = 7.5f
@@ -82,16 +84,19 @@ object LockedTag {
         val markTop: Float,
         val mark: Float,
         val bigLock: Boolean,
-    )
+    ) {
+        /** Drawn in the Bold face (the menus'); false: the narrower Regular, when Bold won't fit at the floor (#31). */
+        var bold = true
+    }
 
     /**
      * The layout of [card] on a screen whose unit is [u] pixels, at the menu text [scale]; [measure]
      * gives a string's width at a size; [stars]: the card shows earned stars in the big lock's place.
      */
-    fun layout(card: Button, u: Float, scale: Float, measure: (String, Float) -> Float, stars: Boolean = false): Layout {
+    fun layout(card: Button, u: Float, scale: Float, measure: (String, Float) -> Float, stars: Boolean = false, light: ((String, Float) -> Float)? = null): Layout {
         val label = FullFlightRules.TAG
         val asked = TextFit.scaled(SIZE * u, scale, u)
-        val min = TextFit.MIN_UNITS * u
+        val min = PixelFont.atLeast(TextFit.MIN_UNITS * u)
         val left = card.left + INSET * u
         val right = card.right - INSET * u
         val bottom = card.bottom - INSET * u
@@ -101,7 +106,7 @@ object LockedTag {
 
         // One line across the whole tag, under the big lock (a card with stars has none: it takes two lines and the lock).
         val tall1 = ONE_LINE_HEIGHT * u
-        val one = minOf(asked, fitted(label, asked, room, measure), (tall1 - 2 * PAD_Y * u) / (CAP + DESCENT))
+        val one = PixelFont.atMost(minOf(asked, fitted(label, asked, room, measure), (tall1 - 2 * PAD_Y * u) / (CAP + DESCENT)))
         if (one >= min && !stars) {
             val top = bottom - tall1
             // The capitals and the room under them, centred in the strip.
@@ -121,14 +126,16 @@ object LockedTag {
         val wider = if (measure(first, want) >= measure(second, want)) first else second
         val block = CAP + PITCH + DESCENT
         val highest = (bottom - markTop - 2 * PAD_Y * u) / block
-        val two = minOf(want, fitted(wider, want, room, measure), highest)
+        val two = PixelFont.atMost(minOf(want, fitted(wider, want, room, measure), highest))
+        // Bold too wide for the floor (a 4:3 screen, #31): the narrower Regular face.
+        if (two < min && light != null) return layout(card, u, scale, light, stars).also { it.bold = false }
         val tall2 = block * two + 2 * PAD_Y * u
         val top = bottom - tall2
         val b1 = top + PAD_Y * u + CAP * two
         val textX = (left + right) / 2
         // The big lock above the tag, when it fits there at a readable size and no stars take its place.
         val markRoom = top - GAP * u - markTop
-        val big = !stars && markRoom >= min
+        val big = !stars && markRoom >= TextFit.MIN_UNITS * u
         // Otherwise a small lock in the tag, left of the first (shorter) line, as tall as its band allows.
         val firstLeft = textX - TextFit.inked(measure(first, two), two) / 2
         // Centred on the first line's capitals, kept 0.1 units inside the tag's top.
@@ -148,11 +155,11 @@ object LockedTag {
     /** The size, at most [asked], at which [s] is no wider than [room] once inked ([TextFit.inked]). */
     private fun fitted(s: String, asked: Float, room: Float, measure: (String, Float) -> Float): Float {
         var size = asked
-        // Width isn't quite in proportion to size (hinting): a few steps close the gap.
+        // Whole pixel-font steps (#31); a measure not in proportion to them takes a few more.
         repeat(4) {
             val wide = TextFit.inked(measure(s, size), size)
             if (wide <= room) return size
-            size *= room / wide * 0.999f
+            size = PixelFont.fit(size, wide, room)
         }
         return size
     }

@@ -30,8 +30,10 @@ class AccessibilityTest {
             val fit = TextFit.fit(long, 3.6f * u, room, min, measure)
             assertTrue("room $room: ${fit.size}", fit.size >= min)
         }
-        // Small asks are raised to the floor too (the title's classic best was 2.1 units).
-        assertEquals(min, TextFit.scaled(2.1f * u, 1f, u), 0.001f)
+        // Small asks are raised to the floor too (the title's classic best was 2.1 units), rounded up to
+        // the pixel font's next whole step (#31), so the text drawn is never under the floor.
+        assertEquals(com.jaypetez.byrdman.draw.PixelFont.atLeast(min), TextFit.scaled(2.1f * u, 1f, u), 0.001f)
+        assertTrue(com.jaypetez.byrdman.draw.PixelFont.scaleOf(TextFit.scaled(2.1f * u, 1f, u)) * com.jaypetez.byrdman.draw.PixelFont.EM >= min)
     }
 
     @Test
@@ -39,7 +41,7 @@ class AccessibilityTest {
         val u = 10f
         val min = TextFit.MIN_UNITS * u
         val line = "seed 12345  •  Meadow, Desert, Forest  •  par 1:23.45"
-        val room = measure(line, min) * 0.7f
+        val room = measure(line, com.jaypetez.byrdman.draw.PixelFont.atLeast(min)) * 0.7f
         val fit = TextFit.fit(line, 4f * u, room, min, measure)
         assertEquals(2, fit.lines)
         assertTrue(fit.size >= min)

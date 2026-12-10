@@ -16,8 +16,9 @@ import com.jaypetez.byrdman.draw.Shader
 
 /**
  * Replays a [DrawList] onto an Android [android.graphics.Canvas] (#30): `lockHardwareCanvas()`'s in the
- * game, a bitmap's in tests. Each command becomes the very `Canvas` call the renderer made before the
- * draw list, with a `Paint` in the very same state, so a frame looks exactly as it did.
+ * game, a bitmap's in tests. Each command becomes the `Canvas` call the renderer made, with a `Paint` in
+ * the same state. It never draws or measures text: the engine writes text as glyph sprites from the
+ * pixel font's atlas (#31), an ALPHA_8 bitmap drawn in the paint's colour without smoothing.
  *
  * One `android.graphics.Paint` per renderer paint, set again only when that paint changed; one
  * Android shader, filter or bitmap per renderer one, made the first time it is drawn. A frame
@@ -124,11 +125,6 @@ class AndroidCanvasBackend {
                     c.drawBitmap(bmp, if (hasSrc) src else null, dst, paint(list, n[ii + 6]))
                     fi += 4
                     ii += 7
-                }
-                DrawList.TEXT -> {
-                    c.drawText(list.chars, n[ii], n[ii + 1], f[fi], f[fi + 1], paint(list, n[ii + 2])!!)
-                    fi += 2
-                    ii += 3
                 }
                 DrawList.PAINT -> c.drawPaint(paint(list, n[ii++])!!)
                 DrawList.COLOR -> c.drawColor(n[ii++])
@@ -261,13 +257,11 @@ class AndroidCanvasBackend {
         private val TILES = Shader.TileMode.entries.map { android.graphics.Shader.TileMode.valueOf(it.name) }.toTypedArray()
         private val MODES = com.jaypetez.byrdman.draw.PorterDuff.Mode.entries.map { android.graphics.PorterDuff.Mode.valueOf(it.name) }.toTypedArray()
 
-        /** An engine paint's Android paints: one to draw with, one to measure with, and the versions they were set to. */
+        /** An engine paint's Android paint and the versions it was set to. */
         class Slot(flags: Int) {
             val paint = android.graphics.Paint(flags)
             var version = -1
             var shaderVersion = -1
-            val measure: android.graphics.Paint by lazy(LazyThreadSafetyMode.NONE) { android.graphics.Paint(flags) }
-            var measureVersion = -1
         }
 
         fun slot(p: Paint): Slot = (p.platform as Slot?) ?: Slot(p.constructorFlags).also { p.platform = it }
@@ -285,7 +279,10 @@ class AndroidCanvasBackend {
             val parent = b.parent
             val made = when {
                 parent != null -> android.graphics.Bitmap.createBitmap(bitmap(parent), b.srcX, b.srcY, b.width, b.height)
-                else -> android.graphics.Bitmap.createBitmap(requireNotNull(b.ownPixels()) { "a picture with no pixels" }, b.width, b.height, android.graphics.Bitmap.Config.ARGB_8888)
+                else -> android.graphics.Bitmap.createBitmap(requireNotNull(b.ownPixels()) { "a picture with no pixels" }, b.width, b.height, android.graphics.Bitmap.Config.ARGB_8888).let {
+                    // The pixel font's atlas (#31): ALPHA_8, which Canvas draws in the paint's colour.
+                    if (b.isMask) it.extractAlpha().also { _ -> it.recycle() } else it
+                }
             }
             b.platform = made
             return made

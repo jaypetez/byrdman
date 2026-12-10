@@ -2,6 +2,7 @@ package com.jaypetez.byrdman.ui
 
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.StageResult
+import com.jaypetez.byrdman.testing.assertEquals
 import com.jaypetez.byrdman.testing.assertTrue
 import kotlin.test.Test
 
@@ -13,33 +14,29 @@ import kotlin.test.Test
  * its tag, at the floor size or more, with a lock always shown.
  */
 class LockedTagTest {
-    /**
-     * Widths per pixel of text size, a little over what the menu paint's measureText gives on the
-     * device ("FULL" 2.28, "FLIGHT" 3.34, "FULL FLIGHT" 5.87), so the test errs towards "doesn't fit".
-     * The letters of "ASK A GROWN-UP" (#32) are a little over Roboto Bold's advance widths
-     * (A 0.67, S 0.62, K 0.64, R 0.64, O 0.70, W 0.89, N 0.71, - 0.35, P 0.63).
-     */
-    private val em = mapOf(
-        'F' to 0.57f, 'U' to 0.65f, 'L' to 0.54f, ' ' to 0.25f, 'I' to 0.28f, 'G' to 0.70f, 'H' to 0.70f, 'T' to 0.60f,
-        'A' to 0.70f, 'S' to 0.64f, 'K' to 0.68f, 'R' to 0.68f, 'O' to 0.74f, 'W' to 0.92f, 'N' to 0.72f, '-' to 0.40f, 'P' to 0.66f,
-    )
-    private val measure: (String, Float) -> Float = { s, size -> s.sumOf { (em[it] ?: 0.7f).toDouble() }.toFloat() * size }
+    /** The menus' paint: the pixel font's Bold (#31), measured as it draws. */
+    private val paint = com.jaypetez.byrdman.draw.Paint().apply { isFakeBoldText = true }
+    private val measure: (String, Float) -> Float = { s, size -> paint.textSize = size; paint.measureText(s) }
+    private val regular = com.jaypetez.byrdman.draw.Paint()
+    private val light: (String, Float) -> Float = { s, size -> regular.textSize = size; regular.measureText(s) }
 
-    /** Fake bold draws each glyph's outline stroked by up to 1/24 of the size (Skia), past what measureText says. */
-    private val bold = 1f / 24f
+    /** The pixel font's advances already hold the rim (a glyph's box sits a pixel inside its advance). */
+    private val bold = 0f
 
-    /**
-     * Caps' height and the room kept under the baseline, per pixel of size, from Roboto's own
-     * metrics rather than LockedTag's: a capital is 1456/2048 = 0.711 tall, plus half the fake-bold
-     * stroke (1/48); the room under it is the renderer's recorded-box 0.2.
-     */
-    private val cap = 1456f / 2048f + bold / 2
-    private val descent = 0.2f
+    /** How far a capital reaches above the baseline as drawn: its 9 font pixels and the rim's one, at the size's whole scale. */
+    private fun capPx(size: Float) = (com.jaypetez.byrdman.draw.PixelFont.CAP + 1) * com.jaypetez.byrdman.draw.PixelFont.scaleOf(size).toFloat()
+    /** How far the rim reaches under the baseline as drawn (capitals have no descent): one font pixel. */
+    private fun descentPx(size: Float) = com.jaypetez.byrdman.draw.PixelFont.scaleOf(size).toFloat()
 
     @Test
-    fun theFakeBoldAllowanceCoversSkiasStroke() {
-        // Review of #294: the renderer's allowance must never drop under the stroke this test assumes.
-        assertTrue("FAKE_BOLD_EM ${TextFit.FAKE_BOLD_EM} under $bold", TextFit.FAKE_BOLD_EM >= bold)
+    fun theRimFitsInsideTheAdvances() {
+        // #31: inked() is the bare width, so every capital, digit and hyphen keeps a pixel each side for the rim.
+        val f = com.jaypetez.byrdman.draw.PixelFont.BOLD
+        for (ch in ('A'..'Z') + ('0'..'9') + '-') {
+            val i = ch.code
+            assertTrue("$ch", f.inkLeft(i) >= 1 && f.inkLeft(i) + f.inkWidth(i) + 1 <= f.advanceOf(i))
+        }
+        assertEquals(10f, TextFit.inked(10f, 40f), 0f)
     }
 
     /** 16:9, 20:9 phones, 16:10, 3:2 and the narrowest screen the menus are made for, 4:3. */
@@ -72,23 +69,23 @@ class LockedTagTest {
             val cards = lockedCards(w, h)
             assertTrue("${w}x$h: locked cards", cards.isNotEmpty())
             for (card in cards) for (t in TextSize.entries) for (stars in listOf(false, true)) {
-                val l = LockedTag.layout(card, u, t.scale, measure, stars)
+                val l = LockedTag.layout(card, u, t.scale, measure, stars, light)
                 val where = "${w.toInt()}x${h.toInt()} ${card.id} ${t.name}${if (stars) " stars" else ""} (card ${(card.right - card.left) / u}u)"
                 val tag = l.tag
                 if (tag.left < card.left || tag.right > card.right || tag.bottom > card.bottom || tag.top < card.top) bad += "$where: tag outside the card"
                 if (l.size < TextFit.MIN_UNITS * u - 0.01f) bad += "$where: words at ${l.size / u}u, under the floor"
                 if (l.lines.joinToString(" ") != FullFlightRules.TAG) bad += "$where: says ${l.lines}"
                 for ((i, line) in l.lines.withIndex()) {
-                    val wide = measure(line, l.size) + bold * l.size
+                    val wide = (if (l.bold) measure else light)(line, l.size) + bold * l.size
                     val x0 = l.textX - wide / 2
                     val x1 = l.textX + wide / 2
                     val y = l.baselines[i]
                     if (wide > l.room) bad += "$where: '$line' $wide wide in ${l.room}"
                     if (x0 < tag.left || x1 > tag.right) bad += "$where: '$line' runs past the tag's side"
-                    if (y - cap * l.size < tag.top) bad += "$where: '$line' pokes above the tag (${(tag.top - (y - cap * l.size)) / u}u)"
-                    if (y + descent * l.size > tag.bottom) bad += "$where: '$line' hangs below the tag (${(y + descent * l.size - tag.bottom) / u}u)"
+                    if (y - capPx(l.size) < tag.top) bad += "$where: '$line' pokes above the tag (${(tag.top - (y - capPx(l.size))) / u}u)"
+                    if (y + descentPx(l.size) > tag.bottom) bad += "$where: '$line' hangs below the tag (${(y + descentPx(l.size) - tag.bottom) / u}u)"
                     // The small lock sits beside the first line: a line at its height must clear it.
-                    val besideLock = y - cap * l.size < l.lockTop + l.lock && y + descent * l.size > l.lockTop
+                    val besideLock = y - capPx(l.size) < l.lockTop + l.lock && y + descentPx(l.size) > l.lockTop
                     if (l.lock > 0f && besideLock && x0 < l.lockLeft + l.lock) bad += "$where: '$line' runs into the tag's lock"
                 }
                 // Top to bottom: the stage number, the big lock (or the stars), the tag.
@@ -130,8 +127,8 @@ class LockedTagTest {
                 val where = "${w.toInt()}x${h.toInt()} $what x$scale"
                 if (fit.second != null || fit.cut) bad += "$where: wraps (${fit.first} / ${fit.second})"
                 if (inked(fit.first, fit.size) > room) bad += "$where: ${inked(fit.first, fit.size)} wide in $room"
-                if (line.baseline - cap * fit.size < strip.top) bad += "$where: pokes above its strip"
-                if (line.baseline + descent * fit.size > strip.bottom) bad += "$where: hangs below its strip"
+                if (line.baseline - capPx(fit.size) < strip.top) bad += "$where: pokes above its strip"
+                if (line.baseline + descentPx(fit.size) > strip.bottom) bad += "$where: hangs below its strip"
             }
             for (t in TextSize.entries) {
                 for (cell in GoalsLayout.cells("achievements", w, h)) {

@@ -115,7 +115,8 @@ class MenuWordsTest {
                 val l = ButtonText.locked(b, u, name, measure)
                 assertEquals("${b.id}: the plain name, no \"(locked)\"", name, l.text)
                 assertTrue("${b.id} at ${sw}x$sh: lock and name inside", l.lockLeft >= b.left + ButtonText.PAD * u - 0.01f && l.textLeft + l.textWidth <= b.right - ButtonText.PAD * u + 0.01f)
-                assertTrue("${b.id} at ${sw}x$sh: readable (${l.size / u}u)", l.size >= 3.5f * u)
+                // #31: shrinking steps down whole pixel-font scales, so the label can sit a step under 3.5u, never under the floor.
+                assertTrue("${b.id} at ${sw}x$sh: readable (${l.size / u}u)", l.size >= TextFit.MIN_UNITS * u)
             }
         }
         // Too wide for its button: the name shrinks so the lock, the gap and the name still fit.
@@ -124,6 +125,7 @@ class MenuWordsTest {
         val l = ButtonText.locked(narrow, u, "ENDLESS", measure)
         assertTrue("shrunk: ${l.size / u}u", l.size < ButtonText.labelSize(narrow, u))
         assertTrue("lock inside", l.lockLeft >= narrow.left + ButtonText.PAD * u - 0.01f)
-        assertEquals("the lock, gap and name fill the room exactly (#162: 3u clear each side)", narrow.right - ButtonText.PAD * u, l.textLeft + l.textWidth, 0.01f)
+        // #31: shrunk in whole pixel-font steps, so they fit the room (#162: 3u clear each side) rather than fill it.
+        assertTrue("lock, gap and name inside", l.textLeft + l.textWidth <= narrow.right - ButtonText.PAD * u + 0.01f)
     }
 }

@@ -29,10 +29,6 @@ class RendererAllocationTest {
 
     private fun allocated(): Long = threads.currentThreadAllocatedBytes
 
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private class Scene(val name: String, val world: Int, val game: Game)
 
     private fun playTo(g: Game, limit: Int, cond: (Game) -> Boolean): Game {

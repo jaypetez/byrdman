@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.draw.PixelFont
 import kotlin.math.abs
 
 /**
@@ -7,6 +8,10 @@ import kotlin.math.abs
  * (times the player's [TextSize]), shrunk to fit, but never below [MIN_UNITS]. A line that still
  * doesn't fit at the floor is wrapped onto two lines, and a half that still doesn't fit is cut
  * short with an ellipsis. Text never runs out of its room.
+ *
+ * In the pixel font (#31) text comes in whole-pixel steps ([PixelFont.scaleOf]): shrinking steps down
+ * whole scales ([PixelFont.fit]), and the floor is [MIN_UNITS] rounded up to a whole scale
+ * ([PixelFont.atLeast]), so text drawn at the floor is never under it.
  */
 object TextFit {
     /**
@@ -20,13 +25,12 @@ object TextFit {
     const val LINE_GAP = 1.15f
 
     /**
-     * Fake bold (the menus' paint, issue #289): Skia strokes each glyph's outline by up to 1/24 of
-     * the text size, so the ink reaches a little past what measureText says. Rounded up.
+     * A line [wide] pixels across by measureText, at [size] pixels, as wide as it is inked. The pixel font's
+     * advances (#31) hold the rim's pixel each side (a glyph's box is a pixel inside its advance), so it
+     * is [wide]; #289's fake-bold allowance went with the system font.
      */
-    const val FAKE_BOLD_EM = 0.05f
-
-    /** A line [wide] pixels across by measureText, at [size] pixels, as wide as fake bold draws it. */
-    fun inked(wide: Float, size: Float): Float = wide + size * FAKE_BOLD_EM
+    @Suppress("UNUSED_PARAMETER")
+    fun inked(wide: Float, size: Float): Float = wide
 
     /** What a cut-short line ends with. */
     const val ELLIPSIS = "…"
@@ -45,7 +49,7 @@ object TextFit {
     fun scaled(size: Float, scale: Float, u: Float): Float {
         val body = BODY_MAX_UNITS * u
         val grown = if (size >= body) size else minOf(size * scale, body)
-        return maxOf(grown, MIN_UNITS * u)
+        return maxOf(grown, PixelFont.atLeast(MIN_UNITS * u))
     }
 
     /**
@@ -55,11 +59,11 @@ object TextFit {
     fun menuScale(screen: Screen, textScale: Float): Float =
         if (screen is Screen.Playing && !screen.paused) 1f else textScale
 
-    /** A one-line text [wide] pixels across at [size], fitted to [room]: shrunk to fit, never below [min]. */
-    fun size(size: Float, wide: Float, room: Float, min: Float): Float {
-        val s = if (wide > room && room > 0f && wide > 0f) size * room / wide else size
-        return maxOf(s, min)
-    }
+    /**
+     * A one-line text [wide] pixels across at [size], fitted to [room]: shrunk to fit in whole pixel-font
+     * steps ([PixelFont.fit]), never below [min] (rounded up to a whole step, [PixelFont.atLeast]).
+     */
+    fun size(size: Float, wide: Float, room: Float, min: Float): Float = maxOf(PixelFont.fit(size, wide, room), PixelFont.atLeast(min))
 
     /**
      * A fitted line: one line ([second] null) or two, drawn at [size]. [shrunk]: smaller than asked
@@ -76,11 +80,12 @@ object TextFit {
     fun fit(label: String, size: Float, room: Float, min: Float, measure: (String, Float) -> Float): Fit {
         val wide = measure(label, size)
         if (room <= 0f || wide <= room) return Fit(label, null, size, false, false)
+        val floor = PixelFont.atLeast(min)
         var one = size(size, wide, room, min)
-        // Width isn't quite in proportion to size (hinting): one more step closes the gap.
-        if (measure(label, one) > room && one > min) one = size(one, measure(label, one), room, min)
+        // A measure not in proportion to the pixel font's steps: a few more steps close the gap.
+        repeat(3) { if (measure(label, one) > room && one > floor) one = size(one, measure(label, one), room, min) }
         // Above the floor a shrunk line stays one line; only at the floor does it wrap.
-        if (one > min || measure(label, one) <= room * 1.001f) return Fit(label, null, one, true, false)
+        if (one > floor || measure(label, one) <= room * 1.001f) return Fit(label, null, one, true, false)
         // Too long even at the floor: two lines, split at the space nearest the middle.
         val split = splitAt(label)
         if (split > 0) {
@@ -90,7 +95,7 @@ object TextFit {
             val two = size(size, widest, room, min)
             return Fit(cut(a, two, room, measure), cut(b, two, room, measure), two, true, measure(a, two) > room * 1.001f || measure(b, two) > room * 1.001f)
         }
-        return Fit(cut(label, min, room, measure), null, min, true, true)
+        return Fit(cut(label, floor, room, measure), null, floor, true, true)
     }
 
     /** The index of the space nearest the middle of [s], or -1 when it has none. */

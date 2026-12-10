@@ -335,7 +335,8 @@ class FullFlightE2ETest {
         val names = m.worlds.filter(com.jaypetez.byrdman.ui.FullFlightRules::needsFullFlight).map(m::worldName)
         val lines = com.jaypetez.byrdman.ui.FullFlightRules.worldListLines(names)
         assertEquals(2, lines.size)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true }
+        // The pixel font (#31), measured as the game draws it.
+        val paint = com.jaypetez.byrdman.draw.Paint(com.jaypetez.byrdman.draw.Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true }
         for ((w, h) in listOf(1920 to 1080, 2400 to 1080, 1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) {
             val u = h / 100f
             paint.textSize = com.jaypetez.byrdman.ui.FullFlightRules.WORLD_LIST_SIZE * u

@@ -8,6 +8,7 @@ import com.jaypetez.byrdman.draw.Color
 import com.jaypetez.byrdman.draw.LightingColorFilter
 import com.jaypetez.byrdman.draw.LinearGradient
 import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.PixelFont
 import com.jaypetez.byrdman.draw.Rect
 import com.jaypetez.byrdman.draw.RectF
 import com.jaypetez.byrdman.draw.Shader
@@ -533,7 +534,7 @@ class GameRenderer(images: ImageLoader) {
             if (y < com.jaypetez.byrdman.ui.CreditsRoll.TOP || y > com.jaypetez.byrdman.ui.CreditsRoll.BOTTOM || lines[i].isEmpty()) continue
             text.textSize = (if (i == 0) 2f else 1f) * com.jaypetez.byrdman.ui.CreditsRoll.SIZE * u
             val wide = text.measureText(lines[i])
-            if (wide > w - 8 * u) text.textSize *= (w - 8 * u) / wide
+            text.textSize = PixelFont.fit(text.textSize, wide, w - 8 * u)
             outlined(c, lines[i], w / 2, y * u)
             n++
         }
@@ -598,7 +599,7 @@ class GameRenderer(images: ImageLoader) {
         color = Color.rgb(30, 20, 30)
     }
     /** Measures text the way [text] draws it, at size 1 (from size 100, for precision). */
-    private val ruler = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true; textSize = 100f }
+    private val ruler = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true; textSize = PixelFont.sizeOf(8) }
     private val src = Rect()
     private val dst = RectF()
 
@@ -980,7 +981,7 @@ class GameRenderer(images: ImageLoader) {
         text.textSize = 4.2f * u
         val room = dst.width() - 3 * u
         val wide = text.measureText(PRACTICE)
-        if (wide > room) text.textSize *= room / wide
+        text.textSize = PixelFont.fit(text.textSize, wide, room)
         text.color = practiceTeal
         outlined(c, PRACTICE, dst.centerX(), dst.centerY() + text.textSize * 0.35f)
         text.color = Color.WHITE
@@ -2857,7 +2858,7 @@ class GameRenderer(images: ImageLoader) {
         readyOnScreen = r
         readyNoteDrawn = r.note
         text.textAlign = Paint.Align.CENTER
-        text.textSize = r.titleSize
+        text.textSize = PixelFont.atMost(r.titleSize)
         outlined(c, ReadyLayout.TITLE, (r.title.left + r.title.right) / 2, r.titleBaseline)
 
         dst.set(r.panel.left, r.panel.top, r.panel.right, r.panel.bottom)
@@ -2868,14 +2869,14 @@ class GameRenderer(images: ImageLoader) {
         c.drawRoundRect(dst, r.corner, r.corner, stroke)
 
         text.textAlign = Paint.Align.LEFT
-        text.textSize = r.textSize
+        text.textSize = PixelFont.atMost(r.textSize)
         for (i in r.rows.indices) {
             val row = r.rows[i]
             controlIcon(c, ControlIcons.of(row.gesture, leftHanded), row.icon)
             c.drawText(row.label, row.textX, row.baseline, text)
         }
         text.textAlign = Paint.Align.CENTER
-        text.textSize = r.footerSize
+        text.textSize = PixelFont.atMost(r.footerSize)
         text.color = readyFooterColor
         c.drawText(ReadyLayout.FOOTER, (r.panel.left + r.panel.right) / 2, r.footerBaseline, text)
         r.note?.let { c.drawText(it, (r.panel.left + r.panel.right) / 2, r.noteBaseline, text) }
@@ -3310,7 +3311,7 @@ class GameRenderer(images: ImageLoader) {
             text.textSize = 3.4f * u
             val room = dst.width() - 1.5f * u
             val wide = text.measureText("PRACTICE")
-            if (wide > room) text.textSize *= room / wide
+            text.textSize = PixelFont.fit(text.textSize, wide, room)
             text.color = Color.rgb(24, 20, 37)
             c.drawText("PRACTICE", dst.centerX(), dst.centerY() + text.textSize * 0.35f, text)
             text.color = Color.WHITE
@@ -3409,6 +3410,13 @@ class GameRenderer(images: ImageLoader) {
     private val measureAt: (String, Float) -> Float = { s, size ->
         text.textSize = size
         text.measureText(s)
+    }
+
+    /** A string's width at a size in the Regular face (#31: a locked tag on a narrow card). */
+    private val lightRuler = Paint()
+    private val measureLight: (String, Float) -> Float = { s, size ->
+        lightRuler.textSize = size
+        lightRuler.measureText(s)
     }
 
     /** [measureAt] with fake bold's extra ink ([TextFit.inked], #289): what [fitText] fits to its room. */
@@ -3566,7 +3574,7 @@ class GameRenderer(images: ImageLoader) {
         val stars = menu.progress.starsFor(id)
         // The number, the big lock or stars, and the tag along the card's foot (#289: its words laid
         // out to fit inside it; with stars, the tag carries the lock).
-        val tag = LockedTag.layout(b, u, menuScale, measureAt, stars = stars > 0)
+        val tag = LockedTag.layout(b, u, menuScale, measureAt, stars = stars > 0, light = measureLight)
         text.textSize = 5 * u
         // Dark on the muted card, like the open cards' numbers (issue #97: white on tan was 2:1).
         text.color = CARD_TEXT
@@ -3591,11 +3599,13 @@ class GameRenderer(images: ImageLoader) {
         text.color = Color.rgb(255, 214, 92)
         // Drawn as laid out (not through fitText, whose floor-size wrap would spill out of the tag).
         text.textSize = tag.size
+        text.isFakeBoldText = tag.bold
         for (i in tag.lines.indices) {
             val line = tag.lines[i]
             if (recordFits) recordFit(line, TextFit.inked(text.measureText(line), tag.size), tag.room, tag.size, tag.textX, tag.baselines[i])
             c.drawText(line, tag.textX, tag.baselines[i], text)
         }
+        text.isFakeBoldText = true
         text.color = Color.WHITE
     }
 
@@ -3610,7 +3620,8 @@ class GameRenderer(images: ImageLoader) {
         text.textSize = 9 * u
         outlined(c, "FULL FLIGHT", w / 2, 15 * u)
         // Under RESTORE (top right): what it is for.
-        fitText(c, FullFlightRules.RESTORE_CAPTION, w - 19 * u, 19.5f * u, 30 * u, 2.8f * u, rimmed = true)
+        // Room to the screen edge (but a unit): the pixel font's floor size (#31) is wider than 30 units.
+        fitText(c, FullFlightRules.RESTORE_CAPTION, w - 19 * u, 19.5f * u, 36 * u, 2.8f * u, rimmed = true)
         val more = paywallWorlds(menu)
         text.color = Color.rgb(255, 214, 92)
         fitText(c, "${more.size} MORE WORLDS", w / 2, 24 * u, w - 8 * u, 6 * u, rimmed = true)
@@ -3780,7 +3791,7 @@ class GameRenderer(images: ImageLoader) {
     private fun paywallFinePrint(room: Float, u: Float, start: Float): List<String> {
         val asked = menuSize(FullFlightRules.FINE_PRINT_SIZE * u)
         if (finePrintRoom == room && finePrintSize == asked && finePrintStart == start) return finePrint
-        val floor = TextFit.MIN_UNITS * u
+        val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
         // The last baseline may come down to the ASK line's tops less a gap.
         val last = 68.5f * u - menuSize(FullFlightRules.FINE_PRINT_SIZE * u) * 0.75f - 1.2f * u
         var s = asked
@@ -3855,7 +3866,7 @@ class GameRenderer(images: ImageLoader) {
         text.textSize = Licences.SIZE * u
         var widest = 0f
         for (line in page) widest = maxOf(widest, text.measureText(line))
-        if (widest > room) text.textSize *= room / widest
+        text.textSize = PixelFont.fit(text.textSize, widest, room)
         text.textAlign = Paint.Align.LEFT
         for ((i, line) in page.withIndex()) {
             if (line.isNotEmpty()) c.drawText(line, left, (Licences.TOP + i * Licences.PITCH) * u, text)
@@ -4083,7 +4094,7 @@ class GameRenderer(images: ImageLoader) {
         text.textSize = menuSize(3.6f * u)
         text.textAlign = Paint.Align.CENTER
         val wide = minOf(text.measureText(message) + 6 * u, w - 8 * u)
-        if (wide < text.measureText(message) + 6 * u) text.textSize *= (wide - 6 * u) / text.measureText(message)
+        text.textSize = PixelFont.fit(text.textSize, text.measureText(message), wide - 6 * u)
         val box = toastBox(menu, w, wide, playing)
         dst.set(box.left, box.top, box.right, box.bottom)
         fill.color = Color.argb(225, 38, 43, 68)
@@ -4135,7 +4146,7 @@ class GameRenderer(images: ImageLoader) {
      * itself ([com.jaypetez.byrdman.ui.LockedTag]).
      */
     private fun fitText(c: Canvas, label: String, x: Float, y: Float, room: Float, size: Float, rimmed: Boolean = false, scaled: Boolean = true) {
-        val min = TextFit.MIN_UNITS * height / 100f
+        val min = PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f)
         // [scaled] false: the caller already sized it for the menu text size (it is still kept over the floor).
         val asked = if (scaled) TextFit.scaled(size, menuScale, height / 100f) else maxOf(size, min)
         text.textSize = asked
@@ -4388,7 +4399,7 @@ class GameRenderer(images: ImageLoader) {
         var lines = badgeLines[i]
         if (lines == null || badgeLinesRoom[i] != room || badgeLinesSize[i] != asked) {
             var s = asked
-            val floor = TextFit.MIN_UNITS * u
+            val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
             while (true) {
                 text.textSize = s
                 lines = GoalsLayout.wrap(a.text, room, slots.description.size) { text.measureText(it) }

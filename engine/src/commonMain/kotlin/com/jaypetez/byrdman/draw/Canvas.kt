@@ -172,27 +172,32 @@ class Canvas(val list: DrawList = DrawList()) {
         list.f4(dst.left, dst.top, dst.right, dst.bottom)
     }
 
+    /**
+     * [text] in the pixel font ([PixelFont], #31): written as glyph sprites from its atlas, never as text,
+     * so no backend draws or measures text. Baseline at [y]; [paint]'s colour, size, bold, alignment,
+     * stroke (the rim) and shadow.
+     */
     fun drawText(text: String, x: Float, y: Float, paint: Paint) = drawText(text, 0, text.length, x, y, paint)
 
     /** Characters [start] until [end] of [text]. */
     fun drawText(text: CharSequence, start: Int, end: Int, x: Float, y: Float, paint: Paint) {
-        list.op(DrawList.TEXT)
-        list.i(list.text(text, start, end))
-        list.i(end - start)
-        list.i(list.paint(paint))
-        list.f(x)
-        list.f(y)
+        val n = end - start
+        if (textBuf.size < n) textBuf = CharArray(maxOf(n, textBuf.size * 2))
+        for (k in 0 until n) textBuf[k] = text[start + k]
+        PixelFont.draw(list, textBuf, 0, n, x, y, paint, glyphPaint, shadowPaint)
     }
 
     /** [count] characters of [text] from [start] (a buffer the renderer reuses: nothing new a frame). */
     fun drawText(text: CharArray, start: Int, count: Int, x: Float, y: Float, paint: Paint) {
-        list.op(DrawList.TEXT)
-        list.i(list.text(text, start, count))
-        list.i(count)
-        list.i(list.paint(paint))
-        list.f(x)
-        list.f(y)
+        PixelFont.draw(list, text, start, count, x, y, paint, glyphPaint, shadowPaint)
     }
+
+    /** The glyph sprites' paints ([PixelFont.draw] sets their colour): nearest-neighbour, no smoothing. */
+    private val glyphPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+    private val shadowPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+
+    /** A string's characters, copied out so one routine draws every kind of text (grows to the longest line). */
+    private var textBuf = CharArray(128)
 
     fun drawPaint(paint: Paint) {
         list.op(DrawList.PAINT)
