@@ -86,7 +86,7 @@ class StoreListingTest {
 
     @Test
     fun `the listing says the grown-up check comes before any price and nothing opens by itself - issue 32`() {
-        assertTrue(full, full.contains("A grown-up check (a sum or a times-table question typed on a number pad) comes before the game shows any price"))
+        assertTrue(full, full.contains("A grown-up check (a sum or a times-table question typed on a number pad) comes before the game shows any real-money price"))
         assertTrue(full, full.contains("the purchase screen never opens by itself"))
         // As built: the price is asked for only when the panel opens, which only the check does.
         assertFalse(com.jaypetez.byrdman.ui.Menu.asksForPrice(com.jaypetez.byrdman.ui.Screen.Title, com.jaypetez.byrdman.ui.Screen.Glimpse(com.jaypetez.byrdman.ui.Screen.Title)))

@@ -999,10 +999,13 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   only a lock since #32, and RETRY on a lapsed remix's results), and the glimpse's ASK A GROWN-UP.
   The Support screen the same way, and Settings' RESTORE PURCHASE (the activity asks the store only
   once the check is passed; the paywall's own RESTORE is already past it). The check's own words
-  (`ParentGate.why`) name no product, price or "buy" ("The next part is for grown-ups."). Nothing
+  (`ParentGate.why`) name no product, price or "buy" ("The next part is for grown-ups: it is about purchases."). Nothing
   leads to the panel without a tap: quitting a stage or a remix whose unlock lapsed mid-run goes
   to the map or the title. On the panel, BUY opens Google Play's own sheet directly (one check per
-  visit, not two in a row; Play's sign-in and Family Link approval still apply). A wrong answer goes
+  visit, not two in a row; Play's sign-in and Family Link approval still apply). The visit ends when
+  the app goes out of sight (`Menu.leftApp`, from the activity's onStop: another app or the lock
+  screen, not Play's purchase sheet, which only pauses it): the panel closes onto where the check
+  was opened, so a phone handed back to a child never shows a live BUY (legal review of PR #53). A wrong answer goes
   back where the check was opened, saying so on the Settings row it came from ("NOT OPENED" /
   "NOT CHECKED: IT NEEDS A GROWN-UP") or in a toast elsewhere. The price is asked of the store
   only when the panel opens (and on resume, never shown). Pinned by `NoPriceBeforeGateTest` (walks

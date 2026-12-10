@@ -579,6 +579,16 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     }
 
     /**
+     * The app is out of sight (the activity stopped: another app, the lock screen): a Full Flight or
+     * Support panel the grown-up check opened closes too (#32), so the phone handed back to a child
+     * shows no live BUY. Not on pause: Play's purchase sheet pauses the activity without stopping it.
+     */
+    fun leftApp() = synchronized(lock) {
+        menu?.leftApp()
+        resetTouch()
+    }
+
+    /**
      * The window lost focus (#174): the notification shade, the power menu or an assistant overlay
      * is over the game while the activity stays resumed. A run waits on its pause menu. Unlike
      * [pauseIfPlaying] a half-done confirm stays: the app is still in front.

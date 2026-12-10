@@ -248,6 +248,13 @@ class MainActivity : Activity() {
         gameView.withGame { gameView.onProgress?.invoke() }
     }
 
+    /** Out of sight (not just under Play's purchase sheet): the check's one visit is over (#32). */
+    override fun onStop() {
+        super.onStop()
+        if (duplicate) return
+        gameView.leftApp()
+    }
+
     override fun onResume() {
         super.onResume()
         if (duplicate) return

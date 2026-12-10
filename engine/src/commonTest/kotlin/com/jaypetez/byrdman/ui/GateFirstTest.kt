@@ -149,6 +149,36 @@ class GateFirstTest {
     }
 
     @Test
+    fun `leaving the app closes a panel the check opened - a child handed the phone back finds no live BUY - review of PR 53`() {
+        val m = menu()
+        m.press("play")
+        val map = m.screen
+        m.tapButton("stage:3-2")
+        m.answerGate(right = true)
+        assertEquals(Screen.Paywall(map), m.screen)
+        // Play's purchase sheet only pauses the app: the panel stays for the purchase's answer.
+        m.cancelConfirms()
+        assertEquals(Screen.Paywall(map), m.screen)
+        // Out of sight (another app, the lock screen): the check's one visit is over.
+        m.leftApp()
+        assertEquals(map, m.screen)
+        m.tapButton("stage:3-2")
+        assertTrue("back in, BUY is behind the check again", m.screen is Screen.ParentGate)
+
+        val s = menu()
+        s.supporterOnSale = true
+        s.setSupporter(Entitlement.NONE, "$2.99")
+        s.press("settings")
+        s.press("tab:data")
+        val settings = s.screen
+        s.tapButton("set:support")
+        s.answerGate(right = true)
+        assertTrue(s.screen is Screen.Support)
+        s.leftApp()
+        assertEquals(settings, s.screen)
+    }
+
+    @Test
     fun `Settings' RESTORE PURCHASE opens the check first`() {
         val m = menu()
         m.press("settings")

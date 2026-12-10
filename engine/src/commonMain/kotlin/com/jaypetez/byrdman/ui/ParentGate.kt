@@ -113,7 +113,7 @@ object ParentGate {
      * product's name or "buy" (#32): a child who reaches it learns only that a grown-up is needed.
      */
     fun why(gateFor: For): String = when (gateFor) {
-        For.FULL_FLIGHT, For.SUPPORTER -> "The next part is for grown-ups. A grown-up can type the answer to go on:"
+        For.FULL_FLIGHT, For.SUPPORTER -> "The next part is for grown-ups: it is about purchases. A grown-up can type the answer to go on:"
         For.RESTORE -> "This asks the store about past purchases. A grown-up can type the answer to go on:"
         For.ERASE -> "This erases ALL progress: stars, coins, birds and outfits. A grown-up can type the answer to go on:"
         For.PRIVACY -> "The privacy policy opens in a web browser, outside the game. A grown-up can type the answer to go on:"

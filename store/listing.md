@@ -95,7 +95,7 @@ Play your way
 Extra hearts and a slower game speed are there for anyone who wants them (a stage played with them on earns up to two stars), and a tutorial walks new players through every move. It plays offline, with no account and no sign-in.
 
 What's free and what costs money
-Training and Worlds 1 and 2, with their bosses, are free to play, and so is the first stage of World 3, Snowy Peaks. So are Endless, the daily challenge, the shop and the seasonal events. The rest of World 3, Worlds 4 to 10, the ending and remix are one one-time purchase called Full Flight, through Google Play, which shows the price where you live. You pay once, and there is nothing else to buy. A grown-up check (a sum or a times-table question typed on a number pad) comes before the game shows any price, and the purchase screen never opens by itself. There are no ads.
+Training and Worlds 1 and 2, with their bosses, are free to play, and so is the first stage of World 3, Snowy Peaks. So are Endless, the daily challenge, the shop and the seasonal events. The rest of World 3, Worlds 4 to 10, the ending and remix are one one-time purchase called Full Flight, through Google Play, which shows the price where you live. You pay once, and there is nothing else to buy. A grown-up check (a sum or a times-table question typed on a number pad) comes before the game shows any real-money price, and the purchase screen never opens by itself. There are no ads.
 ```
 
 ## Feature graphic text

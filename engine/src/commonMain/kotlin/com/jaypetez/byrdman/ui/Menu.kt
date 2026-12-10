@@ -1650,6 +1650,21 @@ class Menu(
     }
 
     /**
+     * The app went out of sight (another app, the lock screen: the activity's onStop, not onPause,
+     * which Play's own purchase sheet also causes). As [cancelConfirms], and a Full Flight or Support
+     * panel reached through the grown-up check closes onto where the check was opened (#32): the
+     * check holds for one visit, so a child handed the phone back never finds a live BUY.
+     */
+    fun leftApp() {
+        cancelConfirms()
+        when (val s = screen) {
+            is Screen.Paywall -> screen = s.back
+            is Screen.Support -> screen = s.back
+            else -> Unit
+        }
+    }
+
+    /**
      * OK on the grown-up check with [s]'s entry. Right: it does what it guards (opens the Full Flight
      * or Support panel, asks the activity to restore or to open the privacy policy, or erases the
      * save). Wrong: back, saying so there; the next try gets a new question, and
