@@ -175,6 +175,7 @@ class WorldArtRenderTest {
      */
     @Test
     fun noStrayLinesInTheMenuStripAtTabletHeights() {
+        DeviceCapabilities.assumeGpuScreenshots()
         for ((w, h) in listOf(2560 to 1600, 1280 to 800)) {
             val r = GameRenderer(context.assets) // its own drift, from 0
             val menu = Menu(Content.default, Progress(), com.jaypetez.byrdman.ui.Settings(tutorialDone = true))
@@ -191,7 +192,7 @@ class WorldArtRenderTest {
                 val picture = android.graphics.Picture()
                 r.drawMenu(picture.beginRecording(w, h), menu)
                 picture.endRecording()
-                val frame = Bitmap.createBitmap(picture).copy(Bitmap.Config.ARGB_8888, false)
+                val frame = DeviceCapabilities.gpuFrame(picture)!!
                 if (frameNo == 0) File(outDir, "world-art-menu-strip-${w}x$h.png").outputStream().use { frame.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 // Where the strip's cells start this frame (GameRenderer.drawBackground's arithmetic).
                 val parallax = scroll * 0.3f * scale
@@ -266,6 +267,7 @@ class WorldArtRenderTest {
      */
     @Test
     fun rimsDrawFromTheirOwnCellsOnTheGpuAtTabletHeights() {
+        DeviceCapabilities.assumeGpuScreenshots()
         val (w, h) = 2560 to 1600
         val scale = h / (Config.VIEW_ROWS * Config.TILE).toFloat()
         assertTrue("the rim offset is off whole pixels here: $scale", scale != Math.round(scale).toFloat())
@@ -283,7 +285,7 @@ class WorldArtRenderTest {
                     r.draw(picture.beginRecording(w, h), g, demo = false)
                     picture.endRecording()
                     if (r.rimCellDraws > 0) {
-                        val frame = Bitmap.createBitmap(picture).copy(Bitmap.Config.ARGB_8888, false)
+                        val frame = DeviceCapabilities.gpuFrame(picture)!!
                         File(outDir, "world-art-rims-${w}x$h.png").outputStream().use { frame.compress(Bitmap.CompressFormat.PNG, 100, it) }
                         drawn = "$id tick ${g.tick}"
                     }
@@ -297,6 +299,7 @@ class WorldArtRenderTest {
 
     @Test
     fun noStrayLinesBesideTheHeartsAtTabletHeights() {
+        DeviceCapabilities.assumeGpuScreenshots()
         for ((w, h) in listOf(2560 to 1600, 1920 to 1440, 1280 to 800)) {
             val g = Game.stage("1-1")
             renderer.reset()
@@ -306,7 +309,7 @@ class WorldArtRenderTest {
             val picture = android.graphics.Picture()
             renderer.draw(picture.beginRecording(w, h), g, demo = false)
             picture.endRecording()
-            val frame = Bitmap.createBitmap(picture).copy(Bitmap.Config.ARGB_8888, false)
+            val frame = DeviceCapabilities.gpuFrame(picture)!!
             File(outDir, "world-art-hearts-${w}x$h.png").outputStream().use { frame.compress(Bitmap.CompressFormat.PNG, 100, it) }
             val hud = HudLayout.unit(h.toFloat())
             val icon = HudLayout.ICON * hud
