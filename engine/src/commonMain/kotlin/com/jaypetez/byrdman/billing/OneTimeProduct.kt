@@ -29,9 +29,16 @@ class ProductInfo(
     val pending: String,
     /** Shown when a restore can't reach Google Play. */
     val offline: String,
+    /**
+     * Shown when the store's answer doesn't have it (a lapse, or a restore that found nothing).
+     * Neutral: an empty answer may only mean another account, or Play signed out. It names what
+     * it unlocks, never the product: Settings shows it to a lapsed player before any grown-up
+     * check (#32).
+     */
+    val notFound: String,
+    /** Opens a restore's answer while an owned unlock is kept despite an empty answer. Names no product (#32). */
+    val kept: String,
 ) {
-    /** Neutral: an empty answer may only mean another account, or Play signed out. */
-    val notFound = "$name wasn't found on this Google account."
     val restored = "$name restored."
 }
 
@@ -168,7 +175,7 @@ open class OneTimeProduct(
                 verified = true
                 settle(purchases, fromCheck = true)
                 note = when (state) {
-                    Entitlement.OWNED -> if (misses > 0) "${info.name} is kept for now. ${info.notFound}" else info.restored
+                    Entitlement.OWNED -> if (misses > 0) "${info.kept} ${info.notFound}" else info.restored
                     Entitlement.PENDING -> "Your payment is still pending."
                     Entitlement.NONE -> info.notFound
                 }

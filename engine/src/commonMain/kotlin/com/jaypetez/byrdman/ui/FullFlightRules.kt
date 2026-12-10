@@ -7,7 +7,7 @@ import com.jaypetez.byrdman.core.StageResult
 
 /**
  * What is free and what needs the Full Flight unlock, and where its paywall may show
- * (`research/MONETIZATION.md`, Decision).
+ * (`research/MONETIZATION.md`, Decision): only past the grown-up check, never by itself (#32).
  *
  * The rule: everything in Worlds 1 and 2 is free, everything from [FIRST_PAID_WORLD] (World 3) up
  * needs Full Flight (owner decision 2026-12-01, #130; World 1 alone was free before), except a free
@@ -15,7 +15,7 @@ import com.jaypetez.byrdman.core.StageResult
  * (owner decision 2026-12-03, #277). It goes by the world's number, so a world added later is
  * covered with no change here. World 3 still counts as a Full Flight world (its other stages, boss,
  * badges, missions and bonus need it), so "N more worlds" and the tags are unchanged. Modes not tied to a
- * world are free, except remix (seasonal events are free too, #155). The after-boss paywall ([lastFreeBoss]) and the
+ * world are free, except remix (seasonal events are free too, #155). The after-boss glimpse ([lastFreeBoss]) and the
  * paywall's words ([freeWorlds], [moreWorlds]) are worked out from the same constant.
  */
 object FullFlightRules {
@@ -29,7 +29,7 @@ object FullFlightRules {
      * The free taste of the paid worlds (#277): World [FIRST_PAID_WORLD]'s first stage plays without
      * Full Flight, once it is open in the usual order (the World 2 boss beaten). Its stars, coins,
      * feathers, Iron badge and time star count as anywhere else; clearing it opens 3-2 in order, but
-     * 3-2 stays a locked card (a tap shows the paywall) until Full Flight is bought.
+     * 3-2 stays a locked card (a tap asks a grown-up, #32) until Full Flight is bought.
      */
     const val FREE_TASTE_STAGE = "$FIRST_PAID_WORLD-1"
 
@@ -94,32 +94,43 @@ object FullFlightRules {
         "golden" to 10,
     )
 
-    /** Achievement [id] shows the "Full Flight" tag. */
+    /** Achievement [id] shows the locked tag ([BADGE_TAG]). */
     fun achievementTagged(id: String, fullFlight: Boolean) =
         !fullFlight && WORLD_ACHIEVEMENTS[id]?.let(::needsFullFlight) == true
 
     /**
      * An achievement card's reward line: the same for everyone. A tagged badge ([achievementTagged])
-     * says "FULL FLIGHT" in a slot of its own above it (issue #133, [GoalsLayout.badgeSlots]), not
-     * on this line as #167 first had it.
+     * says [BADGE_TAG] in a slot of its own above it (issue #133, [GoalsLayout.badgeSlots]), not on
+     * this line as #167 first had it.
      */
     fun achievementReward(reward: Int, got: Boolean): String =
         if (got) "DONE  +$reward" else "+$reward"
 
-    /** The tag's words: on a tagged badge's own slot, and on the title's REMIX door (issue #220). */
-    const val TAG = "FULL FLIGHT"
+    /**
+     * The words on a locked stage card's tag ([LockedTag], over two lines), where a child sees them
+     * (#32: never the product's name, a price or "buy"); a tap on the card asks a grown-up. The
+     * title's REMIX door shows only its lock: the words don't fit there. Was "FULL FLIGHT" until #32.
+     */
+    const val TAG = "ASK A GROWN-UP"
+
+    /**
+     * A badge's tag in a world Full Flight locks (#133), beside its lock: not a door (a tap does
+     * nothing), so it says only that it is locked (#32: no product name). Was "FULL FLIGHT".
+     */
+    const val BADGE_TAG = "LOCKED"
 
     /**
      * The last free world's boss: the last stage of the world before [FIRST_PAID_WORLD] (World 2's,
-     * the Owl). After it the paywall shows once.
+     * the Owl). After it the glimpse of the next world shows once (#277), with no paywall (#32).
      */
     fun lastFreeBoss(stages: List<StageDef>): String? =
         stages.lastOrNull { Progress.worldOf(it.id) == FIRST_PAID_WORLD - 1 }?.id
 
     /**
-     * The paywall shows when the results of [result] are left: only after a real clear of the last
-     * free world's boss ([lastFreeBoss]; not a demo, not practice), only once ever ([shownBefore]),
-     * and never to an owner. It is never shown mid-run: only between screens, after the results.
+     * The glimpse (#277) shows when the results of [result] are left: only after a real clear of the
+     * last free world's boss ([lastFreeBoss]; not a demo, not practice), only once ever
+     * ([shownBefore]), and never to an owner. Never mid-run: only between screens, after the
+     * results. (Named when the paywall itself showed here; since #32 it never opens by itself.)
      */
     fun paywallAfterResults(result: StageResult, demo: Boolean, fullFlight: Boolean, shownBefore: Boolean, stages: List<StageDef>): Boolean =
         !fullFlight && !shownBefore && !demo && !result.practice && result.stars > 0 && result.stageId == lastFreeBoss(stages)
@@ -194,6 +205,10 @@ object FullFlightRules {
         state == Entitlement.OWNED -> "FULL FLIGHT: UNLOCKED"
         state == Entitlement.PENDING -> "FULL FLIGHT: PAYMENT PENDING"
         unlocked -> "FULL FLIGHT: NOT BOUGHT (DEBUG: ALL OPEN)"
-        else -> "FULL FLIGHT: SEE WHAT'S IN IT"
+        // Not bought (#32): the row is a door to the grown-up check, and names no product or price.
+        else -> SETTINGS_DOOR
     }
+
+    /** Settings' Full Flight row while it isn't bought (#32): a tap asks a grown-up first. */
+    const val SETTINGS_DOOR = "MORE WORLDS: ASK A GROWN-UP"
 }

@@ -95,7 +95,7 @@ Play your way
 Extra hearts and a slower game speed are there for anyone who wants them (a stage played with them on earns up to two stars), and a tutorial walks new players through every move. It plays offline, with no account and no sign-in.
 
 What's free and what costs money
-Training and Worlds 1 and 2, with their bosses, are free to play, and so is the first stage of World 3, Snowy Peaks. So are Endless, the daily challenge, the shop and the seasonal events. The rest of World 3, Worlds 4 to 10, the ending and remix are one one-time purchase called Full Flight, through Google Play, which shows the price where you live. You pay once, and there is nothing else to buy. A grown-up check (a sum or a times-table question typed on a number pad) comes before Google Play's purchase sheet opens. There are no ads.
+Training and Worlds 1 and 2, with their bosses, are free to play, and so is the first stage of World 3, Snowy Peaks. So are Endless, the daily challenge, the shop and the seasonal events. The rest of World 3, Worlds 4 to 10, the ending and remix are one one-time purchase called Full Flight, through Google Play, which shows the price where you live. You pay once, and there is nothing else to buy. A grown-up check (a sum or a times-table question typed on a number pad) comes before the game shows any real-money price, and the purchase screen never opens by itself. There are no ads.
 ```
 
 ## Feature graphic text
@@ -181,7 +181,7 @@ reset afterwards.
 | 4 | `04-bubble-reef.png` | Swimming through Bubble Reef (8-1) | Swim, float and climb |
 | 5 | `05-moon-jump.png` | A long low-gravity leap over a gap on Moonbeam Craters (9-1) | Floaty jumps on the moon |
 | 6 | `06-shop-hat.png` | The shop's hats, the party hat worn; prices in coins only | Hats and skins from coins you find |
-| 7 | `07-daily-title.png` | The title screen with today's daily challenge card, as a free player sees it (REMIX shows its FULL FLIGHT door) | A new course every day |
+| 7 | `07-daily-title.png` | The title screen with today's daily challenge card, as a free player sees it (REMIX shows its locked door: a lock since #32; the shot, taken before, shows the old FULL FLIGHT tag and should be retaken) | A new course every day |
 
 - Seven shots in each set (inside Play's 2–8 for phones and 4–8 for tablets). Shots 4 and 5 are in
   paid worlds; the owner allowed that (2026-12-03), and the full description says which worlds

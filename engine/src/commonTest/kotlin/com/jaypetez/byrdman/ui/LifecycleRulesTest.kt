@@ -232,9 +232,14 @@ class LifecycleRulesTest {
             kept.misses = misses
             kept.wakeAt = GateClock.wakeAt(waitTicks, now())
         }
-        m.press("stage:3-2")
-        assertTrue(m.screen is Screen.Paywall)
         return m
+    }
+
+    /** The locked 3-2 card: it opens the grown-up check (#32). */
+    private fun Menu.ask() {
+        press("back")
+        press("stage:3-2")
+        assertTrue(screen is Screen.ParentGate)
     }
 
     @Test
@@ -243,7 +248,7 @@ class LifecycleRulesTest {
         var now = 1_000_000L
         val m = menuKeeping(kept) { now }
         repeat(ParentGate.MISSES_BEFORE_WAIT) {
-            m.press("buy")
+            m.ask()
             m.answerGate(right = false)
         }
         assertTrue(m.gateWaiting)
@@ -255,7 +260,7 @@ class LifecycleRulesTest {
         val again = menuKeeping(kept) { now }
         assertTrue("the wait outlives a relaunch", again.gateWaiting)
         assertEquals(20L * 60, again.gateWaitTicksLeft)
-        again.press("buy")
+        again.ask()
         assertTrue(again.buttons(w, h).filter { it.id.startsWith("gate:") }.none { it.enabled })
         again.tick(20 * 60 - 1)
         assertTrue(again.gateWaiting)
@@ -271,7 +276,7 @@ class LifecycleRulesTest {
         var now = 5_000L
         val m = menuKeeping(kept) { now }
         repeat(ParentGate.MISSES_BEFORE_WAIT) {
-            m.press("buy")
+            m.ask()
             m.answerGate(right = false)
         }
         now += 31_000L
@@ -283,18 +288,18 @@ class LifecycleRulesTest {
         val k2 = Kept()
         val a = menuKeeping(k2) { now }
         repeat(ParentGate.MISSES_BEFORE_WAIT - 1) {
-            a.press("buy")
+            a.ask()
             a.answerGate(right = false)
         }
         assertFalse(a.gateWaiting)
         val b = menuKeeping(k2) { now }
         assertEquals(ParentGate.MISSES_BEFORE_WAIT - 1, b.gateMisses)
-        b.press("buy")
+        b.ask()
         b.answerGate(right = false)
         assertTrue("the third miss after a relaunch waits", b.gateWaiting)
         // A right answer after the wait forgets the misses, and that is kept.
         b.tick(ParentGate.WAIT_TICKS)
-        b.press("buy")
+        b.ask()
         b.answerGate()
         assertEquals(0, k2.misses)
     }

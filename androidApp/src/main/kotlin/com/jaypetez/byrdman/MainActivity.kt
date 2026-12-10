@@ -248,6 +248,29 @@ class MainActivity : Activity() {
         gameView.withGame { gameView.onProgress?.invoke() }
     }
 
+    /**
+     * Out of sight: the grown-up check's one visit is over (#32), so an open Full Flight or Support
+     * panel closes onto the screen it came from ([GameView.leftApp]). A child handed the phone back
+     * never finds a live BUY.
+     *
+     * Why onStop and not onPause: Play's purchase sheet covers the activity without hiding it, so
+     * the activity is paused but not stopped. Closing the panel on pause would close it under the
+     * sheet every time: a cancel, or a "Purchase cancelled" or payment-pending note, would land on
+     * the screen before the panel, not on the panel the grown-up was buying from.
+     *
+     * The trade-off: if the sheet does stop the activity (a bank app or browser for a payment
+     * step, a 3-D Secure check), the panel is closed when the player comes back. Nothing is lost.
+     * The purchase is still found (`onPurchasesUpdated`, or the check on resume) and unlocks with
+     * the thank-you toast where the player is. A note about that one try (cancelled, unavailable)
+     * is lost with the panel it belonged to: acceptable, as the player is simply back where they
+     * were, and buying again needs the check again.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (duplicate) return
+        gameView.leftApp()
+    }
+
     override fun onResume() {
         super.onResume()
         if (duplicate) return

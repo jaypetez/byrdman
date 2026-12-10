@@ -230,7 +230,7 @@ class RemixTest {
     }
 
     @Test
-    fun `remix needs Full Flight - without it REMIX opens the paywall with it the remix menu`() {
+    fun `remix needs Full Flight - without it REMIX asks a grown-up with it the remix menu`() {
         assertTrue(RemixRules.needsFullFlight)
         assertFalse(RemixRules.available(cleared(1), content.stages, fullFlight = false))
         val m = Menu(content, cleared(1))
@@ -239,7 +239,7 @@ class RemixTest {
         assertFalse(m.remixOpen)
         assertTrue("tappable and marked Full Flight", m.buttons(w, h).single { it.id == "remix" }.let { it.enabled && it.fullFlight })
         m.press("remix")
-        assertEquals(Screen.Paywall(Screen.Title), m.screen)
+        assertEquals("the grown-up check first (#32)", Screen.Title, (m.screen as Screen.ParentGate).back)
         m.press("back")
         m.setFullFlight(true)
         m.tapButton("remix")
