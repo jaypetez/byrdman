@@ -51,8 +51,10 @@ class ProductInfo(
  *   per app session; any answer with it resets the count. A check sent before the latest purchase
  *   update is ignored (Play's cache may not hold the new purchase yet).
  * - **Acknowledged:** every paid purchase the store reports unacknowledged is acknowledged (Play
- *   refunds it after three days otherwise). It is granted first, as Play advises; an acknowledge
- *   that fails is retried on the next check.
+ *   refunds it after three days otherwise). It is granted first, as Play advises, and the grant is
+ *   flushed to storage ([KeyValue.flush]) before the acknowledge goes out (#52), so an app killed in
+ *   between never leaves Play acknowledged and the unlock unsaved. A flush or acknowledge that
+ *   fails is retried on the next check.
  * - **Pending:** a pending purchase grants nothing until the store reports it paid. It is
  *   remembered (offline, BUY stays "payment pending"), but never grants anything.
  * - **Only its own:** every purchase for another product id is ignored, so buying one product
@@ -256,8 +258,9 @@ open class OneTimeProduct(
         }
         if (next == Entitlement.OWNED && lapsed) saved.putBoolean(KEY_LAPSED, false)
         set(next)
-        // Granted first, then acknowledged; a failure is retried on the next check.
-        if (paid != null && !paid.acknowledged) store.acknowledge(paid.token) {}
+        // Granted first, durably (#52: a put alone may not be on disk yet), then acknowledged.
+        // A flush or acknowledge that fails is retried on the next check.
+        if (paid != null && !paid.acknowledged && saved.flush()) store.acknowledge(paid.token) {}
         changed()
     }
 

@@ -13,7 +13,7 @@ import kotlin.test.Test
  *
  * The store here reads the product's KeyValue at the moment `acknowledge` is called, so
  * checking only the end state (as the older tests do) can't hide a swapped order. This pins the
- * call order, not that the write has reached disk: `:androidApp`'s `PrefsKeyValue` uses `apply()` (#52).
+ * call order, not that the write has reached disk: [DurableGrantTest] pins that (#52).
  */
 class AcknowledgeOrderTest {
     private val saved = MemoryKeyValue()
