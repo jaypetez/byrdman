@@ -42,7 +42,7 @@ class SavedStampsTest {
     }
 
     @Test
-    fun `remix courses build with the content stamp and par the Android build saved, and their runs end the same`() {
+    fun `remix courses build with the content stamp and par the Android build saved and their runs end the same`() {
         val content = Content.default
         val bad = REMIXES.parMap { want ->
             val course = Remix.Course.decode(want.course)
