@@ -191,7 +191,10 @@ tasks.withType<Test>().configureEach {
     inputs.file("src/main/AndroidManifest.xml").withPathSensitivity(PathSensitivity.RELATIVE)
     // NoNetworkTest scans the release sources and core's too (#266): a change there re-runs it.
     inputs.dir("src/release").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir("../core/src/main").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("../core/src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("../core/src/jvmMain").withPathSensitivity(PathSensitivity.RELATIVE)
+    // BossLooksTest reads core's BossFairnessTest for the crab's HUD row.
+    inputs.file("../core/src/commonTest/kotlin/com/jaypetez/byrdman/core/BossFairnessTest.kt").withPathSensitivity(PathSensitivity.RELATIVE)
     // ...and the build scripts for web addresses, and settings.gradle.kts for its module list.
     inputs.files("build.gradle.kts", "../core/build.gradle.kts", "../build.gradle.kts", "../settings.gradle.kts")
         .withPathSensitivity(PathSensitivity.RELATIVE)

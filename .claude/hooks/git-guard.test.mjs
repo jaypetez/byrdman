@@ -42,7 +42,7 @@ test('gradlew --stop and killing java are denied (shared daemons)', () => {
   assert.deepEqual(denied(['./gradlew --stop', 'cd androidApp && ../gradlew --stop', '.\\gradlew.bat --stop', 'gradlew.bat --stop', 'gradle --stop',
     'timeout 60 ./gradlew --stop', 'cmd /c "gradlew --stop"', 'taskkill /F /IM java.exe', 'taskkill /IM javaw.exe /F', 'Stop-Process -Name java -Force',
     'Get-Process java | Stop-Process -Force', 'pkill java', 'killall java', 'pkill -f GradleDaemon', 'spps -Name java']), [])
-  assert.deepEqual(allowed(['./gradlew :core:test', './gradlew :androidApp:assembleDebug --stacktrace', 'taskkill /IM notepad.exe', 'Stop-Process -Id 1234',
+  assert.deepEqual(allowed(['./gradlew :core:jvmTest', './gradlew :androidApp:assembleDebug --stacktrace', 'taskkill /IM notepad.exe', 'Stop-Process -Id 1234',
     'echo ./gradlew --stop', 'git commit -m "never gradlew --stop or taskkill java"']), [])
 })
 
@@ -88,7 +88,7 @@ test('PowerShell keeps backslashes in Windows paths, so the program is still rec
   assert.deepEqual(cmds.filter((c) => ps(c) !== 'deny'), [])
   // Bash keeps a backslash inside double quotes; unquoted it still escapes (bash runs `g\it` as git).
   assert.deepEqual(denied(['"C:\\Program Files\\Git\\cmd\\git.exe" push origin main', 'g\\it push origin main', 'git push \\\n origin main']), [])
-  assert.deepEqual(['Set-Location androidApp; ..\\gradlew.bat :core:test', "git commit -m \"it's fine on main\"", 'git push -u origin tooling/x',
+  assert.deepEqual(['Set-Location androidApp; ..\\gradlew.bat :core:jvmTest', "git commit -m \"it's fine on main\"", 'git push -u origin tooling/x',
     '& "$env:LOCALAPPDATA\\Android\\Sdk\\platform-tools\\adb.exe" -s emulator-5554 uninstall com.jaypetez.byrdman']
     .filter((c) => ps(c) !== 'allow'), [])
 })
@@ -109,7 +109,7 @@ test('a cd earlier in the line decides where HEAD and a bare push land', () => {
   assert.equal(act('cd .claude/worktrees/x && git push -u origin HEAD', main), 'allow', 'no false deny from the main checkout')
   assert.equal(act('pushd .claude/worktrees/x && popd && git push', main), 'deny', 'popd goes back')
   assert.equal(act('cd "$WT" && git push -u origin tooling/x', wt), 'allow', 'a named branch needs no cwd')
-  assert.equal(act('cd androidApp && ../gradlew :core:test', wt), 'allow')
+  assert.equal(act('cd androidApp && ../gradlew :core:jvmTest', wt), 'allow')
   assert.equal(act('cd C:/git/byrdman && git -C .claude/worktrees/x push origin HEAD', wt), 'allow')
 })
 
@@ -151,7 +151,7 @@ test('the hook speaks the PreToolUse protocol on stdin/stdout', () => {
   assert.equal(run('git push -u origin tooling/x'), '')
   const runPs = (command) => execFileSync(process.execPath, [hook], { input: JSON.stringify({ tool_name: 'PowerShell', tool_input: { command }, cwd: process.cwd() }), encoding: 'utf8' })
   assert.match(runPs('..\\gradlew.bat --stop'), /"permissionDecision":"deny"/, 'the PowerShell tool reads backslashes as paths')
-  assert.equal(runPs('Set-Location androidApp; ..\\gradlew.bat :core:test'), '')
+  assert.equal(runPs('Set-Location androidApp; ..\\gradlew.bat :core:jvmTest'), '')
   const bad = execFileSync(process.execPath, [hook], { input: '{not json git push origin main', encoding: 'utf8' })
   assert.match(bad, /could not read/, 'unreadable input that looks dangerous fails closed')
 })
@@ -178,8 +178,8 @@ test('everyday work is allowed in both shells', () => {
     'powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 list',
     'powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 release -Serial emulator-5556']
   assert.deepEqual(common.filter((c) => both(c).some((a) => a !== 'allow')).map((c) => [c, both(c)]), [])
-  const bash = ['./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug', 'cd androidApp && ../gradlew :core:test',
-    '(cd androidApp && ../gradlew :core:test) && git push -u origin HEAD', 'ROOT=$(cd "$(dirname "$0")" && pwd); git push -u origin HEAD',
+  const bash = ['./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug', 'cd androidApp && ../gradlew :core:jvmTest',
+    '(cd androidApp && ../gradlew :core:jvmTest) && git push -u origin HEAD', 'ROOT=$(cd "$(dirname "$0")" && pwd); git push -u origin HEAD',
     'ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"; "$ADB" -s emulator-5556 install -r app.apk',
     '"$ADB" -s "$s" logcat -b crash -d', '"$ADB" -s "$s" uninstall com.jaypetez.byrdman', '"$ADB" -s "$s" shell pm uninstall --user 0 com.jaypetez.byrdman.test',
     '"$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" -s emulator-5556 uninstall com.jaypetez.byrdman',
@@ -187,7 +187,7 @@ test('everyday work is allowed in both shells', () => {
     's=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner "$(git branch --show-current)" -Boot) && [ -n "$s" ] \\\n  && echo "leased $s" \\\n  && ANDROID_SERIAL=$s ./gradlew :androidApp:connectedDebugAndroidTest \\\n       -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true',
     "git commit -m 'never `Stop-Process java`'", skillBlock('android-verify/SKILL.md', '## 5.')]
   assert.deepEqual(bash.filter((c) => action(c) !== 'allow'), [])
-  const pwsh = ['.\\gradlew.bat :core:test', 'Set-Location androidApp; ..\\gradlew.bat :androidApp:assembleDebug', '(Set-Location androidApp); .\\gradlew.bat :core:test',
+  const pwsh = ['.\\gradlew.bat :core:jvmTest', 'Set-Location androidApp; ..\\gradlew.bat :androidApp:assembleDebug', '(Set-Location androidApp); .\\gradlew.bat :core:jvmTest',
     '$adb = "$env:LOCALAPPDATA\\Android\\Sdk\\platform-tools\\adb.exe"; & $adb -s emulator-5556 install -r app.apk', '& $adb -s $s logcat -b crash -d',
     '& $adb -s $s uninstall com.jaypetez.byrdman', '.\\.claude\\scripts\\run-emulator.ps1 -Screenshot "$env:TEMP\\byrdman.png"',
     '$s = & .\\.claude\\scripts\\emulator-lease.ps1 claim -Owner v4/20 -Boot', 'git commit -m "Get-Process java | % Kill is denied"']
@@ -218,7 +218,7 @@ test('a cd inside ( ) or $( ) ends at its )', () => {
   const main = 'C:/git/byrdman'
   const at = (cwd) => ({ cwd, resolve: (d) => (d.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase() === main.toLowerCase() ? 'main' : 'tooling/x') })
   const wt = 'C:/git/byrdman/.claude/worktrees/x'
-  assert.equal(decide('(cd "$WT" && ./gradlew :core:test) && git push -u origin HEAD', at(wt)).action, 'allow')
+  assert.equal(decide('(cd "$WT" && ./gradlew :core:jvmTest) && git push -u origin HEAD', at(wt)).action, 'allow')
   assert.equal(decide('ROOT=$(cd "$(dirname "$0")" && pwd); git push -u origin HEAD', at(wt)).action, 'allow')
   assert.equal(decide('(cd .claude/worktrees/x); git push origin HEAD', at(main)).action, 'deny', 'the cd ended with its subshell')
   assert.equal(decide('(cd C:/git/byrdman && git push origin HEAD)', at(wt)).action, 'deny', 'inside the subshell the cd holds')

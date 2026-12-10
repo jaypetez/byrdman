@@ -8,7 +8,7 @@ worlds' critters. Recorded in `DESIGN.md` (Structure) and enforced by `Difficult
 
 ## Method
 
-`core/src/test/kotlin/.../Difficulty.kt` (run by `DifficultyCurveTest`, which writes
+`core/src/commonTest/kotlin/.../Difficulty.kt` (run by `DifficultyCurveTest`, which writes
 `core/build/difficulty.txt`):
 
 - The default `Autopilot` plays the stage. Every jump or slide press (throws are not dodges) is

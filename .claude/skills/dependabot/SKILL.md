@@ -122,7 +122,7 @@ Temurin 21).
    git -C C:/git/byrdman fetch origin pull/<n>/head
    git -C C:/git/byrdman worktree add --detach <scratchpad>/dep-<n> FETCH_HEAD
    cp C:/git/byrdman/local.properties <scratchpad>/dep-<n>/
-   cd <scratchpad>/dep-<n> && ./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
+   cd <scratchpad>/dep-<n> && ./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
    ```
    Count the tests from the XML reports (0 is a failure). Toolchain, billing or AndroidX-test
    bumps also run device tests on a leased emulator

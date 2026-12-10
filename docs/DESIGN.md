@@ -1129,3 +1129,11 @@ one-time purchase only.
 **Engine rules (R2–R4):** the frame path allocates nothing (Kotlin/Native's GC is a concurrent
 mark-and-sweep); fingerprint, stamp and save text stay byte-identical on JVM and Native; the
 golden-hash tests run on the iOS simulator to catch `sin`/`cos` drift (IOS.md §3).
+
+**Determinism across platforms (R2, #28; [research/KN-MATH.md](research/KN-MATH.md)):** `:core`
+is Kotlin Multiplatform (jvm, iosArm64, iosSimulatorArm64). The sim takes `sin`, `cos` and `atan2`
+only from `DetMath` (fdlibm, equal to `StrictMath`), never `kotlin.math` (`NoPlatformMathTest`),
+and prints Floats only through `Float.text` (the platform's `Float.toString` on the JVM and Android;
+`FloatText`, the same rules, on iOS). The
+level text is compiled into Kotlin at build time (`generateLevelText`): one code path, no resource
+loading on iOS. These changed no fingerprint, golden hash, target time or saved stamp.

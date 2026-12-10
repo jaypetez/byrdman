@@ -54,7 +54,7 @@ lines and sort them:
 
 - **Gameplay rules** (collisions, scoring, power-up timers, save encode/decode, the level
   generator): suggest an exact test, named like the existing ones, in the file's test class
-  (`core/src/test/kotlin/.../<File>Test.kt`): the hand-made level or pinned seed, the inputs, and
+  (`core/src/commonTest/kotlin/.../<File>Test.kt`): the hand-made level or pinned seed, the inputs, and
   the asserted state. These are the ones worth writing.
 - **Error paths** (corrupt save, out-of-range input): a test that feeds the bad input.
 - **CLI / debug-only** (`Cli.kt`, `--watch` printing): say so and skip; don't chase the number.

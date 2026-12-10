@@ -117,7 +117,7 @@ class StoreGraphicsTest {
         val tool = File(dir, "tools/StoreGraphics.java").readText()
         val drawn = Regex("""scene\("([a-z_]+)"""").findAll(tool).map { it.groupValues[1] }.toList()
         assertTrue("the generator draws backdrops: $drawn", drawn.size >= 3)
-        val stages = File(root, "core/src/main/resources/levels/stages.txt").readText().replace("\r\n", "\n")
+        val stages = File(root, "core/levels/stages.txt").readText().replace("\r\n", "\n")
         val free = Regex("""^=== (\S+).*\n(?:(?!===).*\n)*?backdrop: (\S+)""", RegexOption.MULTILINE).findAll(stages)
             .map { it.groupValues[1] to it.groupValues[2] }
             .filter { (id, _) -> FullFlightRules.playable(id, fullFlight = false) }

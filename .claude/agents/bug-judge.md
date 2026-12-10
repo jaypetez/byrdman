@@ -32,7 +32,7 @@ so does a cited line you have checked yourself.
 2. **Check every citation.** Open each file:line. A citation that doesn't hold voids the evidence
    built on it.
 3. **Re-run the reproduction** when there is a patch (from the repo root:
-   `./gradlew :core:test --tests ...` or `:androidApp:testDebugUnitTest --tests ...`). Check that it
+   `./gradlew :core:jvmTest --tests ...` or `:androidApp:testDebugUnitTest --tests ...`). Check that it
    fails **for the claimed reason**, not a compile error, a missing fixture or a wrong
    assertion. For a determinism claim, run it twice.
 4. **Check the design.** A behaviour `docs/DESIGN.md` records as decided is not a bug,

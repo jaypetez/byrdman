@@ -58,7 +58,7 @@ the worktree `$DIR/wt`, `SHA`, `$DIR/known.md`, its model tier, and `out: $DIR/z
 | Zone | Paths (from the repo root) |
 |---|---|
 | `sim` | `core/.../Game.kt`, `Motion.kt`, `Model.kt`, `Config.kt`, `Rng.kt`, `Replay.kt`, `Daily.kt`, `Remix.kt`, `Practice.kt`, `Bonus.kt`, `Bird.kt`, `TargetTimes.kt` |
-| `collision` | `core/.../Motion.kt`, `Level.kt`, `Content.kt`, `Feathers.kt`, hit tests in `Game.kt`, `core/src/main/resources` levels |
+| `collision` | `core/.../Motion.kt`, `Level.kt`, `Content.kt`, `Feathers.kt`, hit tests in `Game.kt`, `core/levels` levels |
 | `save` | `androidApp/.../ui/Progress.kt`, every `*Record.kt`, `EndlessBests.kt`, `Goals.kt`, `Upgrades.kt`, `Birds.kt`, `PrefsFiles.kt`, `res/xml/*rules.xml` |
 | `iap` | `androidApp/.../billing/*`, `ui/FullFlightRules.kt`, `SupporterRules.kt`, `ParentGate.kt`, purchase flows in `ui/Menu.kt`, `androidApp/build.gradle.kts` release guards |
 | `lifecycle` | `MainActivity.kt`, `GameView.kt`, `audio/*`, `feel/Haptics.kt` |

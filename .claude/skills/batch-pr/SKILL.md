@@ -84,8 +84,8 @@ Any new commit makes `tested head` stale: re-run the gates before trusting it.
 From the repo root (the ladder and flake rules are in `/android-verify`):
 
 ```bash
-./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
-grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' core/build/test-results/test/*.xml
+./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
+grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' core/build/test-results/jvmTest/*.xml
 ```
 
 Gradle can say BUILD SUCCESSFUL with 0 tests run (a failed install does this): count them.

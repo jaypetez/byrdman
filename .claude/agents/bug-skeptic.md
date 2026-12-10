@@ -41,7 +41,7 @@ owner's afternoon. A bug you can't kill survives.
 6. **Preconditions.** Does it need a state the game can't be in (a save version that never
    shipped, a level shape no content file has, a billing state Play never sends)?
 7. **Existing tests.** Find the test that would fail if the bug were real and run it
-   (`./gradlew :core:test --tests ...` or `:androidApp:testDebugUnitTest --tests ...` from the repo root).
+   (`./gradlew :core:jvmTest --tests ...` or `:androidApp:testDebugUnitTest --tests ...` from the repo root).
 8. **Settle it empirically when cheap** (minutes): a targeted test beats any argument.
 9. Recalibrate the priority, usually downward.
 

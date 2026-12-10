@@ -24,7 +24,7 @@ argument-hint: "<issue number>"
 3. For a bug, try to reproduce, cheapest first:
    - **`:core` JUnit**: write the smallest test that shows it (pinned seed, hand-made level or a
      recorded input replay) in a worktree (never the main checkout), and run
-     `./gradlew :core:test --tests '<Class>.<method>'` from the repo root. Red = reproduced.
+     `./gradlew :core:jvmTest --tests '<Class>.<method>'` from the repo root. Red = reproduced.
      Keep the test: it becomes the regression test for the fix.
    - **Emulator** when it can't be shown headless (drawing, touch, lifecycle, billing UI):
      lease one and run the one instrumented class in the same Bash call (variables do not survive between calls):

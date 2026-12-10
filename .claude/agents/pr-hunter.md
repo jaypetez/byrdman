@@ -26,7 +26,7 @@ is the spec), and a worktree at the PR head (the game is `core/` and `androidApp
   its real lens.
 - Findings on **changed lines** first. A bug the PR didn't introduce but that sits on
   lines it touches is `pre_existing`. Don't trawl untouched files for old bugs.
-- You may run `./gradlew :core:test --tests '<Class>'` (from the repo root) to check
+- You may run `./gradlew :core:jvmTest --tests '<Class>'` (from the repo root) to check
   a hunch. Several hunters and refuters run at once: never run
   Gradle in the PR's own worktree, where parallel runs fight over the project locks and
   each filtered run overwrites `build/test-results` (the counts the gates read later).
@@ -87,7 +87,7 @@ Your final message is only this JSON, with no preamble:
 
 ```json
 { "lens": "<your lens>", "findings": [ {
-  "file": "core/src/main/kotlin/...", "line": 123,
+  "file": "core/src/commonMain/kotlin/...", "line": 123,
   "severity": "important|pre_existing|nit",
   "summary": "one sentence: what is wrong",
   "failureScenario": "input or state -> wrong result",

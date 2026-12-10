@@ -5,7 +5,7 @@
 ## Test plan
 
 <!-- The commands you ran and their results. From the repo root: -->
-<!-- ./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug -->
+<!-- ./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug -->
 
 - [ ] The gates in `CONTRIBUTING.md` pass.
 - [ ] There is a test that fails without this change. Say which test it is.

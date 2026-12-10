@@ -35,7 +35,7 @@ From `research/LAUNCH.md` §2 "Store listing" [S33–S37] and #141's owner decis
 - No calls to action in the short description ("Download now").
 - No mention of the Supporter Pack (off sale for 1.0, #132).
 - Names come from the build: `ui/Words.kt` `WORLD_NAMES`, the boss stage titles in
-  `core/src/main/resources/levels/stages.txt` (x-5), and `research/COPY.md` (World 6's boss is
+  `core/levels/stages.txt` (x-5), and `research/COPY.md` (World 6's boss is
   **The Thunder Hawk**; World 3's is **The Snow Hawk**). The third star's words match the game's
   caption, "No hits or falls" (`ui/Words.kt`).
 - "Nothing else to buy" (in the first line and the last paragraph) holds only while the Supporter

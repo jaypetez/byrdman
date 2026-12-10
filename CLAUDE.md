@@ -26,9 +26,13 @@
 
 ## Tests (from the repo root)
 - Gates (the same as `/batch-pr` step 2):
-  `./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`.
-  Count the tests from the XML reports (`core/build/test-results/test/*.xml`,
+  `./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`.
+  Count the tests from the XML reports (`core/build/test-results/jvmTest/*.xml`,
   `androidApp/build/test-results/testDebugUnitTest/*.xml`).
+- `:core` is Kotlin Multiplatform (#28): `:core:jvmTest` runs commonTest and jvmTest on the JVM.
+  `:core:iosSimulatorArm64Test` runs commonTest on the iOS simulator: macOS only, so CI's `core-ios`
+  job runs it (`gh run watch`). On Windows, `:core:compileTestKotlinIosSimulatorArm64` still compiles
+  it, so a JVM-only call in common code fails here first.
 - Device: `ANDROID_SERIAL=<serial> ./gradlew :androidApp:connectedDebugAndroidTest`, then count
   `tests=` in `androidApp/build/outputs/androidTest-results/connected`. Emulators: `byrdman_test` =
   `emulator-5554`, `byrdman_test2` = `emulator-5556`. Use only the one you were given.
@@ -54,6 +58,8 @@
   work around the hook. It catches accidental rule-breaking, not deliberate evasion, and a false
   deny of normal work is its worst failure: keep its "everyday work is allowed" test green.
 - `:core` purity: no `android.*` imports, no wall-clock time, and RNG only seeded through `Rng`.
+  commonMain has no platform imports (no `java.*`), no `kotlin.math` sin/cos/atan2/pow/exp (use
+  `DetMath`; NoPlatformMathTest) and no `Float.toString` in fingerprint or save text (use `.text`).
   Save-format changes bump the save version and add a migration test.
 - Bug-fix PRs carry a **Bug class & siblings** section listing the root pattern, the search
   you ran, and the sibling instances you fixed or filed.

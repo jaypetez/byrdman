@@ -21,7 +21,7 @@ allowed-tools: Bash, PowerShell, Read, Edit, Write, Grep, Glob
 A discipline for hard bugs. Skip a phase only when you can say why.
 
 Read the area first: `docs/DESIGN.md` for the rule the code is meant to follow (save
-versions, replay format, Full Flight rules), and the test next to the code (`core/src/test/...`,
+versions, replay format, Full Flight rules), and the test next to the code (`core/src/commonTest/...`,
 `androidApp/src/test/...`).
 
 ## Redact
@@ -42,7 +42,7 @@ in roughly this order:
    collision, enemies, rides, power-ups, scoring, stars). Build the smallest level in
    `TestLevels` style, fix the seed, step `Game` tick by tick, and assert the exact symptom (a
    position, a flag, a count, a tick number). Run one test:
-   `./gradlew :core:test --tests 'com.jaypetez.byrdman.core.PhysicsTest.<name>'` (from
+   `./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.PhysicsTest.<name>'` (from
    the repo root). Seconds, deterministic, no device.
 2. **Replay recorded inputs through the headless sim.** When the user has a replay string or a
    ghost (`byrdman2:stage:1-1:b1a200...`, see `core/Replay.kt`), play it back:
@@ -80,7 +80,7 @@ in roughly this order:
    that exits 0 for good and 1 for bad, then:
    ```bash
    git bisect start <bad> <good>
-   git bisect run bash -c './gradlew -q :core:test --tests "<test>"'
+   git bisect run bash -c './gradlew -q :core:jvmTest --tests "<test>"'
    git bisect reset
    ```
    Run it in a scratch worktree (`git worktree add --detach <scratch> <bad>`), never in the main
