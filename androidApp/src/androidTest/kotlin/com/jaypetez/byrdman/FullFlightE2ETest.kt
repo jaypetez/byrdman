@@ -333,16 +333,22 @@ class FullFlightE2ETest {
         // Issue #209: the eight names over two lines, at the list's own size (above the fine print), never shrunk.
         val m = com.jaypetez.byrdman.ui.Menu(com.jaypetez.byrdman.core.Content.default, com.jaypetez.byrdman.ui.Progress())
         val names = m.worlds.filter(com.jaypetez.byrdman.ui.FullFlightRules::needsFullFlight).map(m::worldName)
-        val lines = com.jaypetez.byrdman.ui.FullFlightRules.worldListLines(names)
-        assertEquals(2, lines.size)
-        // The pixel font (#31), measured as the game draws it.
+        assertEquals(2, com.jaypetez.byrdman.ui.FullFlightRules.worldListLines(names).size)
+        // The pixel font (#31), measured as the game draws it. Its sizes are whole steps: 4 units rounds to
+        // the nearest (on a 1080-pixel screen the floor's step), and a 4:3 phone's 1354 pixels hold four
+        // names a line at no step, so there the list takes three lines, broken only between two names.
         val paint = com.jaypetez.byrdman.draw.Paint(com.jaypetez.byrdman.draw.Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true }
         for ((w, h) in listOf(1920 to 1080, 2400 to 1080, 1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) {
             val u = h / 100f
-            paint.textSize = com.jaypetez.byrdman.ui.FullFlightRules.WORLD_LIST_SIZE * u
+            val room = w - 8 * u
+            val size = com.jaypetez.byrdman.draw.PixelFont.atLeast(com.jaypetez.byrdman.ui.TextFit.MIN_UNITS * u)
+            paint.textSize = size
+            val lines = com.jaypetez.byrdman.ui.FullFlightRules.worldListLines(names, room) { paint.measureText(it) }
+            assertTrue("${w}x$h: $lines", lines.size == 2 || (lines.size == 3 && w.toFloat() / h < 1.5f))
+            assertEquals("${w}x$h: every name whole, in order", names, lines.flatMap { it.split("  •  ") })
             for (line in lines) {
                 val wide = paint.measureText(line)
-                assertTrue("${w}x$h: '$line' is $wide px, room ${w - 8 * u}", wide <= w - 8 * u)
+                assertTrue("${w}x$h: '$line' is $wide px, room $room", wide <= room)
             }
         }
     }

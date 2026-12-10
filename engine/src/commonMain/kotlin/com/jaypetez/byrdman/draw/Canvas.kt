@@ -185,6 +185,8 @@ class Canvas(val list: DrawList = DrawList()) {
         }
         list.i(list.paint(paint))
         list.f4(dst.left, dst.top, dst.right, dst.bottom)
+        val images = imageLog
+        if (images != null && !moved[depth]) images += RectF(dst.left + tx[depth], dst.top + ty[depth], dst.right + tx[depth], dst.bottom + ty[depth])
     }
 
     /**
@@ -222,6 +224,9 @@ class Canvas(val list: DrawList = DrawList()) {
      * (its box isn't a screen box). Null in the game: nothing is recorded.
      */
     var textLog: MutableList<TextBox>? = null
+
+    /** Tests (#31): when set, every bitmap drawn (an icon, a sprite; not text) is added here with its screen box, as [textLog]. */
+    var imageLog: MutableList<RectF>? = null
 
     private var depth = 0
     private var tx = FloatArray(16)

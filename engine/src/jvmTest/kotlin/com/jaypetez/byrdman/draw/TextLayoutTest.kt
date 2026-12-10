@@ -9,12 +9,15 @@ import com.jaypetez.byrdman.core.Input
 import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.core.StageResult
 import com.jaypetez.byrdman.ui.DailyLayout
+import com.jaypetez.byrdman.ui.GoalsLayout
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Progress
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.Settings
+import com.jaypetez.byrdman.ui.TextFit
 import com.jaypetez.byrdman.ui.TextSize
+import com.jaypetez.byrdman.ui.Words
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,9 +25,10 @@ import kotlin.test.assertTrue
 
 /**
  * #31: in the pixel font every line of text is drawn at whole-pixel sizes, so a layout made for the
- * system font can crowd. On the title (with its daily card), the paywall and the results banners,
- * at 4:3, 16:9 and 20:9 and every TEXT SIZE, the lines drawn ([Canvas.textLog], their ink boxes with
- * the rim) never overlap one another, never leave the screen, and the daily card's lines stay in it.
+ * system font can crowd. On the title (with its daily card), the paywall, the results banners, a
+ * stage's results screen, the Goals missions and every achievements page, at 4:3, 16:9 and 20:9 and
+ * every TEXT SIZE, the lines drawn ([Canvas.textLog], their ink boxes with the rim) never overlap one
+ * another, never leave the screen, and stay inside the card they sit on (the daily card, a badge).
  */
 class TextLayoutTest {
     private val sizes = listOf(960 to 720, 960 to 540, 1920 to 1080, 2400 to 1080)
@@ -74,27 +78,66 @@ class TextLayoutTest {
     private val stageClear by lazy { finished(Game.stage("1-1")) }
     private val gameOver by lazy { lost() }
 
-    private class Shot(val name: String, val boxes: List<Canvas.TextBox>, val w: Int, val h: Int, val card: RectF?)
+    private class Shot(val name: String, val boxes: List<Canvas.TextBox>, val w: Int, val h: Int, val cards: List<RectF>, val images: List<RectF> = emptyList())
+
+    /** A menu with every stage up to [lastWorld] cleared (3 stars), Full Flight owned or not ([ff]), at text size [t], after pressing [ids]. */
+    private fun cleared(t: TextSize, lastWorld: Int, ff: Boolean, vararg ids: String): Menu {
+        val m = Menu(Content.default, Progress(), Settings(tutorialDone = true, textSize = t), { 0L }, { today })
+        for (s in Content.default.stages.filter { Progress.worldOf(it.id) <= lastWorld }) m.progress.record(StageResult(s.id, 100, 0, 3, 3, 0, 0, 0))
+        m.setFullFlight(ff, if (ff) Entitlement.OWNED else Entitlement.NONE, "$4.99")
+        for (id in ids) m.press(id)
+        return m
+    }
+
+    /** A results screen for stage 1-2 with one big coin of three (stars 1 and 3 lit, 2 dim). */
+    private fun results(t: TextSize): Menu = cleared(t, 1, false, "play", "stage:1-2").apply { finished(StageResult("1-2", 1800, 24, 1, 3, 0, 0, 500)) }
+
+    private fun shoot(name: String, t: TextSize, w: Int, h: Int, cards: List<RectF>, draw: (GameRenderer, Canvas) -> Unit): Shot {
+        val r = GameRenderer(JvmImages)
+        r.textScale = t.scale
+        val c = Canvas()
+        c.begin(w, h)
+        val log = ArrayList<Canvas.TextBox>()
+        val images = ArrayList<RectF>()
+        c.textLog = log
+        c.imageLog = images
+        draw(r, c)
+        return Shot("$name ${w}x$h $t", log, w, h, cards, images)
+    }
+
+    private fun rect(b: com.jaypetez.byrdman.ui.Button) = RectF(b.left, b.top, b.right, b.bottom)
+
+    /**
+     * The Goals screens: the missions tab and every achievements page, with Full Flight and without (its
+     * badges then carry the LOCKED tag), each badge a card its lines must stay in.
+     */
+    private fun goalsShots(sizes: List<Pair<Int, Int>>): List<Shot> {
+        val out = ArrayList<Shot>()
+        for ((w, h) in sizes) for (t in TextSize.entries) {
+            out += shoot("missions", t, w, h, GoalsLayout.cells("missions", w.toFloat(), h.toFloat()).map(::rect)) { r, c -> r.drawMenu(c, cleared(t, 3, false, "goals")) }
+            for (ff in listOf(false, true)) {
+                val m = cleared(t, 10, ff, "goals", "goals:achievements")
+                for (page in GoalsLayout.ACHIEVEMENT_PAGES.indices) {
+                    val cells = GoalsLayout.cells("achievements", w.toFloat(), h.toFloat(), page).map(::rect)
+                    out += shoot("badges ${page + 1}${if (ff) "" else " locked"}", t, w, h, cells) { r, c -> r.drawMenu(c, m) }
+                    m.press(GoalsLayout.NEXT)
+                }
+            }
+            out += shoot("results", t, w, h, emptyList()) { r, c -> r.drawMenu(c, results(t)) }
+        }
+        return out
+    }
 
     private fun shots(): List<Shot> {
         val out = ArrayList<Shot>()
         for ((w, h) in sizes) for (t in TextSize.entries) {
-            fun shoot(name: String, card: RectF?, draw: (GameRenderer, Canvas) -> Unit) {
-                val r = GameRenderer(JvmImages)
-                val c = Canvas()
-                c.begin(w, h)
-                val log = ArrayList<Canvas.TextBox>()
-                c.textLog = log
-                draw(r, c)
-                out += Shot("$name ${w}x$h $t", log, w, h, card)
-            }
             val daily = DailyLayout.card(h.toFloat())
-            shoot("title", RectF(daily.left, daily.top, daily.right, daily.bottom)) { r, c -> r.drawMenu(c, menu(t).also { it.tick(30) }) }
-            shoot("paywall", null) { r, c -> r.drawMenu(c, paywall(t)) }
+            out += shoot("title", t, w, h, listOf(RectF(daily.left, daily.top, daily.right, daily.bottom))) { r, c -> r.drawMenu(c, menu(t).also { it.tick(30) }) }
+            out += shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
             if (t == TextSize.NORMAL) {
                 // The banners keep the HUD's own size: TEXT SIZE doesn't change them.
-                shoot("stage clear", null) { r, c -> r.draw(c, stageClear, demo = false) }
-                shoot("game over", null) { r, c -> r.draw(c, gameOver, demo = false) }
+                out += shoot("stage clear", t, w, h, emptyList()) { r, c -> r.draw(c, stageClear, demo = false) }
+                out += shoot("game over", t, w, h, emptyList()) { r, c -> r.draw(c, gameOver, demo = false) }
             }
         }
         return out
@@ -125,11 +168,10 @@ class TextLayoutTest {
         val ls = lines(s.boxes)
         for (b in ls) {
             if (b.left < -0.5f || b.top < -0.5f || b.right > s.w + 0.5f || b.bottom > s.h + 0.5f) bad += "${s.name}: '${b.text}' leaves the screen (${b.left},${b.top},${b.right},${b.bottom})"
-            val card = s.card
-            if (card != null) {
-                val cx = (b.left + b.right) / 2
-                val cy = (b.top + b.bottom) / 2
-                if (card.contains(cx, cy) && (b.left < card.left || b.right > card.right || b.top < card.top || b.bottom > card.bottom)) bad += "${s.name}: '${b.text}' leaves the daily card"
+            val cx = (b.left + b.right) / 2
+            val cy = (b.top + b.bottom) / 2
+            for (card in s.cards) {
+                if (card.contains(cx, cy) && (b.left < card.left || b.right > card.right || b.top < card.top || b.bottom > card.bottom)) bad += "${s.name}: '${b.text}' leaves its card"
             }
         }
         for (i in ls.indices) for (j in i + 1 until ls.size) {
@@ -147,11 +189,56 @@ class TextLayoutTest {
         assertEquals(emptyList(), all.flatMap(::problems))
     }
 
+    /**
+     * The Goals screens (#31): on the missions tab and every achievements page, with and without Full
+     * Flight, no two lines overlap and every badge's lines stay in the badge (the description wrapped at
+     * the floor once ran into the reward and the tag strip); on screens 720 pixels tall or more no badge
+     * line is cut short (on 960x540 the floor's whole step is 4.6 units, and the longest still are);
+     * and a mission's coin never runs into its reward (it stood at a fixed spot a whole-pixel "+20"
+     * reached into).
+     */
+    @Test
+    fun theGoalsScreensFitTheirCards() {
+        val all = goalsShots(goalsSizes)
+        assertTrue(all.all { it.boxes.isNotEmpty() }, "every shot drew text")
+        val bad = all.flatMap(::problems).toMutableList()
+        for (s in all) {
+            if (s.name.startsWith("badges") && s.h >= 720) for (b in s.boxes) if (b.text.endsWith(TextFit.ELLIPSIS)) bad += "${s.name}: '${b.text}' cut short"
+            if (s.name.startsWith("missions")) for (b in lines(s.boxes)) if (b.text.startsWith("+")) {
+                // Icons only: the sky and scenery are bitmaps too, behind everything.
+                for (img in s.images.filter { it.right - it.left <= 6 * s.h / 100f && it.bottom - it.top <= 6 * s.h / 100f }) {
+                    val across = minOf(img.right, b.right) - maxOf(img.left, b.left)
+                    val down = minOf(img.bottom, b.bottom) - maxOf(img.top, b.top)
+                    if (across > 0f && down > 0f) bad += "${s.name}: '${b.text}' runs into an icon"
+                }
+            }
+        }
+        assertEquals(emptyList(), bad.distinct())
+    }
+
+    /**
+     * A stage's results screen (#202, #31): each star's caption is one whole line under its star, at every
+     * TEXT SIZE (wrapped, its second line ran into the stats line and its first up into the star).
+     */
+    @Test
+    fun theResultsStarCaptionsStayOnOneLine() {
+        val bad = ArrayList<String>()
+        for (s in goalsShots(goalsSizes).filter { it.name.startsWith("results") }) {
+            bad += problems(s)
+            val texts = lines(s.boxes).map { it.text }
+            for (caption in Words.STAR_CAPTIONS) if (caption !in texts) bad += "${s.name}: '$caption' not one line: $texts"
+        }
+        assertEquals(emptyList(), bad)
+    }
+
+    /** The Goals screens' sizes: a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
+    private val goalsSizes = listOf(960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
+
     @Test
     fun theCheckSeesAnOverlap() {
         val a = Canvas.TextBox("A", 0f, 0f, 10f, 10f, 10f)
         val b = Canvas.TextBox("B", 5f, 5f, 15f, 15f, 10f)
-        assertEquals(1, problems(Shot("probe", listOf(a, b), 100, 100, null)).size)
+        assertEquals(1, problems(Shot("probe", listOf(a, b), 100, 100, emptyList())).size)
         assertEquals(1, lines(listOf(a, Canvas.TextBox("A", 1f, 1f, 11f, 11f, 10f))).size)
     }
 }

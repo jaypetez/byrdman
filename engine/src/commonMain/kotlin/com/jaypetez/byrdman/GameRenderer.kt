@@ -2808,6 +2808,8 @@ class GameRenderer(images: ImageLoader) {
     private fun outlined(c: Canvas, chars: CharArray, count: Int, x: Float, y: Float) {
         rim.textSize = text.textSize
         rim.textAlign = text.textAlign
+        // The same face (#31: a few lines fall back to the narrower Regular).
+        rim.isFakeBoldText = text.isFakeBoldText
         rim.strokeWidth = com.jaypetez.byrdman.ui.TextRim.width(text.textSize, height)
         c.drawText(chars, 0, count, x, y, rim)
         c.drawText(chars, 0, count, x, y, text)
@@ -2817,6 +2819,8 @@ class GameRenderer(images: ImageLoader) {
     private fun outlined(c: Canvas, s: String, x: Float, y: Float) {
         rim.textSize = text.textSize
         rim.textAlign = text.textAlign
+        // The same face (#31: a few lines fall back to the narrower Regular).
+        rim.isFakeBoldText = text.isFakeBoldText
         // Thinner under small text, so letters and words keep their gaps (#160).
         rim.strokeWidth = com.jaypetez.byrdman.ui.TextRim.width(text.textSize, height)
         c.drawText(s, x, y, rim)
@@ -3159,17 +3163,18 @@ class GameRenderer(images: ImageLoader) {
                 // The three stars (#202), each lit for what earns it and captioned with it, so an
                 // unlit one explains itself.
                 val star = STAR_SIZE * u
+                val pitch = starPitch(u)
                 for (i in 0 until 3) {
-                    val cx = w / 2 + (i - 1) * STAR_PITCH * u
+                    val cx = w / 2 + (i - 1) * pitch
                     val lit = StarArt.earned(i, s.result)
                     starIcon(c, cx - star / 2, STAR_TOP * u, star, lit)
                     text.color = if (lit) Color.WHITE else STAR_CAPTION_DIM
-                    fitText(c, Words.STAR_CAPTIONS[i], cx, STAR_CAPTION_BASELINE * u, (STAR_PITCH - 1f) * u, STAR_CAPTION_SIZE * u)
+                    fitText(c, Words.STAR_CAPTIONS[i], cx, STAR_CAPTION_BASELINE * u, pitch - 1f * u, STAR_CAPTION_SIZE * u)
                 }
                 text.color = Color.WHITE
                 text.textSize = 10 * u
                 // Byrdman, in what he wears, jumping for joy beside the stars.
-                drawBird(c, menu.progress.wardrobe.outfit, "jump", w / 2 - 1.5f * STAR_PITCH * u - 9 * u, 44 * u, 10 * u)
+                drawBird(c, menu.progress.wardrobe.outfit, "jump", w / 2 - 1.5f * pitch - 9 * u, 44 * u, 10 * u)
                 text.textSize = 3.5f * u
                 val r = s.result
                 menuLine(c, Words.stageStats(r.coins, r.bigCoins, r.totalBigCoins, r.heartsLost, r.deaths), w / 2, 48 * u, w)
@@ -3199,6 +3204,19 @@ class GameRenderer(images: ImageLoader) {
         // Not over the Goals, Settings and Shop headers (those show the wallet anyway), nor over a
         // waiting tutorial prompt's panel and skip button.
         if (GoalsLayout.toastShown(s, menu.tutorialOn)) drawToast(c, menu, w, u, s is Screen.Playing && !s.paused)
+    }
+
+    /**
+     * From one results star to the next, in pixels (#202): [STAR_PITCH] units, or wider when a caption
+     * is wider than that at the text floor (#31: in the pixel font "No hits or falls" is about 31 units
+     * there): each caption keeps to one line under its star, never wrapped up into the star or down
+     * into the stats line.
+     */
+    private fun starPitch(u: Float): Float {
+        val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
+        var widest = 0f
+        for (caption in Words.STAR_CAPTIONS) widest = maxOf(widest, measureInked(caption, floor))
+        return maxOf(STAR_PITCH * u, widest + 1f * u)
     }
 
     /**
@@ -3391,9 +3409,44 @@ class GameRenderer(images: ImageLoader) {
     @Volatile var recordShrunk = false
     val shrunk = ArrayList<String>(64)
 
-    /** A mission card's line: its room (a share of the card's width) and its size (units of h/100). */
-    val MISSION_TEXT_ROOM = 0.72f
+    /** A mission card's line and its reward: their size (units of h/100), and the reward's room (units). */
     val MISSION_TEXT_SIZE = 4.2f
+    private val MISSION_REWARD_ROOM = 10f
+
+    /** A mission card's coin: its size and its gap from the reward (units). */
+    private val MISSION_COIN = 4.5f
+    private val MISSION_COIN_GAP = 0.6f
+
+    /** The reward [reward] ("+60") as drawn on a mission card on a screen whose unit is [u]: its width. */
+    private fun missionRewardWidth(reward: String, u: Float): Float {
+        val f = TextFit.fit(reward, TextFit.scaled(MISSION_TEXT_SIZE * u, menuScale, u), MISSION_REWARD_ROOM * u, PixelFont.atLeast(TextFit.MIN_UNITS * u), measureInked)
+        return measureInked(f.first, f.size)
+    }
+
+    /** Where a mission card [card]'s coin starts (pixels): left of its reward [reward] (#31). */
+    private fun missionCoinLeft(card: Button, reward: String, u: Float): Float =
+        card.right - 3 * u - missionRewardWidth(reward, u) - MISSION_COIN_GAP * u - MISSION_COIN * u
+
+    /**
+     * The room for a mission card [card]'s line (pixels), with the reward [reward] at its right on a screen
+     * whose unit is [u]: from the card's left pad to a unit short of the coin, which stands left of the
+     * reward as drawn (#31: the old fixed spot let a whole-pixel "+100" run into it).
+     */
+    fun missionTextRoom(card: Button, reward: String, u: Float): Float = missionCoinLeft(card, reward, u) - 1f * u - (card.left + 3 * u)
+
+    /**
+     * A mission card's top line: the reward at the card's right, its coin just left of it, and [label] in
+     * the room left of the coin ([missionTextRoom]). Leaves the text aligned left.
+     */
+    private fun missionHeader(c: Canvas, b: Button, label: String, reward: String, u: Float) {
+        val pad = 3 * u
+        val room = missionTextRoom(b, reward, u)
+        hudIcon(c, TileArt.item(EntityKind.COIN), missionCoinLeft(b, reward, u), b.top + 2.5f * u, MISSION_COIN * u)
+        text.textAlign = Paint.Align.RIGHT
+        fitText(c, reward, b.right - pad, b.top + 6.5f * u, MISSION_REWARD_ROOM * u, MISSION_TEXT_SIZE * u)
+        text.textAlign = Paint.Align.LEFT
+        fitText(c, label, b.left + pad, b.top + 6.5f * u, room, MISSION_TEXT_SIZE * u)
+    }
 
     /** The world map's title, as wide as it was last drawn in pixels (#152: the longest names fit). */
     @Volatile var worldTitleWidth = 0f
@@ -3406,6 +3459,9 @@ class GameRenderer(images: ImageLoader) {
 
     /** [s]'s width in pixels at [size] pixels, in the menu text's paint (tests: does a line fit unshrunk, #152). */
     fun menuTextWidth(s: String, size: Float): Float = measureAt(s, size)
+
+    /** [s]'s width in pixels at [size] pixels, in the menu text's Bold face or, [bold] false, the Regular (#31). */
+    fun menuTextWidth(s: String, size: Float, bold: Boolean): Float = if (bold) measureAt(s, size) else measureLight(s, size)
 
     /** A string's width at a text size, in the menu text's paint (for the pure layouts' measure). */
     private val measureAt: TextMeasure = TextMeasure { s, size ->
@@ -3635,19 +3691,25 @@ class GameRenderer(images: ImageLoader) {
         // bigger TEXT SIZE (#146) the lines step further apart, and the fine print under them is
         // wrapped at its own size rather than shrunk; the bird stands aside when it needs the room.
         val worldSize = menuSize(FullFlightRules.WORLD_LIST_SIZE * u)
-        val worldPitch = maxOf(FullFlightRules.WORLD_LIST_PITCH * u, TextFit.pitch(worldSize))
         // A caption wrapped onto two lines (#31) may reach the list's first line: the list starts under it.
         val captionBottom = if (caption.second == null) 0f else 19.5f * u + TextFit.pitch(caption.size) + PixelFont.lineHeight(caption.size) * 4 / 14
         var y = maxOf(29.5f * u, captionBottom + PixelFont.lineHeight(worldSize) * 10 / 14 + 0.5f * u)
-        // #31: a line too wide at the floor takes two, stacked (never wrapped around its baseline into the next).
-        for (line in paywallWorldLines) {
-            val f = TextFit.fit(line, worldSize, w - 8 * u, PixelFont.atLeast(TextFit.MIN_UNITS * u), measureInked)
+        // #31: as many lines as the names need at the floor, broken only between two names, all at one size:
+        // the biggest every line fits at (a line still too wide takes two, stacked, never wrapped around its
+        // baseline into the next).
+        val worldLines = paywallWorldLines(PixelFont.atLeast(TextFit.MIN_UNITS * u), w - 8 * u)
+        var listSize = worldSize
+        for (line in worldLines) listSize = minOf(listSize, TextFit.fit(line, worldSize, w - 8 * u, PixelFont.atLeast(TextFit.MIN_UNITS * u), measureInked).size)
+        val worldPitch = maxOf(FullFlightRules.WORLD_LIST_PITCH * u, TextFit.pitch(listSize))
+        for (line in worldLines) {
+            val f = TextFit.fit(line, listSize, w - 8 * u, PixelFont.atLeast(TextFit.MIN_UNITS * u), measureInked)
             text.textSize = f.size
             outlined(c, f.first, w / 2, y)
             if (recordFits) recordFit(f.first, TextFit.inked(text.measureText(f.first), f.size), w - 8 * u, f.size, w / 2, y)
             y += worldPitch
             val second = f.second ?: continue
             outlined(c, second, w / 2, y)
+            if (recordFits) recordFit(second, TextFit.inked(text.measureText(second), f.size), w - 8 * u, f.size, w / 2, y)
             y += worldPitch
         }
         val start = maxOf(39.5f * u, y - worldPitch + maxOf(4.5f * u, TextFit.pitch(menuSize(FullFlightRules.FINE_PRINT_SIZE * u))) + 1f * u)
@@ -3673,7 +3735,10 @@ class GameRenderer(images: ImageLoader) {
         text.textSize = ask.size
         outlined(c, ask.first, w / 2, askFirst)
         ask.second?.let { outlined(c, it, w / 2, askLast) }
-        if (recordFits) recordFit(FullFlightRules.ASK_LINE, TextFit.inked(text.measureText(ask.first), ask.size), w - 8 * u, ask.size, w / 2, askFirst)
+        if (recordFits) {
+            recordFit(ask.first, TextFit.inked(text.measureText(ask.first), ask.size), w - 8 * u, ask.size, w / 2, askFirst)
+            ask.second?.let { recordFit(it, TextFit.inked(text.measureText(it), ask.size), w - 8 * u, ask.size, w / 2, askLast) }
+        }
         text.color = Color.rgb(255, 214, 92)
         fitText(c, FullFlightRules.priceLine(menu.price), w / 2, 75 * u, w - 8 * u, 4.2f * u, rimmed = true)
         text.color = Color.WHITE
@@ -3804,7 +3869,25 @@ class GameRenderer(images: ImageLoader) {
     // The paywall's world list and free line, made once (the content never changes under a menu).
     private var paywallFor: Menu? = null
     private var paywallWorldList: List<Int> = emptyList()
-    private var paywallWorldLines: List<String> = emptyList()
+    private var paywallWorldNames: List<String> = emptyList()
+    private var paywallWorldLinesFit: List<String> = emptyList()
+    private var paywallWorldLinesSize = 0f
+    private var paywallWorldLinesRoom = 0f
+
+    /**
+     * The world list's lines in [room] ([FullFlightRules.worldListLines]), as many as they take at the floor
+     * size [floor] (a line wider at its own size steps down to fit, [TextFit.fit]); made again only when
+     * either changes.
+     */
+    private fun paywallWorldLines(floor: Float, room: Float): List<String> {
+        if (floor != paywallWorldLinesSize || room != paywallWorldLinesRoom || paywallWorldLinesFit.isEmpty()) {
+            val size = floor
+            paywallWorldLinesFit = FullFlightRules.worldListLines(paywallWorldNames, room) { measureInked(it, size) }
+            paywallWorldLinesSize = floor
+            paywallWorldLinesRoom = room
+        }
+        return paywallWorldLinesFit
+    }
     private val paywallFreeLine = FullFlightRules.freeLine()
 
     /**
@@ -3854,7 +3937,8 @@ class GameRenderer(images: ImageLoader) {
         if (menu !== paywallFor) {
             paywallFor = menu
             paywallWorldList = menu.worlds.filter(FullFlightRules::needsFullFlight)
-            paywallWorldLines = FullFlightRules.worldListLines(paywallWorldList.map(menu::worldName))
+            paywallWorldNames = paywallWorldList.map(menu::worldName)
+            paywallWorldLinesFit = emptyList()
         }
         return paywallWorldList
     }
@@ -4336,6 +4420,8 @@ class GameRenderer(images: ImageLoader) {
     data class DrawnLine(
         val text: String, val width: Float, val room: Float, val units: Float,
         val left: Float, val top: Float, val right: Float, val bottom: Float,
+        /** Drawn in the Bold face (the menus'); false: the narrower Regular (#31). */
+        val bold: Boolean = true,
     )
     val fits = ArrayList<DrawnLine>()
 
@@ -4346,7 +4432,7 @@ class GameRenderer(images: ImageLoader) {
             Paint.Align.RIGHT -> x - wide
             else -> x - wide / 2
         }
-        fits += DrawnLine(label, wide, room, size / (height / 100f), left, y - size * 0.72f, left + wide, y + size * 0.2f)
+        fits += DrawnLine(label, wide, room, size / (height / 100f), left, y - size * 0.72f, left + wide, y + size * 0.2f, text.isFakeBoldText)
     }
 
     private fun card(c: Canvas, b: Button, u: Float, color: Int) {
@@ -4421,11 +4507,8 @@ class GameRenderer(images: ImageLoader) {
                 val m = goals.missions[i]
                 card(c, b, u, Color.argb(215, 62, 39, 49))
                 val pad = 3 * u
-                text.textAlign = Paint.Align.LEFT
-                fitText(c, m.text, b.left + pad, b.top + 6.5f * u, (b.right - b.left) * MISSION_TEXT_ROOM, MISSION_TEXT_SIZE * u)
+                missionHeader(c, b, m.text, "+${m.reward}", u)
                 text.textAlign = Paint.Align.RIGHT
-                hudIcon(c, TileArt.item(EntityKind.COIN), b.right - pad - 12 * u, b.top + 2.5f * u, 4.5f * u)
-                fitText(c, "+${m.reward}", b.right - pad, b.top + 6.5f * u, 10 * u, 4.2f * u)
                 // The progress bar, with the count above its right end.
                 val barTop = b.bottom - 6 * u
                 dst.set(b.left + pad, barTop, b.right - pad, barTop + 3 * u)
@@ -4464,15 +4547,13 @@ class GameRenderer(images: ImageLoader) {
         text.textAlign = Paint.Align.CENTER
     }
 
-    /** Each badge's description split to fit its card ([GoalsLayout.wrap]), and the width and size it was split for. */
-    private val badgeLines = arrayOfNulls<List<String>>(Goals.ACHIEVEMENTS.size)
-    private val badgeLinesRoom = FloatArray(Goals.ACHIEVEMENTS.size)
-    private val badgeLinesSize = FloatArray(Goals.ACHIEVEMENTS.size)
-    private val badgeLinesFit = FloatArray(Goals.ACHIEVEMENTS.size)
+    /** Each badge card laid out ([GoalsLayout.badgeCard]), and the card size, text scale and tag it was laid out for. */
+    private val badgeCards = arrayOfNulls<GoalsLayout.BadgeCard>(Goals.ACHIEVEMENTS.size)
+    private val badgeCardsKey = FloatArray(Goals.ACHIEVEMENTS.size * 4)
 
     /**
-     * One badge card [b] ("achievement:<index>"), its lines in [GoalsLayout.badgeSlots] (issue #133):
-     * the name, the description over up to two lines, the FULL FLIGHT tag in its own strip (a
+     * One badge card [b] ("achievement:<index>"), its lines stacked by [GoalsLayout.badgeCard] (issue #133, #31):
+     * the name, the description over as many lines as it takes, the LOCKED tag in its own strip (a
      * badge of a world that needs Full Flight, without it: listed, never hidden, issue #167), and
      * the reward.
      */
@@ -4481,7 +4562,6 @@ class GameRenderer(images: ImageLoader) {
         val a = Goals.ACHIEVEMENTS.getOrNull(i) ?: return
         val got = menu.progress.goals.unlocked(i)
         card(c, b, u, if (got) Color.rgb(247, 118, 34) else Color.argb(170, 90, 84, 96))
-        val slots = GoalsLayout.badgeSlots(b)
         val cx = (b.left + b.right) / 2
         val room = b.right - b.left - 2 * u
         val tagged = GoalsLayout.badgeTag(a.id, menu.fullFlight) != null
@@ -4499,57 +4579,49 @@ class GameRenderer(images: ImageLoader) {
             hudIcon(c, 28, b.left + u, b.bottom - 5 * u, 4 * u)
             pixel.alpha = 255
         }
-        fitText(c, a.name.uppercase(), cx, slots.name.baseline, room, slots.name.size, rimmed = true)
-        val size = slots.description.first().size
-        // The menu text size (#146), but no bigger than lets the description fit its two lines, and
-        // never under the floor: worked out once per badge, room and size.
-        val asked = menuSize(size)
-        var lines = badgeLines[i]
-        if (lines == null || badgeLinesRoom[i] != room || badgeLinesSize[i] != asked) {
-            var s = asked
-            val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
-            while (true) {
-                text.textSize = s
-                lines = GoalsLayout.wrap(a.text, room, slots.description.size) { text.measureText(it) }
-                if (s <= floor || lines.all { text.measureText(it) <= room }) break
-                s = maxOf(floor, s * 0.95f)
-            }
-            // Two lines don't hold it even at the floor: three.
-            if (lines.any { text.measureText(it) > room }) lines = GoalsLayout.wrap(a.text, room, 3) { text.measureText(it) }
-            badgeLines[i] = lines
-            badgeLinesRoom[i] = room
-            badgeLinesSize[i] = asked
-            badgeLinesFit[i] = s
+        // #31: the name, the description, the tag and the reward stacked down the card, every line whole
+        // and clear of the next (worked out once per badge, card size, text size and tag).
+        val k = 4 * i
+        var card = badgeCards[i]
+        val tagKey = if (tagged) 1f else 0f
+        if (card == null || badgeCardsKey[k] != b.right - b.left || badgeCardsKey[k + 1] != b.bottom - b.top || badgeCardsKey[k + 2] != menuScale || badgeCardsKey[k + 3] != tagKey) {
+            card = GoalsLayout.badgeCard(
+                Button("badge", 0f, 0f, b.right - b.left, b.bottom - b.top, enabled = false), u, menuScale,
+                a.name.uppercase(), a.text, if (tagged) FullFlightRules.BADGE_TAG else null, FullFlightRules.achievementReward(a.reward, got), measureInked, measureLight,
+            )
+            badgeCards[i] = card
+            badgeCardsKey[k] = b.right - b.left
+            badgeCardsKey[k + 1] = b.bottom - b.top
+            badgeCardsKey[k + 2] = menuScale
+            badgeCardsKey[k + 3] = tagKey
         }
-        val fitted = badgeLinesFit[i]
-        // One line sits between the two slots; two use both, further apart when the text is bigger than they were made for.
-        val mid = (slots.description[0].baseline + slots.description[1].baseline) / 2
-        val pitch = maxOf(slots.description[1].baseline - slots.description[0].baseline, fitted * 1.05f)
-        // One line in the middle of the two slots; more from the first slot down.
-        for (k in lines!!.indices) {
-            val ly = if (lines.size == 1) mid else slots.description[0].baseline + k * pitch
-            fitText(c, lines[k], cx, ly, room, fitted, rimmed = true, scaled = false)
-        }
-        if (tagged) {
-            val t = slots.tag
-            dst.set(t.left, t.top, t.right, t.bottom)
+        // Laid out on a card at (0, 0): moved to this one.
+        val dy = b.top
+        text.isFakeBoldText = card.nameBold
+        for (n in card.nameLines.indices) fitText(c, card.nameLines[n], cx, dy + card.nameBaseline + n * GoalsLayout.pitch(card.nameSize), room, card.nameSize, rimmed = true, scaled = false)
+        text.isFakeBoldText = card.bold
+        for (n in card.lines.indices) fitText(c, card.lines[n], cx, dy + card.baseline + n * GoalsLayout.pitch(card.size), room, card.size, rimmed = true, scaled = false)
+        text.isFakeBoldText = true
+        val t = card.tag
+        if (t != null) {
+            dst.set(b.left + t.left, dy + t.top, b.left + t.right, dy + t.bottom)
             fill.color = Color.rgb(62, 39, 49)
             c.drawRoundRect(dst, 1.2f * u, 1.2f * u, fill)
-            val lock = (t.bottom - t.top) * 0.8f
-            val tagText = slots.tagText
+            val lock = (t.bottom - t.top) * GoalsLayout.TAG_LOCK
             text.color = Color.rgb(255, 214, 92)
-            text.textSize = tagText.size
+            text.textSize = card.tagSize
             val words = text.measureText(FullFlightRules.BADGE_TAG)
-            val tagRoom = t.right - t.left - lock - 2 * u
+            val tagRoom = t.right - t.left - lock - GoalsLayout.TAG_LOCK_GAP * u - 2 * GoalsLayout.TAG_SIDE * u
             val wide = minOf(words, tagRoom)
-            val left = cx - (lock + 0.6f * u + wide) / 2
-            hudIcon(c, 28, left, (t.top + t.bottom) / 2 - lock / 2, lock)
+            // The lock and the words centred in the strip.
+            val left = b.left + (t.left + t.right) / 2 - (lock + GoalsLayout.TAG_LOCK_GAP * u + wide) / 2
+            hudIcon(c, 28, left, dy + (t.top + t.bottom) / 2 - lock / 2, lock)
             text.textAlign = Paint.Align.LEFT
-            fitText(c, FullFlightRules.BADGE_TAG, left + lock + 0.6f * u, tagText.baseline, tagRoom, tagText.size)
+            fitText(c, FullFlightRules.BADGE_TAG, left + lock + GoalsLayout.TAG_LOCK_GAP * u, dy + card.tagBaseline, tagRoom, card.tagSize, scaled = false)
             text.textAlign = Paint.Align.CENTER
             text.color = Color.WHITE
         }
-        fitText(c, FullFlightRules.achievementReward(a.reward, got), cx, slots.reward.baseline, room, slots.reward.size, rimmed = true)
+        fitText(c, FullFlightRules.achievementReward(a.reward, got), b.left + card.rewardX, dy + card.rewardBaseline, room, card.rewardSize, rimmed = true, scaled = false)
     }
 
     /** The Goals screen's event tab: the event's three missions, or, between events, when they come. */
@@ -4581,10 +4653,8 @@ class GameRenderer(images: ImageLoader) {
             val room = (b.right - b.left) - 2 * pad
             val m = key.event.missions[i]
             val progress = events.progress(key, i)
-            fitText(c, "${key.event.title}: ${m.text(m.goal)}", b.left + pad, b.top + 6.5f * u, room * 0.72f, 4.2f * u)
+            missionHeader(c, b, "${key.event.title}: ${m.text(m.goal)}", "+${m.reward}", u)
             text.textAlign = Paint.Align.RIGHT
-            hudIcon(c, TileArt.item(EntityKind.COIN), b.right - pad - 12 * u, b.top + 2.5f * u, 4.5f * u)
-            fitText(c, "+${m.reward}", b.right - pad, b.top + 6.5f * u, 10 * u, 4.2f * u)
             val barTop = b.bottom - 6 * u
             dst.set(b.left + pad, barTop, b.right - pad, barTop + 3 * u)
             fill.color = Color.argb(200, 24, 20, 37)
