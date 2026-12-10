@@ -86,11 +86,23 @@ kotlin {
 
 // The JVM tests read files beside the code (the level text, the sources NoPlatformMathTest scans; the
 // docs are declared below for every test task): declared, so a change there re-runs them instead of leaving them UP-TO-DATE.
-tasks.named<Test>("jvmTest") {
-    // IntObjMapTest counts what reading rocks, dives, rolls and bells allocates (#23). C1 only: it does no
-    // escape analysis, so a boxed key C2 would have removed still counts (Android's runtime removes few),
-    // and C2's occasional deoptimisation garbage does not make the count flaky. As in engine's jvmTest.
+// IntObjMapTest counts what reading rocks, dives, rolls and bells allocates (#23), so it runs on its own,
+// C1 only: C1 does no escape analysis, so a boxed key C2 would have removed still counts (Android's
+// runtime removes few), and C2's occasional deoptimisation garbage does not make the count flaky (as in
+// engine's jvmTest). Not every core test: C1 runs the sim's long determinism tests too slowly for CI.
+val allocationTest = tasks.register<Test>("jvmAllocationTest") {
+    description = "Runs IntObjMapTest's exact allocation count on a C1-only JVM."
+    group = "verification"
+    val jvmTest = tasks.named<Test>("jvmTest").get()
+    testClassesDirs = jvmTest.testClassesDirs
+    classpath = jvmTest.classpath
+    filter { includeTestsMatching("*.IntObjMapTest") }
     jvmArgs("-XX:TieredStopAtLevel=1")
+}
+
+tasks.named<Test>("jvmTest") {
+    filter { excludeTestsMatching("*.IntObjMapTest") }
+    dependsOn(allocationTest)
     inputs.dir(levelDir).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
 }
