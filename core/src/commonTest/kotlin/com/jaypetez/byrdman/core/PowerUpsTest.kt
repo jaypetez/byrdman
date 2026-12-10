@@ -485,6 +485,7 @@ class PowerUpsTest {
         assertEquals(EntityKind.ROCKET, EntityKind.of('y'))
     }
 
+    @JvmOnly
     @Test
     fun `the autopilot clears every stage with power-ups at their strongest`() {
         val content = Content.default

@@ -302,6 +302,7 @@ class ObstaclesTest {
         assertEquals(1, hit.heartsLost, "running into the fallen rock hurts")
     }
 
+    @JvmOnly
     @Test
     fun `every timed obstacle can be cleared whenever you arrive at every speed boosted or not`() {
         val content = Content.default

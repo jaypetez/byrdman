@@ -213,6 +213,7 @@ class FeathersTest {
     @Test
     fun `the feather-hunting autopilot reaches every feather of every tier on every stage of all 10 worlds`() = hunts(PowerUps.NONE)
 
+    @JvmOnly
     @Test
     fun `and with power-ups on as players have them - level 0 - new - 1 2 and 3 - fully upgraded - it still reaches every one`() {
         for (level in 0..3) hunts(PowerUps(on = true, magnet = level, mega = level, rocket = level))

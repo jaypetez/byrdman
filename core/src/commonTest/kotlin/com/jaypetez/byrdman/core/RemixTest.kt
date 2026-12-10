@@ -179,6 +179,7 @@ class RemixTest {
         assertTrue(10 in allWorlds, "World 10's pieces are in the remix pool: $allWorlds")
     }
 
+    @JvmOnly
     @Test
     fun `every remix of 40 seeds of each length from every world can be finished without dying`() {
         val runs = Remix.LENGTHS.flatMap { pieces -> (0L until 40L).map { Remix.Course(Remix.seedFrom(it * 7919), pieces, allWorlds) } }

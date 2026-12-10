@@ -551,6 +551,7 @@ class BirdsTest {
 
     // ------------------------------------------------------------------ content
 
+    @JvmOnly
     @Test
     fun `the autopilot finishes every world stage with every bird`() {
         val stages = Content.default.stages.filter { !it.id.startsWith("0-") }

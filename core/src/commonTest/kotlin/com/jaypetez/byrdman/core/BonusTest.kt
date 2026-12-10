@@ -203,6 +203,7 @@ class BonusTest {
         }
     }
 
+    @JvmOnly
     @Test
     fun `the autopilot finishes every bonus stage without a death and its result earns no star past finishing`() {
         val failures = content.bonus.parMap { s ->
@@ -279,6 +280,7 @@ class BonusTest {
         return coins.filter { it.id !in got }.map { "$id: coin at column ${Level.col(it.x)}, row ${Level.row(it.y)}" }
     }
 
+    @JvmOnly
     @Test
     fun `every coin in every bonus stage can be reached`() {
         val missing = content.bonus.parMap { unreachable(it.id) }.toList().flatten()
@@ -347,6 +349,7 @@ class BonusTest {
         return g.coinsCollected to g.result
     }
 
+    @JvmOnly
     @Test
     fun `every coin of every bonus stage can be taken in one run so "Every coin!" can be earned`() {
         val bad = content.bonus.parMap { s ->

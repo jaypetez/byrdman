@@ -53,6 +53,7 @@ class ContentTest {
         assertTrue(failures.isEmpty(), failures.joinToString("\n\n"))
     }
 
+    @JvmOnly
     @Test
     fun `every pair of Endless chunks can be cleared at every Endless speed`() {
         val start = content.chunk("start")
@@ -70,6 +71,7 @@ class ContentTest {
         assertTrue(failures.isEmpty(), "${failures.size} of ${pairs.size} pairs failed:\n" + failures.joinToString("\n"))
     }
 
+    @JvmOnly
     @Test
     fun `after a speed strip every pair of Endless chunks can still be cleared at top speed`() {
         // A boost lasts BOOST_TICKS, long enough to carry through the next two chunks.
@@ -649,6 +651,7 @@ class ContentTest {
         assertTrue(bad.isEmpty(), bad.joinToString("\n"))
     }
 
+    @JvmOnly
     @Test
     fun `every desert stage is cleared by the autopilot without a hit the vulture beaten`() {
         val failures = (1..5).map { "4-$it" }.parMap { id ->
@@ -753,6 +756,7 @@ class ContentTest {
         assertEquals(emptyList(), spoutsOnStepUpLandings(content.chunk("spout_intro")))
     }
 
+    @JvmOnly
     @Test
     fun `every volcano stage is cleared by the autopilot without a hit the phoenix beaten`() {
         val failures = (1..5).map { "5-$it" }.parMap { id ->
@@ -1032,6 +1036,7 @@ class ContentTest {
         assertTrue(lightningOnForcedLandings("joined", Level.of(listOf(a, b))).any { "past a gap" in it })
     }
 
+    @JvmOnly
     @Test
     fun `every sky stage is cleared by the autopilot without a hit the storm eagle beaten`() {
         val failures = (1..5).map { "6-$it" }.parMap { id ->
@@ -1124,6 +1129,7 @@ class ContentTest {
         assertEquals(emptyList(), chimneyProblems(content.chunk("pigeon_intro")))
     }
 
+    @JvmOnly
     @Test
     fun `every night stage is cleared by the autopilot without a hit the bat beaten`() {
         val failures = (1..5).map { "7-$it" }.parMap { id ->
@@ -1166,6 +1172,7 @@ class ContentTest {
         else -> null
     }
 
+    @JvmOnly
     @Test
     fun `the autopilot finishes every world stage in 60 to 90 seconds - issue 90`() {
         // The autopilot runs flat out and never dies, so a person takes longer: no stage may run
@@ -1268,6 +1275,7 @@ class ContentTest {
         }
     }
 
+    @JvmOnly
     @Test
     fun `every world stage can be finished by the autopilot without a death bosses included`() {
         val failures = worldStages.parMap { s ->
@@ -1344,6 +1352,7 @@ class ContentTest {
         EntityKind.MACE to Config.MACE_PERIOD, EntityKind.FIRE_SPOUT to Config.SPOUT_PERIOD,
     )
 
+    @JvmOnly
     @Test
     fun `every ride chunk is cleared flawlessly by the autopilot whenever it arrives riding all the way`() {
         val start = content.chunk("start")
@@ -1675,6 +1684,7 @@ class ContentTest {
         }
     }
 
+    @JvmOnly
     @Test
     fun `every reef stage is cleared by the autopilot without a hit the crab beaten`() {
         val failures = (listOf("8-1", "8-2", "8-3", "8-4", "8-5")).parMap { id ->
@@ -1806,6 +1816,7 @@ class ContentTest {
     }
 
 
+    @JvmOnly
     @Test
     fun `every Moon chunk can be cleared by itself under low gravity at every arrival`() {
         // The Moon's own chunks, alone between a start and a finish, in their own gravity (as remix lays them).
@@ -1982,6 +1993,7 @@ class ContentTest {
         }
     }
 
+    @JvmOnly
     @Test
     fun `every Clockwork chunk can be cleared by itself at every arrival the slowest bird too`() {
         // Gears and pendulums turn on the run's clock (360 and 240 ticks), so every arrival across the
@@ -1999,6 +2011,7 @@ class ContentTest {
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
+    @JvmOnly
     @Test
     fun `every Clockwork stage is finished by every bird without a death and without ringing a bell the Crow King beaten`() {
         // A bell is never needed: the autopilot plays every stage (and 10-B) with every bird and never rings one.

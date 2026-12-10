@@ -220,6 +220,7 @@ class EnemiesTest {
         assertEquals(Config.MAX_HEARTS, g.hearts)
     }
 
+    @JvmOnly
     @Test
     fun `every enemy chunk can be cleared by dodging alone whenever you arrive at every speed`() {
         val content = Content.default

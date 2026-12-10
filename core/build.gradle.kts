@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
+import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
 
 // :core is Kotlin Multiplatform (#28): the JVM (Android and the CLI) and iOS share every line of the
 // sim. commonMain is the game; jvmMain only the terminal CLI. The tests that use no JVM API are in
@@ -59,11 +61,18 @@ val generateLevelText = tasks.register("generateLevelText") {
 }
 
 kotlin {
+    // JvmOnly (commonTest) is an expect annotation: a beta feature that works as needed here.
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
     jvm {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
     iosArm64()
-    iosSimulatorArm64()
+    iosSimulatorArm64 {
+        // The simulator runs the optimised test binary, as the app ships optimised: much faster, and the
+        // spike found optimised Kotlin/Native gives the same bits (no FMA contraction; KN-MATH.md).
+        binaries.test(listOf(NativeBuildType.RELEASE))
+        testRuns.named("test") { setExecutionSourceFrom(binaries.getTest(NativeBuildType.RELEASE)) }
+    }
 
     sourceSets {
         commonMain {
@@ -102,4 +111,11 @@ tasks.withType<Test>().configureEach {
     }
     inputs.files(rootProject.files("settings.gradle.kts", "build.gradle.kts", "gradle.properties"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// The simulator's log names every test as it passes, so a slow or stuck CI run shows where it is.
+tasks.withType<KotlinNativeSimulatorTest>().configureEach {
+    testLogging {
+        events("passed", "skipped", "failed")
+    }
 }
