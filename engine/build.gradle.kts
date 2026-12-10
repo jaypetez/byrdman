@@ -43,6 +43,12 @@ kotlin {
 // The JVM tests read files beside the code (the sources NoPlatformImportsTest scans, the docs and the
 // app's assets some art and sound tests compare with): declared, so a change there re-runs them.
 tasks.named<Test>("jvmTest") {
+    // RendererAllocationTest counts what the renderer allocates (#30). C1 only: it does no escape analysis,
+    // so an allocation C2 would have removed still counts (Android's runtime removes few), and
+    // C2's occasional deoptimisation garbage does not make the count flaky.
+    jvmArgs("-XX:TieredStopAtLevel=1")
+    // GoldenFramesTest rewrites its PNGs with -PupdateGoldens (#30).
+    if (project.hasProperty("updateGoldens")) systemProperty("updateGoldens", "1")
     inputs.dir("src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("docs")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("androidApp/src/main/assets")).withPathSensitivity(PathSensitivity.RELATIVE)

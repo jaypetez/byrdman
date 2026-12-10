@@ -210,7 +210,7 @@ class MoonPainter {
      * [fightTick] is its fight's tick, or -1 when it is not being fought (a plain Int: a nullable one
      * would box every frame past tick 127, #299).
      */
-    fun ufo(c: Canvas, g: Game, box: Box, fightTick: Int, still: Boolean, alpha: Int = 255) {
+    fun ufo(c: Canvas, g: Game, box: com.jaypetez.byrdman.core.MutableBox, fightTick: Int, still: Boolean, alpha: Int = 255) {
         val p = Motion.UFO
         val frame = when {
             Motion.ufoTell(p, fightTick, Motion.BossShot.RAY) -> ufoEye

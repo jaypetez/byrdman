@@ -197,7 +197,13 @@ class PlatformLayoutTest {
     }
 
     companion object {
-        /** sw600dp (a 7" tablet at mdpi), sw720dp-class 16:10 (the 10" AVD), and a foldable's near-square inner screen. */
-        val TABLETS = listOf(1280f to 800f, 2560f to 1600f, 2208f to 1840f)
+        /**
+         * iPad sizes (#30, decision 14 of #25): a 10.2"-class iPad and the 12.9" Pro full screen (both 4:3),
+         * and a tall resizable Stage Manager window, narrower than 4:3.
+         */
+        val IPADS = listOf(2048f to 1536f, 2732f to 2048f, 1366f to 1180f)
+
+        /** sw600dp (a 7" tablet at mdpi), sw720dp-class 16:10 (the 10" AVD), a foldable's near-square inner screen, and the iPads. */
+        val TABLETS = listOf(1280f to 800f, 2560f to 1600f, 2208f to 1840f) + IPADS
     }
 }

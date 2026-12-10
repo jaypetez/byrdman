@@ -36,6 +36,10 @@ object BossLooks {
 
         /** The picture's bottom edge (world y, up is up) for a boss in [box]. */
         fun bottom(box: Box) = if (onGround) box.y else box.y + box.h / 2 - height / 2
+
+        /** [left] and [bottom] for a box filled in for drawing (#30). */
+        fun left(box: com.jaypetez.byrdman.core.MutableBox) = box.x + box.w / 2 - width / 2
+        fun bottom(box: com.jaypetez.byrdman.core.MutableBox) = if (onGround) box.y else box.y + box.h / 2 - height / 2
     }
 
     /** The bosses in world order, Worlds 1 to 10 (the King in his first suit). */

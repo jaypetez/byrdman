@@ -31,6 +31,9 @@ import kotlin.math.sin
  * the same as the renderer's (camera and shake folded into [left] and [lift]).
  */
 class GimmickPainter {
+    /** The boss's box for its glow, filled in each frame (nothing allocated, #30). */
+    private val bossScratch = com.jaypetez.byrdman.core.MutableBox()
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val dark = Paint()
@@ -432,7 +435,7 @@ class GimmickPainter {
                 EntityKind.SQUIRREL, EntityKind.CANNON -> if (!g.isDefeated(e)) glow(c, e.x + t / 2, e.y + (t - 4f) / 2, 12f)
                 EntityKind.SCORPION -> if (!g.isDefeated(e)) glow(c, Motion.scorpionX(e, g.hazardTick) + Config.SCORPION_W / 2, e.y + Config.SCORPION_H / 2, 11f)
                 EntityKind.TUMBLEWEED -> if (!g.tumbleGone(e)) {
-                    val start = g.rollStart(e)
+                    val start = g.rollStartTick(e)
                     glow(c, Motion.tumbleX(e, g.hazardTick, start) + Config.TUMBLE_SIZE / 2, Motion.tumbleY(e, g.hazardTick, start) + Config.TUMBLE_SIZE / 2, 11f)
                 }
                 EntityKind.FIRE_BAT -> if (!g.isDefeated(e)) glow(c, g.enemyCenterX(e), g.enemyCenterY(e), 12f)
@@ -459,7 +462,7 @@ class GimmickPainter {
         // The boss being fought keeps ahead of you, away from its spot.
         val boss = g.boss
         if (boss != null && !g.isDefeated(boss)) {
-            val b = g.bossBox(boss) // one small box a frame, only in a boss fight
+            val b = g.bossBox(boss, bossScratch) // filled in, not made: nothing a frame (#30)
             glow(c, b.x + b.w / 2, b.y + b.h / 2, 24f)
         }
         val shots = g.enemyShots

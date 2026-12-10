@@ -50,6 +50,8 @@ class IntIntMap {
         size++
     }
 
+    operator fun contains(key: Int): Boolean = find(key) >= 0
+
     fun clear() {
         size = 0
     }

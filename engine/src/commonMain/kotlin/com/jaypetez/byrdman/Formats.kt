@@ -48,3 +48,52 @@ internal fun floorMod(a: Int, b: Int): Int = a.mod(b)
 
 /** Java's `Math.toRadians` (JDK 9 and later, as Android's runtime has it): one multiplication. */
 internal fun toRadians(degrees: Double): Double = degrees * 0.017453292519943295
+
+/**
+ * Decimal text for the numbers a HUD shows, made once (#30): 0 to 9999 are built when this is first
+ * used, so drawing a coin count or a seed count every frame, as it changes, allocates nothing.
+ * Bigger numbers (an Endless score) are written into a reused buffer instead ([NumberText.write]).
+ */
+object NumberText {
+    private val small = Array(10_000) { it.toString() }
+
+    /** [n] as text: shared for 0 to 9999, made anew otherwise. */
+    fun of(n: Int): String = if (n in small.indices) small[n] else n.toString()
+
+    /** Writes [n] in decimal into [out] from [at]; returns where it ends. Nothing allocated. */
+    fun write(n: Long, out: CharArray, at: Int): Int {
+        var v = n
+        var i = at
+        if (v < 0) {
+            out[i++] = '-'
+            v = -v
+        }
+        val start = i
+        do {
+            out[i++] = '0' + (v % 10).toInt()
+            v /= 10
+        } while (v > 0)
+        // Reverse the digits written backwards.
+        var l = start
+        var r = i - 1
+        while (l < r) {
+            val t = out[l]
+            out[l] = out[r]
+            out[r] = t
+            l++
+            r--
+        }
+        return i
+    }
+
+    /** Writes [s] into [out] from [at]; returns where it ends. */
+    fun write(s: String, out: CharArray, at: Int): Int {
+        for (k in s.indices) out[at + k] = s[k]
+        return at + s.length
+    }
+}
+
+/** Each element of a list by index, inlined: no iterator, so a loop run every frame allocates nothing (#30). */
+inline fun <T> List<T>.fastEach(action: (T) -> Unit) {
+    for (i in indices) action(this[i])
+}

@@ -108,6 +108,13 @@ class GameRenderer(images: ImageLoader) {
     /** The platform backend's own state for this renderer (Android: its draw list and Canvas backend), kept here so a frame finds it with nothing allocated. */
     var backendState: Any? = null
 
+    /** The boss's box, filled in each frame it is drawn (nothing allocated, #30). */
+    private val bossScratch = com.jaypetez.byrdman.core.MutableBox()
+
+    /** The world of the stage last drawn, and its id (worked out once per stage). */
+    private var worldFor: String? = null
+    private var worldNow = -1
+
     private val tiles = images.load("kenney/tiles.png")
     private val chars = images.load("kenney/characters.png")
     private val backgrounds = images.load("kenney/backgrounds.png")
@@ -623,9 +630,40 @@ class GameRenderer(images: ImageLoader) {
 
     // ------------------------------------------------------------------ effects (looks only)
 
-    private class Particle(var x: Float, var y: Float, var vx: Float, var vy: Float, var life: Int, val color: Int, val size: Float)
+    /**
+     * The particles, oldest first, in parallel arrays (#30): a burst fills slots, a dead one is closed
+     * up behind in order, and nothing is made per particle. The arrays grow (doubling) only past the
+     * busiest moment so far.
+     */
+    private var partX = FloatArray(256)
+    private var partY = FloatArray(256)
+    private var partVx = FloatArray(256)
+    private var partVy = FloatArray(256)
+    private var partLife = IntArray(256)
+    private var partColor = IntArray(256)
+    private var partSize = FloatArray(256)
+    private var partCount = 0
 
-    private val particles = ArrayList<Particle>()
+    private fun addParticle(x: Float, y: Float, vx: Float, vy: Float, life: Int, color: Int, size: Float) {
+        if (partCount == partX.size) {
+            val n = partCount * 2
+            partX = partX.copyOf(n)
+            partY = partY.copyOf(n)
+            partVx = partVx.copyOf(n)
+            partVy = partVy.copyOf(n)
+            partLife = partLife.copyOf(n)
+            partColor = partColor.copyOf(n)
+            partSize = partSize.copyOf(n)
+        }
+        val i = partCount++
+        partX[i] = x
+        partY[i] = y
+        partVx[i] = vx
+        partVy[i] = vy
+        partLife[i] = life
+        partColor[i] = color
+        partSize[i] = size
+    }
     private var shakeTicks = 0
     private val rnd = Random(7)
 
@@ -633,7 +671,7 @@ class GameRenderer(images: ImageLoader) {
     fun reset() {
         blend.reset()
         ghostBlend.reset()
-        particles.clear()
+        partCount = 0
         clock.reset()
         gimmicks.reset()
         ridePrompt.clear()
@@ -659,7 +697,8 @@ class GameRenderer(images: ImageLoader) {
         if (GameEvent.STARTED in g.events) reset()
         gimmicks.track(g)
         ridePrompt.update(g.events, g.ride, g.phase)
-        for (s in g.spots) when (s.event) {
+        // Indexed, not iterated: no iterator made a tick (#30).
+        g.spots.fastEach { s -> when (s.event) {
             GameEvent.COIN, GameEvent.BIG_COIN -> burst(s.x, s.y, 8, Color.rgb(255, 214, 65), 2.2f)
             // A feather: a puff of its tier's colour (fewer with reduced motion, like every burst).
             GameEvent.FEATHER -> burst(s.x, s.y, 8, FeatherArt.colors(g.featherTier).fill, 1.6f, up = true)
@@ -688,9 +727,9 @@ class GameRenderer(images: ImageLoader) {
                 popup(s.x, s.y + 26f, RidePose.trickCoins(flipsSeen, g.flips))
             }
             else -> Unit
-        }
+        } }
         flipsSeen = g.flips
-        for (e in g.events) when (e) {
+        g.events.fastEach { e -> when (e) {
             GameEvent.LANDED -> burst(p.centerX, p.y, 5, Color.rgb(230, 220, 200), 1.2f, up = true)
             GameEvent.JUMP, GameEvent.DOUBLE_JUMP -> burst(p.centerX, p.y, 4, Color.WHITE, 1.0f, up = true)
             GameEvent.BREAK -> shake(8)
@@ -705,18 +744,28 @@ class GameRenderer(images: ImageLoader) {
             GameEvent.MEGA -> burst(p.centerX, p.y + 12f, 14, PowerRings.Ring.MEGA.color, 2.6f)
             GameEvent.ROCKET -> burst(p.centerX, p.y + 8f, 14, PowerRings.Ring.ROCKET.color, 2.6f)
             else -> Unit
-        }
+        } }
         if (g.boostTicks > 0 && g.tick % 3 == 0) burst(p.x, p.y + 4f, 1, Color.rgb(255, 170, 60), 0.6f)
         // A rocket's exhaust: a few sparks behind him (none with reduced motion: the flame is drawn still).
         if (g.rocketTicks > 0 && !reducedMotion && g.tick % 2 == 0) burst(p.x - 2f, p.y + 6f, 1, Color.rgb(255, 150, 50), 0.8f)
-        val it = particles.iterator()
-        while (it.hasNext()) {
-            val q = it.next()
-            q.x += q.vx
-            q.y += q.vy
-            q.vy -= 0.12f
-            if (--q.life <= 0) it.remove()
+        var kept = 0
+        for (i in 0 until partCount) {
+            partX[i] += partVx[i]
+            partY[i] += partVy[i]
+            partVy[i] -= 0.12f
+            if (--partLife[i] <= 0) continue
+            if (kept != i) {
+                partX[kept] = partX[i]
+                partY[kept] = partY[i]
+                partVx[kept] = partVx[i]
+                partVy[kept] = partVy[i]
+                partLife[kept] = partLife[i]
+                partColor[kept] = partColor[i]
+                partSize[kept] = partSize[i]
+            }
+            kept++
         }
+        partCount = kept
         for (i in popLife.indices) if (popLife[i] > 0) {
             popLife[i]--
             if (!reducedMotion) popY[i] += 0.5f // it rises as it fades (still with reduced motion)
@@ -737,7 +786,8 @@ class GameRenderer(images: ImageLoader) {
         repeat(if (reducedMotion) (n + 2) / 3 else n) {
             val vx = (rnd.nextFloat() - 0.5f) * 2 * speed
             val vy = if (up) rnd.nextFloat() * speed * 0.6f else (rnd.nextFloat() - 0.3f) * 2 * speed
-            particles += Particle(x, y, vx, vy, 18 + rnd.nextInt(14), color, 1.5f + rnd.nextFloat() * 1.5f)
+            val life = 18 + rnd.nextInt(14)
+            addParticle(x, y, vx, vy, life, color, 1.5f + rnd.nextFloat() * 1.5f)
         }
     }
 
@@ -976,12 +1026,20 @@ class GameRenderer(images: ImageLoader) {
             creditsLook(g)
         } else {
             creditsSectionDrawn = -1
-            val look = TileArt.forWorld(Progress.worldOf(g.stageId))
+            if (g.stageId != worldFor || worldNow < 0) {
+                // Worked out once per stage: worldOf cuts the id into a new string (#30).
+                worldFor = g.stageId
+                worldNow = Progress.worldOf(g.stageId)
+            }
+            val look = TileArt.forWorld(worldNow)
             if (theme !== look) theme = look
             val ownLook = lookOf(g)
             this.look = lookOverride ?: ownLook
             backdrop = backdropOverride ?: gameBackdrop
         }
+        // The critters' coat for this set and time, worked out as the look changes (a new stage), not when
+        // the first critter comes into view mid-run: the band is measured over a whole strip (#30).
+        darkCoat()
         drawTick = g.tick
         desertFlags.fill(false)
         bossArtDrawn = null
@@ -1887,7 +1945,7 @@ class GameRenderer(images: ImageLoader) {
                 }
                 EntityKind.TUMBLEWEED -> if (!g.tumbleGone(e)) {
                     // It turns as it rolls (left, so anticlockwise), one full turn per its own girth.
-                    val start = g.rollStart(e)
+                    val start = g.rollStartTick(e)
                     val x = Motion.tumbleX(e, g.hazardTick, start)
                     val rolled = e.x + (t - Config.TUMBLE_SIZE) / 2 - x
                     val degrees = if (reducedMotion) 0f else -rolled / (Config.TUMBLE_SIZE / 2) * 57.3f
@@ -1922,7 +1980,7 @@ class GameRenderer(images: ImageLoader) {
                 EntityKind.CRAB -> if (!g.isDefeated(e)) {
                     // The giant crab: our own art at twice its pixels (redrawn bigger, batch 15), on the sand, its claw raised
                     // before each snap. Faded while it flashes from a hit (never blinking); hearts above it.
-                    val b = g.bossBox(e)
+                    val b = g.bossBox(e, bossScratch)
                     if (drawBoss) reef.crab(c, g, e, b, if (g.boss === e) g.fightTick else -1, Flashes.bossAlpha(g.bossFlashing && fadeHitBoss))
                     if (g.boss === e) {
                         // Each dot rimmed dark (inside its radius), so it reads over the red shell it sits on.
@@ -1944,7 +2002,7 @@ class GameRenderer(images: ImageLoader) {
                 EntityKind.UFO -> if (!g.isDefeated(e)) {
                     // The giant UFO: our own art at twice its pixels, its hatch or eye glowing before
                     // each attack. Faded while it flashes from a hit (never blinking); hearts above it.
-                    val b = g.bossBox(e)
+                    val b = g.bossBox(e, bossScratch)
                     if (drawBoss) moon.ufo(c, g, b, if (g.boss === e) g.fightTick else -1, reducedMotion, Flashes.bossAlpha(g.bossFlashing && fadeHitBoss))
                     if (g.boss === e) {
                         fill.color = Color.rgb(228, 59, 68)
@@ -1966,7 +2024,7 @@ class GameRenderer(images: ImageLoader) {
                 EntityKind.PISTON -> clock.piston(c, g, e, reducedMotion)
                 EntityKind.DRUMMER -> if (!g.isDefeated(e) && drawCritters) clock.drummer(c, g, e)
                 EntityKind.CROW_KING -> if (!g.isDefeated(e)) {
-                    val b = g.bossBox(e)
+                    val b = g.bossBox(e, bossScratch)
                     if (drawBoss) clock.king(c, g, e, b, Flashes.bossAlpha(g.bossFlashing && fadeHitBoss), reducedMotion)
                     if (g.boss === e) {
                         // Issue #198: a row of dots for each phase's hearts left, stacked (phases to come
@@ -2009,7 +2067,7 @@ class GameRenderer(images: ImageLoader) {
                 EntityKind.BAT -> if (!g.isDefeated(e)) {
                     // The giant bat: our own art at twice its pixels, wings beating. It is drawn
                     // faded while it flashes from a hit (never blinking: [Flashes]); its hearts float above it.
-                    val b = g.bossBox(e)
+                    val b = g.bossBox(e, bossScratch)
                     pixel.alpha = Flashes.bossAlpha(g.bossFlashing && fadeHitBoss)
                     if (drawBoss) {
                         val frame = if ((g.tick / 8) % 2 == 0) bat1 else bat2
@@ -2031,7 +2089,7 @@ class GameRenderer(images: ImageLoader) {
                 EntityKind.STORM_EAGLE -> if (!g.isDefeated(e)) {
                     // The storm eagle: our own art at twice its pixels, wings beating. It is drawn
                     // faded while it flashes from a hit (never blinking: [Flashes]); its hearts float above it.
-                    val b = g.bossBox(e)
+                    val b = g.bossBox(e, bossScratch)
                     pixel.alpha = Flashes.bossAlpha(g.bossFlashing && fadeHitBoss)
                     if (drawBoss) {
                         val frame = if ((g.tick / 10) % 2 == 0) eagle1 else eagle2
@@ -2047,7 +2105,7 @@ class GameRenderer(images: ImageLoader) {
                 EntityKind.PHOENIX -> if (!g.isDefeated(e)) {
                     // The phoenix: our own art at twice its pixels, wings beating. It is drawn faded
                     // while it flashes from a hit (never blinking: [Flashes]); its hearts float above it.
-                    val b = g.bossBox(e)
+                    val b = g.bossBox(e, bossScratch)
                     pixel.alpha = Flashes.bossAlpha(g.bossFlashing && fadeHitBoss)
                     if (drawBoss) {
                         val frame = if ((g.tick / 10) % 2 == 0) phoenix1 else phoenix2
@@ -2063,7 +2121,7 @@ class GameRenderer(images: ImageLoader) {
                 EntityKind.VULTURE -> if (!g.isDefeated(e)) {
                     // The vulture: our own art, drawn at twice its pixels, its wings beating slowly
                     // (it soars). Faded while it flashes from a hit (never blinking); hearts above it.
-                    val b = g.bossBox(e)
+                    val b = g.bossBox(e, bossScratch)
                     pixel.alpha = Flashes.bossAlpha(g.bossFlashing && fadeHitBoss)
                     if (drawBoss) {
                         val frame = if ((g.tick / 12) % 2 == 0) "vulture1" else "vulture2"
@@ -2080,7 +2138,7 @@ class GameRenderer(images: ImageLoader) {
                     // The Giant Crow, the Great Owl and the Snow Hawk: our own art (batch 15, #164) at
                     // twice its pixels, round its box ([BossLooks]), wings beating (the hawk fastest, the
                     // owl slowest). Drawn faded (never blinking) while it flashes from a hit. Hearts above it.
-                    val b = g.bossBox(e)
+                    val b = g.bossBox(e, bossScratch)
                     val look = BossLooks.of(e.kind)
                     pixel.alpha = Flashes.bossAlpha(g.bossFlashing && fadeHitBoss)
                     if (drawBoss) {
@@ -2157,10 +2215,10 @@ class GameRenderer(images: ImageLoader) {
     private val bgCells = arrayOfNulls<Bitmap>(TileArt.BG_COLUMNS * 3)
 
     private fun drawShots(c: Canvas, g: Game) {
-        for (s in g.seedsInFlight) {
+        g.seedsInFlight.fastEach { s ->
             sprite(c, tiles, TileArt.item(EntityKind.SEEDS), 18, TileArt.TILE_COLUMNS, s.x - 2f, s.y - 2f, 10f, 10f)
         }
-        for (s in g.enemyShots) {
+        g.enemyShots.fastEach { s ->
             if (s.strike) {
                 // A storm eagle's strike: its mark, its bolt, then its crackle.
                 skyCastle.strike(c, g, s, reducedMotion)
@@ -2451,10 +2509,13 @@ class GameRenderer(images: ImageLoader) {
     private fun sunk(sink: Int) = Config.QUICKSAND_DEPTH * sink.coerceAtMost(Config.QUICKSAND_SINK_TICKS) / Config.QUICKSAND_SINK_TICKS
 
     private fun drawParticles(c: Canvas) {
-        for (q in particles) {
-            fill.color = q.color
-            fill.alpha = (255 * q.life / 30).coerceIn(0, 255)
-            c.drawRect(sx(q.x), sy(q.y + q.size), sx(q.x + q.size), sy(q.y), fill)
+        for (i in 0 until partCount) {
+            val x = partX[i]
+            val y = partY[i]
+            val size = partSize[i]
+            fill.color = partColor[i]
+            fill.alpha = (255 * partLife[i] / 30).coerceIn(0, 255)
+            c.drawRect(sx(x), sy(y + size), sx(x + size), sy(y), fill)
         }
         fill.alpha = 255
     }
@@ -2545,7 +2606,7 @@ class GameRenderer(images: ImageLoader) {
             text.textSize = HudLayout.LABEL_SIZE * hud
             text.textAlign = Paint.Align.LEFT
             hudIcon(c, TileArt.item(EntityKind.COIN), pad, pad, icon)
-            outlined(c, "${g.coinsCollected}", pad + icon + 3 * hud, pad + icon - 2 * hud)
+            outlined(c, NumberText.of(g.coinsCollected), pad + icon + 3 * hud, pad + icon - 2 * hud)
         } else if (!g.zen) {
             for (i in 0 until g.maxHearts) {
                 hudIcon(c, if (i < g.hearts) TileArt.HEART_FULL else TileArt.HEART_EMPTY, pad + i * (icon + 2 * hud), pad, icon)
@@ -2556,11 +2617,11 @@ class GameRenderer(images: ImageLoader) {
         val seedsY = if (g.zen) pad else pad + icon + 3 * hud
         if (!g.credits) {
             hudIcon(c, TileArt.item(EntityKind.SEEDS), pad, seedsY, icon)
-            outlined(c, "${g.seeds}", pad + icon + 3 * hud, seedsY + icon - 2 * hud)
+            outlined(c, NumberText.of(g.seeds), pad + icon + 3 * hud, seedsY + icon - 2 * hud)
         }
         if (!g.zen && !g.credits) {
             hudIcon(c, TileArt.item(EntityKind.COIN), pad, pad + 2 * (icon + 3 * hud), icon)
-            outlined(c, "${g.coinsCollected}", pad + icon + 3 * hud, pad + 3 * icon + 4 * hud)
+            outlined(c, NumberText.of(g.coinsCollected), pad + icon + 3 * hud, pad + 3 * icon + 4 * hud)
         }
         // Magnet, mega, rocket and rapid fire: a timer ring each, under the coins.
         drawRings(c, g, hud)
@@ -2577,8 +2638,9 @@ class GameRenderer(images: ImageLoader) {
             }
             // The feathers of the tier this run looks for (batch 27): found so far, and how many.
             if (g.featherTier > 0) {
-                val n = g.feathers.indices.count { g.featherFound(it) }
-                val label = "$n/${g.feathers.size}"
+                var n = 0
+                for (i in g.feathers.indices) if (g.featherFound(i)) n++
+                val label = featherLabel(n, g.feathers.size)
                 text.color = FeatherArt.colors(g.featherTier).fill
                 outlined(c, label, w - pad, pad + HudLayout.FEATHERS_BASELINE * hud)
                 text.color = Color.WHITE
@@ -2586,12 +2648,23 @@ class GameRenderer(images: ImageLoader) {
             }
         } else if (g.mode == Mode.REMIX) {
             val course = g.course!!
-            outlined(c, Words.remixHud(course.pieces), w - pad, pad + 9f * hud)
-            outlined(c, if (g.assist.any) "TIME ${RemixRecord.format(g.tick)}  •  ASSISTED" else "TIME ${RemixRecord.format(g.tick)}", w - pad, pad + 20f * hud)
+            outlined(c, remixHud(course.pieces), w - pad, pad + 9f * hud)
+            // "TIME 0:23.4" (RemixRecord.format), written into a reused buffer: it changes every tick (#30).
+            var k = NumberText.write("TIME ", hudChars, 0)
+            k = writeRemixTime(g.tick, hudChars, k)
+            if (g.assist.any) k = NumberText.write("  •  ASSISTED", hudChars, k)
+            outlined(c, hudChars, k, w - pad, pad + 20f * hud)
         } else {
             val best = if (g.mode == Mode.DAILY) "DAILY BEST" else "BEST"
-            outlined(c, "SCORE ${g.score}", w - pad, pad + 9f * hud)
-            outlined(c, if (g.assist.any) "$best ${g.best} • ASSISTED" else "$best ${g.best}", w - pad, pad + 20f * hud)
+            // Written into a reused buffer: the score changes all the time (#30).
+            var k = NumberText.write("SCORE ", hudChars, 0)
+            k = NumberText.write(g.score.toLong(), hudChars, k)
+            outlined(c, hudChars, k, w - pad, pad + 9f * hud)
+            k = NumberText.write(best, hudChars, 0)
+            k = NumberText.write(" ", hudChars, k)
+            k = NumberText.write(g.best.toLong(), hudChars, k)
+            if (g.assist.any) k = NumberText.write(" • ASSISTED", hudChars, k)
+            outlined(c, hudChars, k, w - pad, pad + 20f * hud)
         }
         if (demo) outlined(c, "DEMO", w - pad, pad + if (g.featherTier > 0) 50f * hud else 32f * hud)
 
@@ -2695,6 +2768,47 @@ class GameRenderer(images: ImageLoader) {
         c.drawCircle(cx, cy, r, stroke)
         c.drawLine(cx, cy, cx, cy - 0.7f * r, stroke)
         c.drawLine(cx, cy, cx + 0.55f * r, cy, stroke)
+    }
+
+    /** The HUD's text written in place (a score, a remix time): reused every frame (#30). */
+    private val hudChars = CharArray(96)
+
+    /** "n/total" for the feathers found, made once for every pair the HUD can show. */
+    private val featherLabels = Array(16) { n -> Array(16) { t -> "$n/$t" } }
+
+    private fun featherLabel(n: Int, total: Int): String = if (n in 0..15 && total in 0..15) featherLabels[n][total] else "$n/$total"
+
+    /** The remix HUD's heading, made again only when a run of another length starts. */
+    private var remixHudFor = -1
+    private var remixHudText = ""
+
+    private fun remixHud(pieces: Int): String {
+        if (pieces != remixHudFor) {
+            remixHudFor = pieces
+            remixHudText = Words.remixHud(pieces)
+        }
+        return remixHudText
+    }
+
+    /** [RemixRecord.format]'s "0:23.4" for [ticks], written into [out] from [at]; returns where it ends. */
+    private fun writeRemixTime(ticks: Int, out: CharArray, at: Int): Int {
+        val tenths = (ticks.toLong() * 10 + Config.TICKS_PER_SECOND - 1) / Config.TICKS_PER_SECOND
+        var k = NumberText.write(tenths / 600, out, at)
+        out[k++] = ':'
+        val secs = tenths / 10 % 60
+        if (secs < 10) out[k++] = '0'
+        k = NumberText.write(secs, out, k)
+        out[k++] = '.'
+        return NumberText.write(tenths % 10, out, k)
+    }
+
+    /** [outlined] for the first [count] characters of [chars]. */
+    private fun outlined(c: Canvas, chars: CharArray, count: Int, x: Float, y: Float) {
+        rim.textSize = text.textSize
+        rim.textAlign = text.textAlign
+        rim.strokeWidth = com.jaypetez.byrdman.ui.TextRim.width(text.textSize, height)
+        c.drawText(chars, 0, count, x, y, rim)
+        c.drawText(chars, 0, count, x, y, text)
     }
 
     /** Draws [s] with [text]'s size, colour and alignment, over a dark rim. */

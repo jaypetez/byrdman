@@ -263,7 +263,7 @@ class ReefPainter {
      * (its tell). [fightTick] is its fight's tick, or -1 when it is not being fought (a plain Int: a
      * nullable one would box every frame past tick 127, #299).
      */
-    fun crab(c: Canvas, g: Game, e: Entity, box: com.jaypetez.byrdman.core.Box, fightTick: Int, alpha: Int = 255) {
+    fun crab(c: Canvas, g: Game, e: Entity, box: com.jaypetez.byrdman.core.MutableBox, fightTick: Int, alpha: Int = 255) {
         val p = Motion.CRAB
         val frame = when {
             Motion.clawRaised(p, fightTick, Motion.BossShot.CLAW_HIGH) -> crabHigh

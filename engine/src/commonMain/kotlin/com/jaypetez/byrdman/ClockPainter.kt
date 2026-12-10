@@ -391,7 +391,7 @@ class ClockPainter {
      * motion), faded to [alpha] while he flashes from a hit; while he staggers between phases, a
      * steady amber glow round him and sparks that hold still (nothing flashes); his hearts above.
      */
-    fun king(c: Canvas, g: Game, e: Entity, box: Box, alpha: Int, still: Boolean) {
+    fun king(c: Canvas, g: Game, e: Entity, box: com.jaypetez.byrdman.core.MutableBox, alpha: Int, still: Boolean) {
         // Waiting at his spot after a death in phase 2 or 3, he wears the suit of the phase reached,
         // the one he wakes in (#298, DESIGN.md). In phase 3 the final track plays on through the
         // respawn too; after a phase-2 death the stage's track plays while he waits.
