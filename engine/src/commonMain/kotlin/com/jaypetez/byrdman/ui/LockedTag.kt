@@ -2,19 +2,18 @@ package com.jaypetez.byrdman.ui
 
 /**
  * Where a stage card locked behind Full Flight puts its stage number, its big lock or earned
- * stars, and its "FULL FLIGHT" tag (issue #289). Pure, so a JVM test can check that the words sit
- * inside the tag.
+ * stars, and its "ASK A GROWN-UP" tag ([FullFlightRules.TAG]; "FULL FLIGHT" until #32, issue
+ * #289). Pure, so a JVM test can check that the words sit inside the tag.
  *
- * The tag used to keep a small lock of its own at its left and leave the words what was over:
- * on a 20-unit card that was too little for "FULL FLIGHT" at the smallest text size, so the words
- * wrapped onto two lines about the old baseline, one above the tag and one below it. Now:
- * - one line across the whole tag (no small lock: the big lock above already says it), shrunk to
- *   the room but never under [TextFit.MIN_UNITS];
- * - when even that won't fit (a 4:3 screen's narrower cards, or a big TEXT SIZE), two lines,
- *   "FULL" over "FLIGHT", in a taller tag that carries the lock at its left instead of the big one;
- * - a card with earned stars (Full Flight lost after they were won) shows them where the big
- *   lock goes, so its tag is always the two-line one with its own lock, at the floor size, and
- *   the stage number moves up a little when the stars would otherwise be under [STAR_MIN].
+ * - One line across the whole tag when the words fit there at [TextFit.MIN_UNITS] or more (a
+ *   short tag; "ASK A GROWN-UP" never does on a 20-unit card).
+ * - Otherwise two lines ("ASK A" over "GROWN-UP"), each across the whole tag, shrunk to the room
+ *   but never under the floor on any card the grid makes.
+ * - The lock: the big one above the tag when it fits there at the floor size or more and no
+ *   stars take its place; otherwise a small one in the tag, left of the shorter first line.
+ * - A card with earned stars (Full Flight lost after they were won) shows them where the big
+ *   lock goes, and the stage number moves up a little when the stars would otherwise be under
+ *   [STAR_MIN].
  */
 object LockedTag {
     /** The words' asked size (units of h/100), before the player's text size. */
@@ -22,19 +21,21 @@ object LockedTag {
 
     /**
      * The tag's gap from the card's sides and foot, and the words' gap from the tag's edges (units).
-     * Small: measureText's width already holds the letters' side bearings (on the device "FULL
-     * FLIGHT" measures 5.87 of its size, its ink about 5.1), and a 20-unit card must hold it on
-     * one line at 3 units.
+     * Small: measureText's width already holds the letters' side bearings, and a 4:3 screen's
+     * 17.9-unit card must hold "GROWN-UP" on one line at the floor size.
      */
-    const val INSET = 0.6f
-    const val PAD_X = 0.3f
+    const val INSET = 0.3f
+    const val PAD_X = 0.15f
     const val PAD_Y = 0.4f
 
     /** The one-line tag's height (units). */
     const val ONE_LINE_HEIGHT = 4.8f
 
-    /** The small lock in a two-line tag (units). */
+    /** The small lock in a two-line tag, at most (units). */
     const val SMALL_LOCK = 3.6f
+
+    /** The gap between the small lock and the first line's words (units). */
+    const val LOCK_GAP = 0.4f
 
     /**
      * Per pixel of text size: how far capitals reach above the baseline (Roboto's 0.71, with fake
@@ -96,45 +97,51 @@ object LockedTag {
         val bottom = card.bottom - INSET * u
         val markTop = card.top + MARK_TOP * u
         val number = card.top + NUMBER_BASELINE * u
+        val room = right - left - 2 * PAD_X * u
 
         // One line across the whole tag, under the big lock (a card with stars has none: it takes two lines and the lock).
-        val room1 = right - left - 2 * PAD_X * u
         val tall1 = ONE_LINE_HEIGHT * u
-        val one = minOf(asked, fitted(label, asked, room1, measure), (tall1 - 2 * PAD_Y * u) / (CAP + DESCENT))
+        val one = minOf(asked, fitted(label, asked, room, measure), (tall1 - 2 * PAD_Y * u) / (CAP + DESCENT))
         if (one >= min && !stars) {
             val top = bottom - tall1
             // The capitals and the room under them, centred in the strip.
             val baseline = (top + bottom) / 2 + (CAP - DESCENT) * one / 2
             return Layout(
                 number, Button("tag", left, top, right, bottom, enabled = false), listOf(label), one, listOf(baseline),
-                (left + right) / 2, room1, 0f, 0f, 0f, markTop, maxOf(0f, minOf(LOCK * u, top - GAP * u - markTop)), bigLock = true,
+                (left + right) / 2, room, 0f, 0f, 0f, markTop, maxOf(0f, minOf(LOCK * u, top - GAP * u - markTop)), bigLock = true,
             )
         }
 
-        // Two lines, with the small lock at the tag's left; the tag may grow up to the big lock's top.
+        // Two lines, each across the whole tag; the tag may grow up to the big lock's top.
         val split = TextFit.splitAt(label)
         val first = label.substring(0, split)
         val second = label.substring(split + 1)
-        val textLeft = left + PAD_X * u + SMALL_LOCK * u + PAD_X * u
-        val room2 = right - PAD_X * u - textLeft
         // With stars the words keep to the floor size, so the stars keep their room at every TEXT SIZE.
         val want = if (stars) maxOf(SIZE * u, min) else asked
         val wider = if (measure(first, want) >= measure(second, want)) first else second
         val block = CAP + PITCH + DESCENT
         val highest = (bottom - markTop - 2 * PAD_Y * u) / block
-        // Under the floor only on a card too small to hold two lines at it (narrower than a 4:3 screen's).
-        val two = minOf(want, fitted(wider, want, room2, measure), highest)
+        val two = minOf(want, fitted(wider, want, room, measure), highest)
         val tall2 = block * two + 2 * PAD_Y * u
         val top = bottom - tall2
         val b1 = top + PAD_Y * u + CAP * two
-        val lock = minOf(SMALL_LOCK * u, tall2 - 2 * PAD_Y * u)
+        val textX = (left + right) / 2
+        // The big lock above the tag, when it fits there at a readable size and no stars take its place.
+        val markRoom = top - GAP * u - markTop
+        val big = !stars && markRoom >= min
+        // Otherwise a small lock in the tag, left of the first (shorter) line, as tall as its band allows.
+        val firstLeft = textX - TextFit.inked(measure(first, two), two) / 2
+        // Centred on the first line's capitals, kept 0.1 units inside the tag's top.
+        val lock = if (big) 0f else maxOf(0f, minOf(SMALL_LOCK * u, firstLeft - LOCK_GAP * u - (left + PAD_X * u), CAP * two + 2 * (PAD_Y - 0.1f) * u))
+        val lockLeft = if (big) 0f else firstLeft - LOCK_GAP * u - lock
+        val lockTop = if (big) 0f else b1 - CAP * two / 2 - lock / 2
         // Stars short of their size: the number and the stars move up, as far as the number may go.
-        val short = if (stars) maxOf(0f, STAR * u - (top - GAP * u - markTop)) else 0f
+        val short = if (stars) maxOf(0f, STAR * u - markRoom) else 0f
         val lift = minOf(short, (NUMBER_BASELINE - NUMBER_MIN_BASELINE) * u)
         return Layout(
             number - lift, Button("tag", left, top, right, bottom, enabled = false), listOf(first, second), two, listOf(b1, b1 + PITCH * two),
-            textLeft + room2 / 2, room2, left + PAD_X * u, top + (tall2 - lock) / 2, lock,
-            markTop - lift, maxOf(0f, minOf(LOCK * u, top - GAP * u - (markTop - lift))), bigLock = false,
+            textX, room, lockLeft, lockTop, lock,
+            markTop - lift, maxOf(0f, minOf(LOCK * u, top - GAP * u - (markTop - lift))), bigLock = big,
         )
     }
 

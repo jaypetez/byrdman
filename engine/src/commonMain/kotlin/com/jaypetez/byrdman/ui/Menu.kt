@@ -82,24 +82,27 @@ sealed class Screen {
     data class Goals(val tab: String, val page: Int = 0) : Screen()
     /**
      * The Full Flight panel: what the unlock opens, its local price, BUY / NOT NOW and RESTORE.
-     * Opened by a locked card, by Settings, or once after the last free world's boss (World 2's,
-     * [afterBoss]); never mid-run. Back (or NOT NOW) goes to [back]; buying returns there too, now
-     * unlocked, or to the furthest playable world when [back] is a map with nothing open yet.
+     * Only ever opened by passing the grown-up check (#32), which a locked card, Settings, REMIX
+     * and the glimpse's ASK A GROWN-UP lead to; never by itself, never mid-run. Back (or NOT NOW)
+     * goes to [back]; buying returns there too, now unlocked, or to the furthest playable world
+     * when [back] is a map with nothing open yet.
      */
-    data class Paywall(val back: Screen, val afterBoss: Boolean = false) : Screen()
+    data class Paywall(val back: Screen) : Screen()
     /**
-     * A short look at the first Full Flight world (#277, [Upsell]): shown once, after the first clear
-     * of the World 2 boss, just before the once-only offer ([then], that [Paywall]). It goes on by
-     * itself after [Upsell.GLIMPSE_TICKS]; a tap, SKIP or back goes on at once.
+     * A look at the first Full Flight world (#277, [Upsell]): shown once, after the first clear of
+     * the World 2 boss. It waits for a tap: ASK A GROWN-UP opens the grown-up check (and past it the
+     * Full Flight panel), anything else (a tap, SKIP or back) goes on to [then], the map. It never
+     * opens the panel by itself (#32).
      */
     data class Glimpse(val then: Screen) : Screen()
     /**
      * The grown-up check ([com.jaypetez.byrdman.ui.ParentGate]): [question], with the number typed
-     * so far ([entry]) on its keypad. Opened by BUY (Full Flight on the [Paywall], the Supporter
-     * Pack on [Support]), by Settings' RESET PROGRESS, or by its PRIVACY POLICY ([gateFor] says
-     * which). The right answer does it (starts the purchase, erases the save, or asks the activity
-     * to open the policy in a browser); a wrong one, or back, returns to [back], the screen it was
-     * opened from.
+     * so far ([entry]) on its keypad. It comes before any price (#32): every way into the [Paywall]
+     * (a locked card, Settings' Full Flight row, REMIX, the glimpse) and the [Support] screen opens
+     * it first, as do Settings' RESTORE PURCHASE, RESET PROGRESS and PRIVACY POLICY ([gateFor] says
+     * which). The right answer does it (opens the panel, asks the store to restore, erases the
+     * save, or asks the activity to open the policy in a browser); a wrong one, or back, returns
+     * to [back], the screen it was opened from.
      */
     data class ParentGate(
         val back: Screen,
@@ -107,7 +110,7 @@ sealed class Screen {
         val question: com.jaypetez.byrdman.ui.ParentGate.Question,
         val entry: String = "",
     ) : Screen() {
-        /** The check is for the Supporter Pack (from [Support]), not Full Flight. */
+        /** The check opens the Support screen, not the Full Flight one. */
         val supporter get() = gateFor == com.jaypetez.byrdman.ui.ParentGate.For.SUPPORTER
     }
     /**
@@ -118,8 +121,8 @@ sealed class Screen {
     data class Licences(val back: Screen, val page: Int = 0) : Screen()
     /**
      * "Support Byrdman": the only place the Supporter Pack is sold (real money, kept apart from the
-     * coin shop). What it holds, its local price, and BUY / NOT NOW. Opened from Settings, never
-     * mid-run; back goes to [back].
+     * coin shop). What it holds, its local price, and BUY / NOT NOW. Opened from Settings through the
+     * grown-up check (#32), never mid-run; back goes to [back].
      */
     data class Support(val back: Screen) : Screen()
     /**
@@ -157,7 +160,7 @@ data class Button(
     val enabled: Boolean = true,
     /** Text to show, when it isn't fixed by the id (settings show their value). */
     val label: String? = null,
-    /** A stage card locked behind Full Flight: drawn with a lock and "FULL FLIGHT", and a tap opens the paywall. */
+    /** A stage card locked behind Full Flight: drawn with a lock and "ASK A GROWN-UP", and a tap opens the grown-up check (#32). */
     val fullFlight: Boolean = false,
     /** A settings value row (#225): its left half steps down ([STEP_DOWN] on the id), its right half up; drawn with < and >. */
     val stepper: Boolean = false,
@@ -192,9 +195,8 @@ class Menu(
             if (value is Screen.Ending && (was !is Screen.Ending || was.step != value.step)) endingPanelAt = ticks
             // The glimpse (#277) counts from when it came up.
             if (value is Screen.Glimpse && was !is Screen.Glimpse) glimpseAt = ticks
-            // A new visit to the Full Flight screen plays its trailer from the start (#277). Back from
-            // the grown-up check it opened is the same visit: the trailer doesn't play again.
-            if (value is Screen.Paywall && value !== was && !(was is Screen.ParentGate && was.back === value)) {
+            // A new visit to the Full Flight screen plays its trailer from the start (#277).
+            if (value is Screen.Paywall && value !== was) {
                 trailerAt = ticks
                 trailerSkipped = false
             }
@@ -206,6 +208,8 @@ class Menu(
                 eraseNote = null
                 // And the privacy link's (#138): a wrong answer, or no browser to open it in.
                 linkNote = null
+                // And a wrong answer to the check before Full Flight, Support or a restore (#32).
+                rowNote = null
             }
             // A run starts with a Full Flight toast still waiting to be seen: it waits for the run's end.
             if (inRun(value) && !inRun(was)) {
@@ -259,13 +263,19 @@ class Menu(
     private fun purchaseScreen(s: Screen) = s is Screen.Paywall || s is Screen.Support || s is Screen.ParentGate && s.gateFor.purchase
 
     private fun leftPurchaseScreen() {
-        gateNote = null
         hiddenNote = purchaseNote?.takeIf(OneTimeProduct::isTransient)
         hiddenSupporterNote = supporterNote?.takeIf(OneTimeProduct::isTransient)
     }
 
-    /** The grown-up check's wrong-answer line: shown only on the purchase screen it was asked from. */
-    private var gateNote: String? = null
+    /**
+     * A wrong answer to the check before Full Flight, Support or a restore, opened from Settings
+     * (#32): the row it was opened from and what that row says now, until Settings is left.
+     * (Opened from anywhere else, a wrong answer is said in a toast: [GATE_WRONG].)
+     */
+    private var rowNote: Pair<String, String>? = null
+
+    /** What Settings' row [id] says after a wrong answer to the check it opened, or null. */
+    fun rowNote(id: String): String? = rowNote?.takeIf { it.first == id }?.second
 
     /** A transient Full Flight note from a purchase screen already left: hidden until the store says something new. */
     private var hiddenNote: String? = null
@@ -388,13 +398,13 @@ class Menu(
         private set
 
     /**
-     * The paywall's note line: a wrong answer to the grown-up check, or the store's last word. A
-     * note about one try at buying (cancelled, unavailable) is gone once the paywall is left (#213).
+     * The paywall's note line: the store's last word. A note about one try at buying (cancelled,
+     * unavailable) is gone once the paywall is left (#213).
      */
-    val paywallNote: String? get() = gateNote ?: purchaseNote?.takeUnless { it == hiddenNote }
+    val paywallNote: String? get() = purchaseNote?.takeUnless { it == hiddenNote }
 
     /** The Support screen's note line, the same way as [paywallNote]. */
-    val supportNote: String? get() = gateNote ?: supporterNote?.takeUnless { it == hiddenSupporterNote }
+    val supportNote: String? get() = supporterNote?.takeUnless { it == hiddenSupporterNote }
 
     /** The first [setFullFlight] (the stored unlock, at launch) has come: later changes are news. */
     private var purchaseKnown = false
@@ -409,15 +419,16 @@ class Menu(
     private var lapseConfirmed = false
 
     /**
-     * The paywall has been shown after the last free world's boss (World 2's; it shows there only
-     * once). Kept by the activity under the key `bossPaywallShown`, named when it followed World 1's.
+     * The glimpse has been shown after the last free world's boss (World 2's; it shows there only
+     * once). Kept by the activity under the key `bossPaywallShown`, named when a paywall followed
+     * World 1's boss (since #32 no paywall opens by itself: only the glimpse is left).
      */
     var bossPaywallShown = false
 
-    /** Called when the after-boss paywall shows, so the activity can remember it. */
+    /** Called when the after-boss glimpse shows, so the activity can remember it. */
     var onBossPaywallShown: () -> Unit = {}
 
-    /** Leaving the results on screen shows the paywall (set when a run's results arrive). */
+    /** Leaving the results on screen shows the glimpse (set when a run's results arrive). */
     private var paywallAfterResults = false
 
     /**
@@ -449,9 +460,6 @@ class Menu(
         progress.goals.retireStuck()
         purchase = state
         this.price = price
-        // The store said something new (a restore's result, a payment dropped): it replaces a wrong
-        // answer to the grown-up check on the paywall, which would otherwise hide it.
-        if (note != purchaseNote) gateNote = null
         purchaseNote = note
         // A note hidden on leaving the paywall comes back only once the store says something else.
         if (note != hiddenNote) hiddenNote = null
@@ -459,10 +467,11 @@ class Menu(
         if (news && state == Entitlement.NONE && was == Entitlement.OWNED) purchaseNotice(LAPSED)
         val s = screen
         if (unlocked && s is Screen.Paywall) screen = afterPurchase(s.back)
-        // The glimpse before the after-boss offer (#277): an unlock arriving during it skips the offer.
-        if (unlocked && s is Screen.Glimpse && s.then is Screen.Paywall) screen = afterPurchase(s.then.back)
-        // Only the Full Flight check closes: one for the Supporter Pack stays where it is.
-        if (unlocked && s is Screen.ParentGate && s.back is Screen.Paywall) screen = afterPurchase(s.back.back)
+        // The glimpse sells nothing to a player who has the worlds: it goes where it was going.
+        if (unlocked && s is Screen.Glimpse) screen = afterPurchase(s.then)
+        // Only the check before the Full Flight panel closes (nothing left to show past it): one for
+        // the Support screen, a restore or anything else stays where it is.
+        if (unlocked && s is Screen.ParentGate && s.gateFor == ParentGate.For.FULL_FLIGHT) screen = afterPurchase(s.back)
     }
 
     /**
@@ -514,19 +523,22 @@ class Menu(
     fun setSupporter(state: Entitlement, price: String? = supporterPrice, note: String? = supporterNote) {
         supporterState = state
         supporterPrice = price
-        if (note != supporterNote) gateNote = null
         supporterNote = note
         if (note != hiddenSupporterNote) hiddenSupporterNote = null
         progress.wardrobe.supporter = state == Entitlement.OWNED
-        // Bought: a check still open for it goes back to the Support screen, which says thank you.
         val s = screen
-        if (state == Entitlement.OWNED && s is Screen.ParentGate && s.supporter) screen = s.back
         // A shop looking at an item the player no longer has (refunded): back to what is worn.
         if (s is Screen.Shop && !progress.wardrobe.shown(s.item)) screen = shopOn(s.tab)
     }
 
     /** Draws the grown-up check's questions, from the first one on (tests pass their own). */
     var gateRandom: kotlin.random.Random = kotlin.random.Random.Default
+
+    /**
+     * Which questions the check asks: [ParentGate.Questions.STANDARD], unless the iOS shell sets
+     * [ParentGate.IOS_QUESTIONS] (the Kids Category review fallback, #32; standard until Apple asks).
+     */
+    var gateQuestions: ParentGate.Questions = ParentGate.Questions.STANDARD
 
     /** The last question asked, so the next try never gets the same one. */
     private var lastQuestion: ParentGate.Question? = null
@@ -605,8 +617,6 @@ class Menu(
         if (s is Screen.Ending && EndingRules.autoAdvances(s.step) && endingPanelTicks >= EndingRules.AUTO_TICKS) {
             screen = s.copy(step = s.step + 1)
         }
-        // The glimpse (#277) goes on by itself: 3 s or less.
-        if (s is Screen.Glimpse && glimpseTicks >= Upsell.GLIMPSE_TICKS) screen = s.then
         if (resumeTicks > 0) resumeTicks = (resumeTicks - n).coerceAtLeast(0)
         if (gateWaitUntil != 0L && ticks >= gateWaitUntil) {
             gateWaitUntil = 0L
@@ -647,8 +657,8 @@ class Menu(
      * (any check's, #263), or else a new one.
      */
     private fun openGate(back: Screen, gateFor: ParentGate.For): Screen.ParentGate {
-        gateNote = null
-        val q = openQuestion ?: ParentGate.next(gateRandom, lastQuestion).also {
+        rowNote = null
+        val q = openQuestion ?: ParentGate.next(gateRandom, lastQuestion, gateQuestions).also {
             lastQuestion = it
             openQuestion = it
         }
@@ -715,12 +725,18 @@ class Menu(
         erased = true
     }
 
-    /** The grown-up check was passed for this product id: the activity should open its purchase sheet. */
+    /** BUY was tapped on a panel reached through the grown-up check: the activity should open this product's purchase sheet. */
     private var buyRequested: String? = null
 
+    /** The grown-up check was passed for RESTORE PURCHASE (#32): the activity should ask the store. */
+    private var restoreRequested = false
+
+    /** True once after the grown-up check is passed for Settings' RESTORE PURCHASE (then false until it is passed again). */
+    fun takeRestoreRequest(): Boolean = restoreRequested.also { restoreRequested = false }
+
     /**
-     * True once after the grown-up check is passed for [product] (then false until it is passed
-     * again). Full Flight unless another product id is given.
+     * True once after BUY is tapped for [product] on its panel, which only the grown-up check opens
+     * (#32); then false until it is tapped again. Full Flight unless another product id is given.
      */
     fun takeBuyRequest(product: String = com.jaypetez.byrdman.billing.FullFlight.PRODUCT_ID): Boolean =
         (buyRequested == product).also { if (it) buyRequested = null }
@@ -946,10 +962,10 @@ class Menu(
     /** [tab]'s rows. The Support Byrdman row only while the Supporter Pack is on sale ([supporterOnSale]). */
     fun settingRows(tab: String): List<SettingRow> = (ROWS + debugRows).filter { it.tab == tab && (it.id != "support" || supporterOnSale) }
 
-    /** Settings' Full Flight line opens the paywall: not bought yet, and not from a paused run. */
+    /** Settings' Full Flight line opens the grown-up check (then the paywall): not bought yet, and not from a paused run. */
     private fun fullFlightRowOpens(s: Screen.Settings) = purchase == Entitlement.NONE && s.from !is Screen.Playing
 
-    /** Settings' Support Byrdman row opens its screen: only while on sale, never from a paused run. */
+    /** Settings' Support Byrdman row opens the grown-up check (then its screen): only while on sale, never from a paused run. */
     private fun supportRowOpens(s: Screen.Settings) = supporterOnSale && s.from !is Screen.Playing
 
     /** The shop's shelf for [kind]: Supporter Pack items only once owned. */
@@ -1036,8 +1052,8 @@ class Menu(
                 GoalsLayout.titleButton(u),
                 ShopLayout.titleButton(w, u),
                 DailyLayout.titleButton(u, dailyUnlocked),
-                // Without Full Flight, a purchase door (issue #220): "REMIX" with the lock and the gold
-                // FULL FLIGHT tag, never "(locked)". Once World 1 is done a tap opens the paywall.
+                // Without Full Flight, a locked door (issue #220): "REMIX" with a lock, never "(locked)".
+                // Once World 1 is done a tap opens the grown-up check (#32), never the paywall itself.
                 RemixLayout.titleButton(w, u, progress.endlessUnlocked(content.stages)).let { b ->
                     if (!FullFlightRules.open(FullFlightRules.Feature.REMIX, fullFlight)) b.copy(fullFlight = true) else b
                 },
@@ -1067,7 +1083,7 @@ class Menu(
                 val practiceTop = 40 * u + size + if (anyIron) IRON_TO_PRACTICE * u else 3 * u
                 val stageButtons = stages.flatMapIndexed { i, st ->
                     val x = w / 2 - total / 2 + i * (size + gap)
-                    // A world that needs Full Flight, without it: the card is locked (a tap opens the paywall), no Iron.
+                    // A world that needs Full Flight, without it: the card is locked (a tap opens the grown-up check, #32), no Iron.
                     val locked = !FullFlightRules.playable(st.id, fullFlight)
                     val iron = progress.ironUnlocked(st.id) && !locked
                     // Under a cleared stage: PRACTICE, on the world's one practice row ([practiceTop]).
@@ -1117,7 +1133,7 @@ class Menu(
                     )
                 } else if (s.paused) {
                     // Full Flight gone during the run (a refund seen on resume): the run plays on,
-                    // but RESTART can't start it again; QUIT leads to the paywall.
+                    // but RESTART can't start it again; QUIT goes back to the map (#32: no paywall).
                     val restartable = if (s.remix != null) {
                         !remixLocked
                     } else {
@@ -1210,8 +1226,8 @@ class Menu(
             }
             // SKIP first, so a tap on it isn't taken as the next panel.
             is Screen.Ending -> listOf(EndingRules.skipButton(w, u), EndingRules.nextButton(w, h))
-            // The glimpse (#277): SKIP first, then the whole screen (a tap anywhere goes on too).
-            is Screen.Glimpse -> listOf(Upsell.skipButton(w, u), Upsell.nextButton(w, h))
+            // The glimpse (#277): SKIP and ASK A GROWN-UP (#32) first, then the whole screen (a tap anywhere goes on too).
+            is Screen.Glimpse -> listOf(Upsell.skipButton(w, u), Upsell.askButton(w, u), Upsell.nextButton(w, h))
             is Screen.Settings -> {
                 val tabs = settingTabs
                 val tabGap = 3 * u
@@ -1227,6 +1243,8 @@ class Menu(
                     val label = when {
                         r.id == "reset" && eraseNote != null -> eraseNote
                         r.id == "privacy" && linkNote != null -> linkNote
+                        // A wrong answer to the check this row opened (#32).
+                        rowNote(r.id) != null -> rowNote(r.id)
                         r.id == "fullFlight" -> FullFlightRules.settingsLine(purchase, fullFlight)
                         r.id == "support" -> SupporterRules.settingsLine(supporterState)
                         // Opened from a paused run (#192): the run on hold keeps its hearts; say when they come.
@@ -1334,13 +1352,16 @@ class Menu(
             // The paywall: buying happens in the store (the activity); back and NOT NOW leave.
             s is Screen.Paywall -> when {
                 id == "back" || id == "notNow" -> s.back
-                // BUY asks a grown-up first; the store only opens once the check is passed.
-                id == "buy" && FullFlightRules.buyButton(price, purchase).second -> openGate(s, ParentGate.For.FULL_FLIGHT)
-                // RESTORE: the activity asks the store (as Settings' RESTORE PURCHASE); the paywall stays.
-                id == "restore" -> {
-                    gateNote = null
+                // The grown-up check came before this panel (#32): BUY opens the store's own sheet
+                // (Google Play's sign-in and Family Link approval still apply there).
+                id == "buy" && FullFlightRules.buyButton(price, purchase).second -> {
+                    buyRequested = com.jaypetez.byrdman.billing.FullFlight.PRODUCT_ID
+                    // A new try: whatever it ends in is news, even the same words as last time.
+                    hiddenNote = null
                     s
                 }
+                // RESTORE: the activity asks the store (as Settings' RESTORE PURCHASE); the paywall stays.
+                id == "restore" -> s
                 // A tap on the trailer skips it (#277): the still strip shows instead.
                 id == TRAILER -> {
                     trailerSkipped = true
@@ -1348,12 +1369,16 @@ class Menu(
                 }
                 else -> s
             }
-            // The glimpse (#277): any tap goes on to the offer.
-            s is Screen.Glimpse -> s.then
+            // The glimpse (#277): ASK A GROWN-UP opens the check (#32); any other tap goes on to the map.
+            s is Screen.Glimpse -> if (id == GLIMPSE_ASK) openGate(s.then, ParentGate.For.FULL_FLIGHT) else s.then
             // Support Byrdman: the Supporter Pack is bought here and nowhere else.
             s is Screen.Support -> when {
                 id == "back" || id == "notNow" -> s.back
-                id == "supportBuy" && SupporterRules.buyButton(supporterPrice, supporterState).second -> openGate(s, ParentGate.For.SUPPORTER)
+                id == "supportBuy" && SupporterRules.buyButton(supporterPrice, supporterState).second -> {
+                    buyRequested = com.jaypetez.byrdman.billing.SupporterPack.PRODUCT_ID
+                    hiddenSupporterNote = null
+                    s
+                }
                 else -> s
             }
             s is Screen.ParentGate -> when {
@@ -1389,17 +1414,19 @@ class Menu(
             id == "continue" && s is Screen.Results && finaleNext(s) != null -> finaleNext(s)!!
             // The credits flight (no world number of its own) goes back to the last world's map.
             id == "quit" && s is Screen.Playing && com.jaypetez.byrdman.core.Credits.isCredits(s.stageId) -> Screen.WorldMap(finalWorld)
-            // Full Flight gates: a locked card (stage, Iron, practice) opens the paywall instead.
-            // Never mid-run: from a run nothing leads to it.
-            gated != null -> Screen.Paywall(if (s is Screen.WorldMap) s else mapFor(gated))
-            id == "set:fullFlight" && s is Screen.Settings -> if (fullFlightRowOpens(s)) Screen.Paywall(s) else s
-            id == "set:support" && s is Screen.Settings -> if (supportRowOpens(s)) Screen.Support(s) else s
-            // A locked stage (Full Flight gone mid-run): no restart; quitting shows the paywall, after the run.
+            // Full Flight gates: a locked card (stage, Iron, practice) opens the grown-up check, and
+            // only past it the paywall (#32). Never mid-run: from a run nothing leads to it.
+            gated != null -> openGate(if (s is Screen.WorldMap) s else mapFor(gated), ParentGate.For.FULL_FLIGHT)
+            id == "set:fullFlight" && s is Screen.Settings -> if (fullFlightRowOpens(s)) openGate(s, ParentGate.For.FULL_FLIGHT) else s
+            id == "set:support" && s is Screen.Settings -> if (supportRowOpens(s)) openGate(s, ParentGate.For.SUPPORTER) else s
+            // RESTORE PURCHASE asks a grown-up too (#32); the activity asks the store once it is passed.
+            id == "set:restore" && s is Screen.Settings -> openGate(s, ParentGate.For.RESTORE)
+            // A locked stage (Full Flight gone mid-run): no restart; quitting goes back to its map (never the paywall, #32).
             id == "restart" && s is Screen.Playing && s.stageId != null && !FullFlightRules.playable(s.stageId, fullFlight) -> s
             id == "quit" && s is Screen.Playing && s.stageId != null && !s.daily && !com.jaypetez.byrdman.core.Bonus.isBonus(s.stageId) &&
                 !FullFlightRules.playable(s.stageId, fullFlight) ->
-                Screen.Paywall(mapFor(s.stageId))
-            // The last free world's boss's results (World 2's), left for the first time without Full Flight: the paywall, once.
+                mapFor(s.stageId)
+            // The last free world's boss's results (World 2's), left for the first time without Full Flight: the glimpse, once.
             id == "continue" && s is Screen.Results && paywallAfterResults -> bossPaywall(s)
             id == "shop" && s == Screen.Title -> shopOn(ShopLayout.TABS.first())
             id.startsWith("shop:") && s is Screen.Shop && id.removePrefix("shop:") in shopTabs -> shopOn(id.removePrefix("shop:"))
@@ -1490,12 +1517,13 @@ class Menu(
             (id == "retry" || id == "flag" || id == "toStart") && s is Screen.Playing && s.practice -> s.copy(paused = false)
             id == "again" && s is Screen.Results && s.practice != null -> s.practice.copy(paused = false)
             // Remix: the screen, its length, a new course or the best one again, and the ghost setting.
-            id == "remix" && s == Screen.Title && remixLocked -> Screen.Paywall(s)
-            // Full Flight gone while on a remix screen: no new remix run; the paywall instead.
-            id == "again" && s is Screen.Results && s.remix != null && remixLocked -> Screen.Paywall(Screen.Title)
-            // Leaving a remix (its results, or quitting it) without Full Flight: the paywall, not a remix menu that can't start.
+            // Without Full Flight REMIX opens the grown-up check (#32), and only past it the paywall.
+            id == "remix" && s == Screen.Title && remixLocked -> openGate(s, ParentGate.For.FULL_FLIGHT)
+            // Full Flight gone while on a remix screen: no new remix run; RETRY asks a grown-up, as REMIX does.
+            id == "again" && s is Screen.Results && s.remix != null && remixLocked -> openGate(Screen.Title, ParentGate.For.FULL_FLIGHT)
+            // Leaving a remix (its results, or quitting it) without Full Flight: the title, not a remix menu that can't start.
             (id == "continue" && s is Screen.Results && s.remix != null || id == "quit" && s is Screen.Playing && s.remix != null) && remixLocked ->
-                Screen.Paywall(Screen.Title)
+                Screen.Title
             id == "restart" && s is Screen.Playing && s.remix != null && remixLocked -> s
             id == "remix" && s == Screen.Title && remixOpen -> Screen.RemixMenu(lastRemixPieces)
             id.startsWith("pieces:") && s is Screen.RemixMenu ->
@@ -1568,13 +1596,15 @@ class Menu(
         return if (FullFlightRules.playable(stage, fullFlight)) null else stage
     }
 
-    /** Leaving the last free world's boss's results: the paywall (once ever), then its world's map. */
+    /**
+     * Leaving the last free world's boss's results: a look at the next world (#277, once ever), then
+     * its world's map. No paywall follows by itself (#32): the glimpse's ASK A GROWN-UP is the way.
+     */
     private fun bossPaywall(s: Screen.Results): Screen {
         paywallAfterResults = false
         bossPaywallShown = true
         onBossPaywallShown()
-        // First a short look at the next world (#277), then the offer: both once, together.
-        return Screen.Glimpse(Screen.Paywall(Screen.WorldMap(Progress.worldOf(s.result.stageId)), afterBoss = true))
+        return Screen.Glimpse(Screen.WorldMap(Progress.worldOf(s.result.stageId)))
     }
 
     /** The Android back button: pause a stage, unpause, or go up a screen. */
@@ -1589,8 +1619,8 @@ class Menu(
                 // Into the ending (batch 40), as CONTINUE.
                 finaleNext(s) != null -> finaleNext(s)!!
                 s.daily != null -> Screen.Title
-                // Without Full Flight (refunded during the run), as CONTINUE and AGAIN: the paywall.
-                s.remix != null -> if (remixLocked) Screen.Paywall(Screen.Title) else Screen.RemixMenu(s.remix.course.pieces)
+                // Without Full Flight (refunded during the run), as CONTINUE: the title (#32: never the paywall).
+                s.remix != null -> if (remixLocked) Screen.Title else Screen.RemixMenu(s.remix.course.pieces)
                 paywallAfterResults -> bossPaywall(s)
                 else -> Screen.WorldMap(Progress.worldOf(s.result.stageId))
             }
@@ -1622,10 +1652,26 @@ class Menu(
     }
 
     /**
-     * OK on the grown-up check with [s]'s entry. Right: it does what it guards (asks the activity to
-     * open the purchase sheet or the privacy policy, or erases the save) and goes back. Wrong: back, saying so there; the
-     * next try gets a new question, and [ParentGate.MISSES_BEFORE_WAIT] misses in a row make the
-     * keypad wait [ParentGate.WAIT_TICKS]. Either way the question is used up ([openQuestion]).
+     * The app went out of sight (another app, the lock screen: the activity's onStop, not onPause,
+     * which Play's own purchase sheet also causes). As [cancelConfirms], and a Full Flight or Support
+     * panel reached through the grown-up check closes onto where the check was opened (#32): the
+     * check holds for one visit, so a child handed the phone back never finds a live BUY.
+     */
+    fun leftApp() {
+        cancelConfirms()
+        when (val s = screen) {
+            is Screen.Paywall -> screen = s.back
+            is Screen.Support -> screen = s.back
+            else -> Unit
+        }
+    }
+
+    /**
+     * OK on the grown-up check with [s]'s entry. Right: it does what it guards (opens the Full Flight
+     * or Support panel, asks the activity to restore or to open the privacy policy, or erases the
+     * save). Wrong: back, saying so there; the next try gets a new question, and
+     * [ParentGate.MISSES_BEFORE_WAIT] misses in a row make the keypad wait [ParentGate.WAIT_TICKS].
+     * Either way the question is used up ([openQuestion]).
      */
     private fun answerGate(s: Screen.ParentGate): Screen {
         openQuestion = null
@@ -1635,7 +1681,19 @@ class Menu(
             onGateChanged(gateMisses, gateWaitTicksLeft)
             // Said on the screen the check was opened from, and only there (never as a store note, #213).
             when (s.gateFor) {
-                ParentGate.For.FULL_FLIGHT, ParentGate.For.SUPPORTER -> gateNote = WRONG_ANSWER
+                ParentGate.For.FULL_FLIGHT, ParentGate.For.SUPPORTER, ParentGate.For.RESTORE -> {
+                    val row = when (s.gateFor) {
+                        ParentGate.For.FULL_FLIGHT -> "fullFlight"
+                        ParentGate.For.SUPPORTER -> "support"
+                        else -> "restore"
+                    }
+                    // In Settings on the row it was opened from (no toasts there); elsewhere a toast.
+                    if (s.back is Screen.Settings) {
+                        rowNote = row to (if (s.gateFor == ParentGate.For.RESTORE) NOT_CHECKED else NOT_OPENED)
+                    } else {
+                        queueHint(GATE_WRONG)
+                    }
+                }
                 ParentGate.For.ERASE -> eraseNote = NOT_ERASED
                 // Nothing opens; the PRIVACY POLICY row says why (#138).
                 ParentGate.For.PRIVACY -> linkNote = NOT_OPENED
@@ -1647,11 +1705,10 @@ class Menu(
             onGateChanged(0, gateWaitTicksLeft)
         }
         when (s.gateFor) {
-            ParentGate.For.FULL_FLIGHT, ParentGate.For.SUPPORTER -> {
-                buyRequested = if (s.supporter) com.jaypetez.byrdman.billing.SupporterPack.PRODUCT_ID else com.jaypetez.byrdman.billing.FullFlight.PRODUCT_ID
-                // A new try: whatever it ends in is news, even the same words as last time.
-                if (s.supporter) hiddenSupporterNote = null else hiddenNote = null
-            }
+            // Past the check, and only here, the panels with a price open (#32).
+            ParentGate.For.FULL_FLIGHT -> return Screen.Paywall(s.back)
+            ParentGate.For.SUPPORTER -> return Screen.Support(s.back)
+            ParentGate.For.RESTORE -> restoreRequested = true
             ParentGate.For.ERASE -> {
                 eraseProgress()
                 eraseNote = ERASED
@@ -1814,20 +1871,20 @@ class Menu(
         const val ENDING_NEXT = "endingNext"
         const val ENDING_SKIP = "endingSkip"
 
-        /** The glimpse's buttons (#277): the whole screen, and SKIP. */
+        /** The glimpse's buttons (#277): the whole screen, SKIP, and ASK A GROWN-UP (the grown-up check, #32). */
         const val GLIMPSE_NEXT = "glimpseNext"
         const val GLIMPSE_SKIP = "glimpseSkip"
+        const val GLIMPSE_ASK = "glimpseAsk"
 
         /** The paywall trailer's box (#277): a tap skips it. */
         const val TRAILER = "trailer"
 
         /**
          * The screen went from [before] to [now] and the activity should ask the store for Full
-         * Flight's price: the paywall just opened, or the glimpse that leads into it (#277), which
-         * goes on to the paywall by itself, on a tick, where no tap would ask.
+         * Flight's price: the paywall just opened, which only the grown-up check opens (#32), so the
+         * price is never asked for before the check is passed.
          */
-        fun asksForPrice(before: Screen, now: Screen): Boolean =
-            now is Screen.Paywall && before !is Screen.Paywall || now is Screen.Glimpse && before !is Screen.Glimpse
+        fun asksForPrice(before: Screen, now: Screen): Boolean = now is Screen.Paywall && before !is Screen.Paywall
 
         /** The last world's map buttons once its boss is beaten (batch 40). */
         const val MAP_ENDING = "mapEnding"
@@ -1906,11 +1963,12 @@ class Menu(
                 it.copy(tutorialDone = false)
             },
             SettingRow("reset", "data", { "RESET PROGRESS" }) { it },
-            // Full Flight: where it stands (a tap opens the paywall when not bought), and restore.
+            // Full Flight: where it stands (a tap opens the grown-up check, then the paywall, when not
+            // bought, #32), and restore (behind the check too).
             // Their labels and taps come from the menu and the activity, not from the settings.
             SettingRow("fullFlight", "data", { "FULL FLIGHT" }) { it },
             SettingRow("restore", "data", { "RESTORE PURCHASE" }) { it },
-            // Support Byrdman: opens the one screen the Supporter Pack is sold on (no price here).
+            // Support Byrdman: opens the grown-up check, then the one screen the Supporter Pack is sold on (no price here).
             SettingRow("support", "data", { "SUPPORT BYRDMAN" }) { it },
             // About (#137, #138): the open-source licences (text in the game), and the privacy
             // policy (a web page: the grown-up check comes first). The data tab has no room left.
@@ -1931,8 +1989,11 @@ class Menu(
         const val NOTES_TOP = 95f
         const val NOTE_PITCH = 4f
 
-        /** A wrong answer to the grown-up check. */
-        const val WRONG_ANSWER = "That wasn't it. Buying needs a grown-up."
+        /** A wrong answer to the check before Full Flight, Support or a restore, opened outside Settings: a toast (#32). */
+        const val GATE_WRONG = "That wasn't it. That part is for grown-ups."
+
+        /** Settings' RESTORE PURCHASE row after a wrong answer to the check it opened (#32); Full Flight's and Support's say [NOT_OPENED]. */
+        const val NOT_CHECKED = "NOT CHECKED: IT NEEDS A GROWN-UP"
 
         /** RESET PROGRESS's row after the grown-up check erased the save (#180), and after a wrong answer. */
         const val ERASED = "PROGRESS ERASED"
@@ -1960,8 +2021,11 @@ class Menu(
         const val GATE_GAP = 2f
         const val GATE_KEYS_TOP = 54f
 
-        /** The toast when the checks clear an owned Full Flight (#218): where the way back is. */
-        const val LAPSED = "Full Flight wasn't found on this Google account. Bought it? RESTORE is in Settings."
+        /**
+         * The toast when the checks clear an owned Full Flight (#218): where the way back is. It names
+         * no product (#32: a child may be the one who sees it); RESTORE asks a grown-up first.
+         */
+        const val LAPSED = "The extra worlds weren't found on this account. A grown-up can RESTORE them in Settings."
 
         /** The Full Flight toasts kept out of runs. */
         val PURCHASE_TOASTS = setOf(com.jaypetez.byrdman.billing.FullFlight.INFO.thanks, LAPSED)

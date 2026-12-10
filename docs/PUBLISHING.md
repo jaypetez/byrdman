@@ -338,8 +338,8 @@ talk to Google Play; debug builds use a fake store and never reach Play. Before 
    response "RESPOND_NORMALLY". (2026-12-04: the owner's account, RESPOND_NORMALLY.) They buy with test cards and are never charged; test purchases
    can be refunded from Order management. Testers must install the app from the testing track's
    opt-in link (or have it installed from Play once) for billing to work.
-5. **Check on a phone:** locked worlds show "FULL FLIGHT", the paywall shows the local price, a
-   test purchase unlocks, Settings → Data → RESTORE PURCHASE finds it after a reinstall, and a
+5. **Check on a phone:** locked worlds show "ASK A GROWN-UP" and open the grown-up check, past which the paywall shows the local price (#32), a
+   test purchase unlocks, Settings → Data → RESTORE PURCHASE (after the grown-up check) finds it after a reinstall, and a
    refund in Order management clears it after three app sessions that don't find it (`OneTimeProduct.MISSES_TO_CLEAR`).
 6. **Licence key (owner step):** copy the app's base64 licence key from Play Console →
    Monetize with Play → Monetization setup → Licensing into `~/.gradle/gradle.properties` (outside the repo):
@@ -379,8 +379,8 @@ so only the product itself is new. **Owner step:**
    - Price: **$2.99 USD** base price (decided 2026-11-27, #56; off sale for launch, #132); let Play convert it for other
      countries. The app never hard-codes the price.
    - It is a one-time (non-consumable) product. **Activate** it.
-2. **Check on a phone:** Settings → Data → SUPPORT BYRDMAN shows the local price; BUY asks the
-   grown-up question; a test purchase shows the four looks in the shop (SKINS and HATS shelves,
+2. **Check on a phone:** Settings → Data → SUPPORT BYRDMAN asks the grown-up question first (#32),
+   then shows the local price; a test purchase shows the four looks in the shop (SKINS and HATS shelves,
    tagged SUPPORTER) and the thank-you in the credits; it does **not** unlock Full Flight; RESTORE
    PURCHASE finds both products after a reinstall; a refund clears it after three app sessions
    that don't find it.
@@ -499,8 +499,12 @@ longer fits as it is: the owner entered a shorter version that says how to reach
 screen and how to redeem the code. **That entered text is not in the repo yet:** next session,
 record it here with `<PROMO-CODE>` in place of the code, plus the promotion's end date and how
 many unused codes are left (none of those is secret; the codes are). **[VERIFY]** on a release
-build that the labels and paths it names (PLAY, the FULL FLIGHT cards, BUY FOR, the grown-up
-check's OK, Settings > GAME > RESTORE PURCHASE) still match.
+build that the labels and paths it names (PLAY, the ASK A GROWN-UP cards, the grown-up check's OK,
+BUY FOR, Settings > DATA > RESTORE PURCHASE) still match. **#32 changed the path** (owner step
+before the next review: update the entered text): the grown-up check now comes **before** the Full
+Flight screen, BUY FOR then opens Google Play's sheet directly, nothing opens the Full Flight
+screen after the World 2 boss by itself (its glimpse has an ASK A GROWN-UP button), and RESTORE
+PURCHASE asks the check first.
 
 - Codes: 5 single-use promo codes, made 2026-12-04 in the promotion "Play review access"
   in Play Console. The owner keeps the CSV. **Never commit a code, or paste one
@@ -514,9 +518,9 @@ rewritten; it predates the promo code, so drop its "No test account is provided"
 ```text
 No account or login is needed. Worlds 1 and 2, the first stage of World 3 (and Training, Endless and the daily challenge) are free to play. The rest of World 3, Worlds 4 to 10, the ending and remix need the one-time in-app purchase "Full Flight" (product id full_flight).
 
-To reach the purchase: on the title screen tap PLAY. On the world map, go to World 3 and tap a stage card marked FULL FLIGHT (3-2 or later; 3-1 is free) (the Full Flight screen also opens after the World 2 boss stage, 2-5, after a short look at World 3, and from the REMIX button on the title screen once World 1 is finished). On the Full Flight screen tap BUY FOR (the price). A grown-up check appears: type the answer to a two-digit sum or a times-table question on the number pad, then tap OK. Google Play's purchase sheet opens.
+To reach the purchase: on the title screen tap PLAY. On the world map, go to World 3 and tap a stage card marked ASK A GROWN-UP (3-2 or later; 3-1 is free) (the same check opens from the REMIX button on the title screen once World 1 is finished, from Settings > DATA, and from the ASK A GROWN-UP button on the short look at World 3 after the World 2 boss stage, 2-5). A grown-up check appears: type the answer to a two-digit sum or a times-table question on the number pad, then tap OK. The Full Flight screen opens: tap BUY FOR (the price). Google Play's purchase sheet opens.
 
-No test account is provided. After buying, the Full Flight locks are gone, but the worlds still open in order: finish the World 2 boss stage (2-5) to open World 3, and each world's boss opens the next. Settings > GAME > RESTORE PURCHASE finds the purchase again after a reinstall.
+No test account is provided. After buying, the Full Flight locks are gone, but the worlds still open in order: finish the World 2 boss stage (2-5) to open World 3, and each world's boss opens the next. Settings > DATA > RESTORE PURCHASE (after the grown-up check) finds the purchase again after a reinstall.
 ```
 
 ## Closed test (#144)

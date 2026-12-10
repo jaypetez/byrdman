@@ -71,7 +71,7 @@ class GoalsRenderTest {
     }
 
     /**
-     * Launch batch 07: every achievements page (#133) with some badges earned and the FULL FLIGHT
+     * Launch batch 07: every achievements page (#133) with some badges earned and the LOCKED
      * tags of a free player, the title of a fresh save (locks, no "(locked)", the REMIX door,
      * #230/#220) and after World 1, and THE END results (#172), on a phone, a 4:3 and a tablet.
      */
@@ -83,7 +83,7 @@ class GoalsRenderTest {
         val boss = requireNotNull(Progress.finalStageOf(content.stages))
         fun clear(id: String) = StageResult(id, 1000, 40, 0, 3, 1, 0, 0)
         for ((w, h, tag) in listOf(Triple(1920, 1080, ""), Triple(1440, 1080, "-4x3"), Triple(2560, 1600, "-tablet"))) {
-            // A free player: the badges of Worlds 3 to 10 wear the FULL FLIGHT tag.
+            // A free player: the badges of Worlds 3 to 10 wear the LOCKED tag (FULL FLIGHT before #32).
             fun free(pr: Progress) = Menu(content, pr).also { it.setFullFlight(false, com.jaypetez.byrdman.billing.Entitlement.NONE) }
             val menu = free(p)
             menu.press("goals")

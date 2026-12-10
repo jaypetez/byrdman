@@ -57,7 +57,12 @@ class AccessibilityRenderTest {
         "goals" to { menu(3, false, "goals") },
         "badges" to { menu(3, false, "goals", "goals:achievements") },
         "map" to { menu(2, false, "play") },
-        "paywall" to { menu(2, false, "settings", "tab:data", "set:fullFlight") },
+        "paywall" to { menu(2, false, "settings", "tab:data", "set:fullFlight").also { m ->
+            // The grown-up check comes first (#32): answered, the paywall.
+            val q = (m.screen as Screen.ParentGate).question
+            for (c in q.answer.toString()) m.press("gate:$c")
+            m.press("gate:ok")
+        } },
         "results" to {
             menu(1, false, "play", "stage:1-2").apply { finished(StageResult("1-2", 1800, 24, 1, 3, 0, 0, 500)) }
         },
@@ -217,7 +222,8 @@ class AccessibilityRenderTest {
                             if (d.top < tag.top - 0.5f || d.bottom > tag.bottom + 0.5f) bad += "$where: '${d.text}' ${d.top}..${d.bottom} outside the tag ${tag.top}..${tag.bottom}"
                             if (d.units < TextFit.MIN_UNITS - 0.01f) bad += "$where: '${d.text}' at ${d.units}u"
                         }
-                        if (!starred && t == TextSize.NORMAL && w.toFloat() / h >= 16f / 9f - 0.01f && (l.lines.size != 1 || !l.bigLock)) bad += "$where: a phone's tag is ${l.lines} (FULL FLIGHT ${renderer.menuTextWidth("FULL FLIGHT", 100f)}, FULL ${renderer.menuTextWidth("FULL", 100f)}, FLIGHT ${renderer.menuTextWidth("FLIGHT", 100f)} per 100; room ${l.room / u}u)"
+                        // A phone at the normal size: the words (ASK A over GROWN-UP since #32) under the big lock.
+                        if (!starred && t == TextSize.NORMAL && w.toFloat() / h >= 16f / 9f - 0.01f && !l.bigLock) bad += "$where: a phone's card has no big lock: ${l.lines} (GROWN-UP ${renderer.menuTextWidth("GROWN-UP", 100f)} per 100; room ${l.room / u}u)"
                     }
                 }
             }

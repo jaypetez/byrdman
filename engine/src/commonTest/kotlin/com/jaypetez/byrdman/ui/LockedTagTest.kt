@@ -6,17 +6,23 @@ import com.jaypetez.byrdman.testing.assertTrue
 import kotlin.test.Test
 
 /**
- * Issue #289: the "FULL FLIGHT" tag on a locked stage card. On a phone its words were too big for
- * the tag: they didn't fit at the smallest text size, so they wrapped onto two lines about the
- * old baseline, one above the tag and one below it. Here every card the stage grid makes, on every
- * screen shape and TEXT SIZE, must keep its words inside its tag.
+ * Issue #289: the tag on a locked stage card ("ASK A GROWN-UP" since #32, "FULL FLIGHT" before).
+ * On a phone its words were too big for the tag: they didn't fit at the smallest text size, so
+ * they wrapped onto two lines about the old baseline, one above the tag and one below it. Here
+ * every card the stage grid makes, on every screen shape and TEXT SIZE, must keep its words inside
+ * its tag, at the floor size or more, with a lock always shown.
  */
 class LockedTagTest {
     /**
      * Widths per pixel of text size, a little over what the menu paint's measureText gives on the
      * device ("FULL" 2.28, "FLIGHT" 3.34, "FULL FLIGHT" 5.87), so the test errs towards "doesn't fit".
+     * The letters of "ASK A GROWN-UP" (#32) are a little over Roboto Bold's advance widths
+     * (A 0.67, S 0.62, K 0.64, R 0.64, O 0.70, W 0.89, N 0.71, - 0.35, P 0.63).
      */
-    private val em = mapOf('F' to 0.57f, 'U' to 0.65f, 'L' to 0.54f, ' ' to 0.25f, 'I' to 0.28f, 'G' to 0.70f, 'H' to 0.70f, 'T' to 0.60f)
+    private val em = mapOf(
+        'F' to 0.57f, 'U' to 0.65f, 'L' to 0.54f, ' ' to 0.25f, 'I' to 0.28f, 'G' to 0.70f, 'H' to 0.70f, 'T' to 0.60f,
+        'A' to 0.70f, 'S' to 0.64f, 'K' to 0.68f, 'R' to 0.68f, 'O' to 0.74f, 'W' to 0.92f, 'N' to 0.72f, '-' to 0.40f, 'P' to 0.66f,
+    )
     private val measure: (String, Float) -> Float = { s, size -> s.sumOf { (em[it] ?: 0.7f).toDouble() }.toFloat() * size }
 
     /** Fake bold draws each glyph's outline stroked by up to 1/24 of the size (Skia), past what measureText says. */
@@ -81,20 +87,24 @@ class LockedTagTest {
                     if (x0 < tag.left || x1 > tag.right) bad += "$where: '$line' runs past the tag's side"
                     if (y - cap * l.size < tag.top) bad += "$where: '$line' pokes above the tag (${(tag.top - (y - cap * l.size)) / u}u)"
                     if (y + descent * l.size > tag.bottom) bad += "$where: '$line' hangs below the tag (${(y + descent * l.size - tag.bottom) / u}u)"
-                    if (l.lock > 0f && x0 < l.lockLeft + l.lock) bad += "$where: '$line' runs into the tag's lock"
+                    // The small lock sits beside the first line: a line at its height must clear it.
+                    val besideLock = y - cap * l.size < l.lockTop + l.lock && y + descent * l.size > l.lockTop
+                    if (l.lock > 0f && besideLock && x0 < l.lockLeft + l.lock) bad += "$where: '$line' runs into the tag's lock"
                 }
                 // Top to bottom: the stage number, the big lock (or the stars), the tag.
                 if (l.numberBaseline < card.top + LockedTag.NUMBER_MIN_BASELINE * u - 0.01f) bad += "$where: the number is pushed up to ${(l.numberBaseline - card.top) / u}u"
                 if (l.markTop < l.numberBaseline + 0.3f * u) bad += "$where: the big lock or stars run into the number"
                 if (l.mark > 0f && l.markTop + l.mark > tag.top) bad += "$where: the big lock or stars run into the tag"
                 if (tag.top < l.numberBaseline + LockedTag.GAP * u) bad += "$where: the tag runs up into the stage number"
+                // The small lock stays inside the tag.
+                if (l.lock > 0f && (l.lockLeft < tag.left || l.lockTop < tag.top || l.lockTop + l.lock > tag.bottom)) bad += "$where: the tag's lock pokes out of it"
                 // Every locked card shows a lock: the big one, or the tag's own (review of #294).
                 val bigLockShown = l.bigLock && !stars && l.mark >= TextFit.MIN_UNITS * u
                 if (!bigLockShown && l.lock < 2.5f * u) bad += "$where: no lock shown (big ${l.bigLock}, mark ${l.mark / u}u, tag lock ${l.lock / u}u)"
                 // Earned stars keep a readable size (review of #294: 4:3 left them under 2 units).
                 if (stars && l.mark < LockedTag.STAR_MIN * u - 0.01f) bad += "$where: stars only ${l.mark / u}u"
-                // A phone (16:9 or wider) at the normal size: one line, under the big lock.
-                if (!stars && t == TextSize.NORMAL && w / h >= 16f / 9f - 0.01f && (l.lines.size != 1 || !l.bigLock || l.mark < LockedTag.LOCK * u - 0.01f)) bad += "$where: a phone's tag is ${l.lines}"
+                // A phone (16:9 or wider) at the normal size: the words under the big lock (#32: two lines, ASK A over GROWN-UP).
+                if (!stars && t == TextSize.NORMAL && w / h >= 16f / 9f - 0.01f && (!l.bigLock || l.mark < TextFit.MIN_UNITS * u)) bad += "$where: a phone's card has no big lock (${l.lines}, mark ${l.mark / u}u)"
                 checked++
             }
         }
@@ -103,9 +113,10 @@ class LockedTagTest {
     }
 
     /**
-     * The same words' other tags (#289 siblings): a badge's FULL FLIGHT strip and the title's REMIX
-     * door. Both go through fitText, which wraps at the floor about the baseline: they must never
-     * get there, and their one line must sit inside the strip.
+     * The other locked tags (#289 siblings): a badge's strip ([FullFlightRules.BADGE_TAG], "LOCKED"
+     * since #32). It goes through fitText, which wraps at the floor about the baseline: it must
+     * never get there, and its one line must sit inside the strip. (The title's REMIX door shows
+     * only its lock since #32: no words to fit.)
      */
     @Test
     fun theOtherFullFlightTagsStayOnOneLineInsideTheirStrips_289() {
@@ -115,7 +126,7 @@ class LockedTagTest {
             val u = h / 100f
             fun check(what: String, strip: Button, room: Float, line: GoalsLayout.Line, scale: Float) {
                 val asked = TextFit.scaled(line.size, scale, u)
-                val fit = TextFit.fit(FullFlightRules.TAG, asked, room, TextFit.MIN_UNITS * u, inked)
+                val fit = TextFit.fit(FullFlightRules.BADGE_TAG, asked, room, TextFit.MIN_UNITS * u, inked)
                 val where = "${w.toInt()}x${h.toInt()} $what x$scale"
                 if (fit.second != null || fit.cut) bad += "$where: wraps (${fit.first} / ${fit.second})"
                 if (inked(fit.first, fit.size) > room) bad += "$where: ${inked(fit.first, fit.size)} wide in $room"
@@ -130,11 +141,6 @@ class LockedTagTest {
                     val room = strip.right - strip.left - (strip.bottom - strip.top) * 0.8f - 2 * u
                     check("badge ${cell.id}", strip, room, slots.tagText, t.scale)
                 }
-                val door = RemixLayout.door(RemixLayout.titleButton(w, u, enabled = true), u)
-                // As drawRemixDoor: the strip less its lock (0.85 of its height), 1.2 and 0.6 units.
-                val strip = door.tag
-                val room = strip.right - strip.left - (strip.bottom - strip.top) * 0.85f - 1.8f * u
-                check("remix door", strip, room, door.tagText, t.scale)
             }
         }
         assertTrue("${bad.size} problems:\n" + bad.distinct().take(30).joinToString("\n"), bad.isEmpty())

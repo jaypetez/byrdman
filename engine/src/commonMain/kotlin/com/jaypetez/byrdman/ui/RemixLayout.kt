@@ -11,9 +11,9 @@ object RemixLayout {
     const val GHOST_HALF = 36f
 
     /**
-     * The title's REMIX button without Full Flight, drawn as a purchase door (issue #220), like a
+     * The title's REMIX button without Full Flight, drawn as a locked door (issue #220), like a
      * locked stage card: "REMIX" at the standard [ButtonText.labelSize] in the top part, and along its foot a
-     * dark strip ([Door.tag]) with a small lock and the gold "FULL FLIGHT".
+     * dark strip ([Door.tag]) with a lock (#32: no words; "FULL FLIGHT" until then). A tap asks a grown-up.
      */
     class Door(val label: GoalsLayout.Line, val tag: Button, val tagText: GoalsLayout.Line)
 

@@ -127,3 +127,27 @@ rules: no timer, no urgency, no reward for buying, no words telling a child to b
 
 "8 MORE WORLDS" stays: Full Flight still opens World 3 (its other four stages and its boss), and
 the free line says plainly which of its stages is free.
+
+### #32: the grown-up check before any price (2026-12-10)
+
+No product name, price or "buy" on any screen a child reaches before the check (Apple Kids
+Category 1.3, decided for both platforms). Open (legal review of PR #53, ask-counsel): whether a
+child-facing ASK A GROWN-UP beside paid content is a "direct appeal" under UK DMCC Act 2024
+Sch 20 para 30 / EU UCPD Annex I pt 28; a door label such as GROWN-UPS is the fallback. Text lives in `ui/FullFlightRules`, `ui/ParentGate`,
+`ui/Upsell` and `ui/Menu`; `NoPriceBeforeGateTest` walks every screen and pins it.
+
+| Where | Before | After |
+|---|---|---|
+| Locked stage card's tag | FULL FLIGHT | ASK A / GROWN-UP (two lines) |
+| Badge tag in a locked world | FULL FLIGHT | LOCKED |
+| Title's REMIX door strip | FULL FLIGHT | a lock, no words |
+| Settings' Full Flight row (not bought) | FULL FLIGHT: SEE WHAT'S IN IT | MORE WORLDS: ASK A GROWN-UP |
+| Glimpse, second button | — | ASK A GROWN-UP |
+| Grown-up check, Full Flight / Support | Buying Full Flight costs real money. A grown-up can type the answer to go on: | The next part is for grown-ups: it is about purchases. A grown-up can type the answer to go on: |
+| Grown-up check, RESTORE PURCHASE (new) | — | This asks the store about past purchases. A grown-up can type the answer to go on: |
+| Wrong answer (toast, outside Settings) | That wasn't it. Buying needs a grown-up. (on the paywall) | That wasn't it. That part is for grown-ups. |
+| Wrong answer (Settings rows) | — | NOT OPENED: IT NEEDS A GROWN-UP / NOT CHECKED: IT NEEDS A GROWN-UP |
+| Lapsed toast | Full Flight wasn't found on this Google account. Bought it? RESTORE is in Settings. | The extra worlds weren't found on this account. A grown-up can RESTORE them in Settings. |
+| Lapsed note (Settings › DATA from launch, and the paywall; a restore that finds nothing) | Full Flight wasn't found on this Google account. | The extra worlds weren't found on this Google account. |
+| Restore kept an owned unlock despite an empty answer | Full Flight is kept for now. Full Flight wasn't found on this Google account. | The extra worlds are kept for now. The extra worlds weren't found on this Google account. |
+| Supporter Pack, the same two (dormant) | Supporter Pack wasn't found... / Supporter Pack is kept for now. ... | The supporter looks weren't found on this Google account. / Your supporter looks are kept for now. ... |
