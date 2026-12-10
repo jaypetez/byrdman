@@ -218,8 +218,9 @@ command set (#30). `:app`'s JVM tests: 91 files, only 2 import Android.
   state (flags the renderer never set keep Android's defaults). 92 of 92 screens (title, menus,
   paywall, a stage of each world, two bosses, three ending panels at 16:9, 20:9, 16:10 and 4:3)
   are pixel-identical on `byrdman_render` (`ParityShotsTest`).
-- **Zero allocation.** `RendererAllocationTest` (JVM, escape analysis off) plays six busy stages
-  and counts 0 bytes a frame after warm-up. What it took: HUD numbers from a prebuilt table or
+- **Zero allocation.** `RendererAllocationTest` (JVM, C1 only so escape analysis cannot hide a
+  per-frame allocation) plays six busy stages and counts 0 bytes a frame after warm-up; the first
+  draw-list version failed it at 336 B a frame. What it took: HUD numbers from a prebuilt table or
   written into a reused `CharArray`, particles in parallel arrays, indexed loops instead of
   iterators, the boss's box filled into a `MutableBox`, and the sim's rocks, dives and rolls keyed
   by unboxed ids (#23).
