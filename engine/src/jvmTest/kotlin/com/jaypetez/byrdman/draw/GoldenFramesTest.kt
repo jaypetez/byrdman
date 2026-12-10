@@ -8,6 +8,8 @@ import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.core.StageResult
 import com.jaypetez.byrdman.ui.Menu
+import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Progress
 import com.jaypetez.byrdman.ui.Settings
 import kotlinx.datetime.LocalDate
@@ -65,6 +67,11 @@ class GoldenFramesTest {
             val m = menu("2-5")
             m.press("play")
             m.press("stage:3-2")
+            // The grown-up check comes first (#32): answer it to reach the paywall.
+            val gate = m.screen as Screen.ParentGate
+            for (ch in gate.question.answer.toString()) m.press(ParentGate.id(ch.toString()))
+            m.press(ParentGate.id(ParentGate.OK))
+            check(m.screen is Screen.Paywall) { "paywall: ${m.screen}" }
             m.tick(5)
             r.drawMenu(c, m)
         },

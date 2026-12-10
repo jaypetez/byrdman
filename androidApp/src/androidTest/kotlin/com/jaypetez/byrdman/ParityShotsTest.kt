@@ -17,10 +17,12 @@ import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.core.StageResult
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Progress
+import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.Settings
 import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -93,6 +95,11 @@ class ParityShotsTest {
             val m = menu("2-5")
             m.press("play")
             m.press("stage:3-2")
+            // The grown-up check comes first (#32): answer it to reach the paywall.
+            val gate = m.screen
+            check(gate is Screen.ParentGate) { "gate: $gate" }
+            for (ch in gate.question.answer.toString()) m.press(ParentGate.id(ch.toString()))
+            m.press(ParentGate.id(ParentGate.OK))
             check(m.screen is Screen.Paywall) { "paywall: ${m.screen}" }
             m.tick(5)
             r.drawMenu(c, m)
@@ -133,6 +140,8 @@ class ParityShotsTest {
 
     @Test
     fun drawsEveryParityScreenOnAHardwareCanvas() {
+        // A capture tool, not a check: the aosp_atd test AVDs give no hardware-canvas frames. Run it on byrdman_render.
+        assumeTrue("run with -e parity 1", InstrumentationRegistry.getArguments().getString("parity") == "1")
         var saved = 0
         for ((w, h) in sizes) {
             val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2, HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_CPU_READ_OFTEN)

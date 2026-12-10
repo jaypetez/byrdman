@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.jaypetez.byrdman.core.Phase
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -42,6 +43,8 @@ class FrameTimeTest {
 
     @Test
     fun theBusiestStageKeepsItsFrameTime() {
+        // A measurement, not a check: an emulator's timing says nothing alone. Run it before and after on byrdman_render.
+        assumeTrue("run with -e frametime 1", InstrumentationRegistry.getArguments().getString("frametime") == "1")
         ApplicationProvider.getApplicationContext<android.content.Context>().getSharedPreferences("byrdman", 0).edit()
             .clear().putString("settings", "v=1").commit()
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
