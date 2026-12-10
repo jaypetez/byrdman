@@ -11,8 +11,9 @@ import org.junit.Test
  * safe: Play reports the purchase unacknowledged again on the next check (or refunds it after
  * three days).
  *
- * The store here reads the product's saved file at the moment `acknowledge` is called, so
- * checking only the end state (as the older tests do) can't hide a swapped order.
+ * The store here reads the product's KeyValue at the moment `acknowledge` is called, so
+ * checking only the end state (as the older tests do) can't hide a swapped order. This pins the
+ * call order, not that the write has reached disk: `PrefsKeyValue` uses `apply()` (#52).
  */
 class AcknowledgeOrderTest {
     private val saved = MemoryKeyValue()
