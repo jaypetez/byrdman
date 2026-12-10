@@ -11,4 +11,7 @@ class MemoryKeyValue : KeyValue {
     override fun putString(key: String, value: String?) {
         if (value == null) map.remove(key) else map[key] = value
     }
+
+    /** Memory is all there is: every put is already as durable as it gets. */
+    override fun flush() = true
 }

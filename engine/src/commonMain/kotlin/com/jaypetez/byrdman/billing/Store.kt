@@ -54,12 +54,24 @@ data class StorePurchase(
     val acknowledged: Boolean,
 )
 
-/** A small key-value file: SharedPreferences on the phone ([PrefsKeyValue]), a map in tests. */
+/**
+ * A small key-value file: SharedPreferences on the phone ([PrefsKeyValue]), a map in tests.
+ *
+ * A put is seen by the next get at once, but may reach storage later (on Android it is `apply()`).
+ * [flush] is the durable path, for a write that an irreversible call must not overtake (#52).
+ */
 interface KeyValue {
     fun getBoolean(key: String, default: Boolean): Boolean
     fun putBoolean(key: String, value: Boolean)
     fun getString(key: String): String?
     fun putString(key: String, value: String?)
+
+    /**
+     * Blocks until every put so far is on storage (it survives the app being killed). Returns false
+     * if that failed (callers may go on: it narrows a window, it isn't a lock). No default: each
+     * platform's store must say how its writes become durable.
+     */
+    fun flush(): Boolean
 }
 
 /**
