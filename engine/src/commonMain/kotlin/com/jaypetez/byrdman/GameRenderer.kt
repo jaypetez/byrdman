@@ -3669,7 +3669,7 @@ class GameRenderer(images: ImageLoader) {
         trailerDrawn = -1
         // #31: and only when it ends above the ASK line's capitals (a wrapped ASK line climbs into its room).
         val askTop = askFirst - PixelFont.lineHeight(ask.size) * 10 / 14
-        if (Upsell.trailerFits(y - finePitch, fineSize, u) && Upsell.TRAILER_BOTTOM * u <= askTop - 0.5f * u) drawTrailer(c, menu, w, u, Upsell.trailerTop(y - finePitch, fineSize, u))
+        if (Upsell.trailerFits(y - finePitch, fineSize, u) && Upsell.TRAILER_BOTTOM * u <= askTop) drawTrailer(c, menu, w, u, Upsell.trailerTop(y - finePitch, fineSize, u))
         text.textSize = ask.size
         outlined(c, ask.first, w / 2, askFirst)
         ask.second?.let { outlined(c, it, w / 2, askLast) }
