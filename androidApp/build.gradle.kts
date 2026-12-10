@@ -6,6 +6,9 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// checkReleaseHasNoFakeStore scans :engine's compiled classes too (#29), so its tasks must exist first.
+evaluationDependsOn(":engine")
+
 // Upload key for Google Play (PUBLISHING.md, "Signing"). Read from ~/.gradle/gradle.properties
 // or environment variables, never from the repo. Without them, a release APK stays unsigned so CI
 // and other machines still build, but an AAB (bundleRelease) fails (#262). A blank value counts as
@@ -111,17 +114,24 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
 }
 
-// The fake billing store lives only in src/debug. This fails any release build (APK or bundle)
-// whose compiled classes contain one, so a release can never ship it.
+// The fake billing store lives only in engine/src/fakes, compiled into debug builds and :engine's
+// tests. This fails any release build (APK or bundle) whose compiled classes contain one, so a release
+// can never ship it. It scans what a release compiles of ours: this module's release classes and
+// :engine's JVM classes (the billing rules moved there, #29). It also fails if it stops seeing either
+// (a class it knows from each must be among them), so a renamed task can't leave it checking nothing.
 val checkReleaseHasNoFakeStore by tasks.registering {
     description = "Fails if a fake billing store class is compiled into the release build."
     group = "verification"
-    val compiled = files(tasks.named("compileReleaseKotlin"))
+    val compiled = files(tasks.named("compileReleaseKotlin"), project(":engine").tasks.named("compileKotlinJvm"))
     inputs.files(compiled)
     doLast {
+        val all = compiled.asFileTree.files
+        val sentinels = listOf("com/jaypetez/byrdman/MainActivity.class", "com/jaypetez/byrdman/billing/FullFlight.class")
+        val unseen = sentinels.filter { s -> all.none { it.invariantSeparatorsPath.endsWith(s) } }
+        if (unseen.isNotEmpty()) throw GradleException("checkReleaseHasNoFakeStore no longer sees $unseen: it would check nothing there (#29)")
         val fakes = compiled.asFileTree.matching { include("**/*Fake*.class") }.files
         if (fakes.isNotEmpty()) throw GradleException("Release build contains fake store classes: ${fakes.map { it.name }}")
-        logger.lifecycle("Release classes: no fake store (${compiled.asFileTree.files.size} files checked).")
+        logger.lifecycle("Release classes: no fake store (${all.size} files checked, :androidApp's and :engine's).")
     }
 }
 tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
