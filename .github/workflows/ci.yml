@@ -127,7 +127,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         if: steps.paths.outputs.run == 'true'
       - name: Engine common tests on the iOS simulator
         if: steps.paths.outputs.run == 'true'
