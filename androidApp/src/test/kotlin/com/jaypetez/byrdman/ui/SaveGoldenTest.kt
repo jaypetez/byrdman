@@ -15,13 +15,17 @@ import org.junit.Test
  * Save-format goldens (issue #29, R3: the encoders move to a shared `:engine` module and must
  * write exactly what they write now). Each test encodes a fixed state ([SaveFixtures]) and compares
  * it with text captured from main before the move, then reads that text back. The "Play build"
- * tests read lines as the shipped builds wrote them: Progress version 16 is 1.0.0 (on Play's
- * internal and closed tracks), version 17 is 1.0.1 (today's main); Settings version 4 and
- * the grown-up check's and ghosts' formats are the same in both.
+ * tests read lines in the format the builds on Play write: Progress version 16 is 1.0.0,
+ * version 17 is 1.0.1 (both uploaded to Play; 17 is today's main); Settings version 4 and the
+ * grown-up check's and ghosts' formats are the same in both. Those lines are not copied from a
+ * phone: each is made by hand from the encoders at that version (see each test).
  *
  * The goldens are literals, captured once by running the encoders: never compute them here. A
  * golden that fails means a save format changed: that needs a version bump and a migration test,
- * not a new golden.
+ * not a new golden. Two exceptions come from `:core`'s level content and physics, not the
+ * encoders: the `r.` keys' par and stamp (`863/cfa63a3e`) and the `fe.` keys' stamps
+ * (`@d9212503`). A change to the levels or remix pieces moves those; then re-capture them (the
+ * saved values are re-checked against the content when read), with no version bump.
  *
  * No `java.*` here (it moves to `commonTest` with the encoders), except [ghostKeys], whose
  * [GhostStore] keys take a `java.time.LocalDate` until R3 moves them to `kotlinx-datetime`.
@@ -43,7 +47,7 @@ class SaveGoldenTest {
         "skins=classic,robin,raven", "hats=none,cap,crown", "skin=goldbyrd", "hat=crown",
         "d.last=20797", "d.streak=1", "d.top=2", "d.bday=20797", "d.best=3000", "d.paid=20790,20791,20797",
         "r.5=5400/2600/5_123_482913/863/cfa63a3e", "r.10=9900/4100/10_10_77/2715/b72183cd",
-        "ev.halloween.2026=150,15,3", "ev.winter.2026=750,0,2", "ev.hats=witch", "ev.latest=winter.2026",
+        "ev.summer.2026=30,40,2000", "ev.halloween.2026=150,15,3", "ev.winter.2026=750,0,2", "ev.hats=shades,witch", "ev.latest=winter.2026",
         "up.magnet=1", "up.mega=2", "up.rocket=3",
         "fe.1-1=31,5,0@d9212503", "fe.2-3=18,0,0@c38e7e6",
         "birds=standard,hopper,glider", "bird=glider",
@@ -83,7 +87,7 @@ class SaveGoldenTest {
     fun `each progress record encodes exactly as before`() {
         val p = SaveFixtures.richProgress()
         assertEquals(listOf("birds=standard,hopper,glider", "bird=glider"), p.birds.encode())
-        assertEquals(listOf("ev.halloween.2026=150,15,3", "ev.winter.2026=750,0,2", "ev.hats=witch", "ev.latest=winter.2026"), p.events.encode())
+        assertEquals(listOf("ev.summer.2026=30,40,2000", "ev.halloween.2026=150,15,3", "ev.winter.2026=750,0,2", "ev.hats=shades,witch", "ev.latest=winter.2026"), p.events.encode())
         assertEquals(listOf("r.5=5400/2600/5_123_482913/863/cfa63a3e", "r.10=9900/4100/10_10_77/2715/b72183cd"), p.remix.encode())
         assertEquals(listOf("fe.1-1=31,5,0@d9212503", "fe.2-3=18,0,0@c38e7e6"), p.feathers.encode())
         assertEquals(listOf("bn.1=121", "bn.3=126", "bd.1=20790/20790", "bd.3=20792/20791,20792"), p.bonus.encode())
@@ -95,6 +99,22 @@ class SaveGoldenTest {
             listOf("wallet=1234", "ach=181", "mseq=4", "pool=59", "mseed=633000", "mroll=20792", "m0=0", "mp0=2", "m1=28", "mp1=0", "m2=2", "mp2=1"),
             p.goals.encode().take(12),
         )
+    }
+
+    /**
+     * `ev.floor` (event-years forgotten to keep the save small) is set only by trimming past
+     * [EventRecord.MEMORY] event-years, so it is pinned from a saved line: where it goes (after
+     * `ev.hats`, before `ev.latest`), and that progress at or before it is dropped when read.
+     */
+    @Test
+    fun `event floor encodes exactly as before`() {
+        val line = emptyProgressGolden.replace(
+            "ev.hats=;",
+            "ev.halloween.2026=150,15,3;ev.winter.2026=750,0,2;ev.hats=witch;ev.floor=halloween.2026;ev.latest=winter.2026;",
+        )
+        val p = Progress.decode(line)
+        assertEquals(listOf("ev.winter.2026=750,0,2", "ev.hats=witch", "ev.floor=halloween.2026", "ev.latest=winter.2026"), p.events.encode())
+        assertEquals(line.replace("ev.halloween.2026=150,15,3;", ""), p.encode())
     }
 
     /** What [SaveFixtures.richProgress] holds, field by field. */
@@ -129,8 +149,9 @@ class SaveGoldenTest {
         val halloween = EventKey(SeasonEvent.HALLOWEEN, 2026)
         val winter = EventKey(SeasonEvent.WINTER, 2026)
         assertEquals(3, p.events.doneCount(halloween))
+        assertEquals(3, p.events.doneCount(EventKey(SeasonEvent.SUMMER, 2026)))
         assertEquals(listOf(750, 0, 2), (0..2).map { p.events.progress(winter, it) })
-        assertEquals(setOf("witch"), p.events.hats)
+        assertEquals(setOf("shades", "witch"), p.events.hats)
         assertEquals(winter, p.events.latest)
         assertEquals(listOf(1, 2, 3), Upgrade.entries.map { p.upgrades.level(it) })
         assertEquals(31, p.feathers.mask("1-1", 1))
@@ -150,8 +171,9 @@ class SaveGoldenTest {
     }
 
     /**
-     * A save as 1.0.1 writes it (save version 17, today's main): the rich golden, plus `run.m=5`,
-     * which 1.0.1 writes when missions were handed out during the run on hold (#292).
+     * A save in the format 1.0.1 writes (save version 17, today's main): the rich golden, which is
+     * today's encoder output, plus `run.m=5`, which 1.0.1 writes when missions were handed out
+     * during the run on hold (#292).
      */
     @Test
     fun `progress written by the 1_0_1 build (version 17) loads unchanged`() {
@@ -163,8 +185,9 @@ class SaveGoldenTest {
     }
 
     /**
-     * A save as 1.0.0 writes it (save version 16: the build on Play's internal and closed tracks,
-     * PUBLISHING.md). Written by hand in 1.0.0's key order: a mid-game player with a run on hold.
+     * A save in the format 1.0.0 writes (save version 16). Made by hand, not copied from a phone:
+     * today's key order with `v=16` and none of version 17's keys (`run.m`, the only 16 to 17
+     * change, see [Progress.VERSION]). A mid-game player with a run on hold.
      */
     private val playV16 = listOf(
         "v=16", "endless=0", "endless.pu=880",
