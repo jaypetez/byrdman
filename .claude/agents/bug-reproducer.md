@@ -36,8 +36,8 @@ job is the strongest *evidence*: a test that goes **red** on main beats any argu
    Then the blast radius: which players, how often, what they lose (a run, progress, a purchase).
 3. **Make it go red** with the smallest test in the repo's own style, from the repo root:
    - **Gameplay, physics, collision, determinism, replays**: a `:core` test on a hand-made level
-     (see `core/src/test/.../TestLevels.kt`), seeded, asserting exact values.
-     `./gradlew :core:test --tests 'com.jaypetez.byrdman.core.<Class>.<method>'`
+     (see `core/src/commonTest/.../TestLevels.kt`), seeded, asserting exact values.
+     `./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.<Class>.<method>'`
    - **Saves, migrations, entitlement, the grown-up check, menus**: an `:androidApp` JVM test with
      `MemoryKeyValue` and the fake store.
      `./gradlew :androidApp:testDebugUnitTest --tests 'com.jaypetez.byrdman.<pkg>.<Class>'`

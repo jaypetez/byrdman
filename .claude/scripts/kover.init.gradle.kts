@@ -5,7 +5,7 @@
 // Reports: core/build/reports/kover/report.xml (and html/ via :core:koverHtmlReport).
 //
 // Used by the /coverage skill. Only :core gets Kover; :androidApp is untouched. Running it changes the
-// :core:test task inputs (instrumented classes), so the next plain `:core:test` reruns the tests.
+// :core:jvmTest task inputs (instrumented classes), so the next plain `:core:jvmTest` reruns the tests.
 
 initscript {
     repositories {
@@ -19,8 +19,8 @@ initscript {
 
 allprojects {
     if (path == ":core") {
-        // Apply after the Kotlin plugin so Kover sees the JVM target.
-        pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+        // Apply after the Kotlin plugin so Kover sees the JVM target (Kover reports the jvm target of the multiplatform :core).
+        pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
             apply<kotlinx.kover.gradle.plugin.KoverGradlePlugin>()
         }
     }

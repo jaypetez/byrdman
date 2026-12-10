@@ -194,7 +194,7 @@ The plans (v2: worlds, enemies, art, screens; v3: settings, audio, tutorial, fea
 | Path (from the repo root) | What |
 |---|---|
 | `core/` | The whole game in plain Kotlin with no Android: rules, physics, levels, autopilot, replays |
-| `core/src/main/resources/levels/` | Level text: the chunk library and the stage list ([format](../core/src/main/resources/levels/README.md)) |
+| `core/levels/` | Level text: the chunk library and the stage list ([format](../core/levels/README.md)) |
 | `androidApp/` | The Android app: a `SurfaceView` that runs `core` at 60 ticks/s, draws it and turns touches into inputs |
 
 ## Playing the game in code
@@ -231,7 +231,7 @@ From a terminal:
 ## Tests
 
 ```sh
-./gradlew :core:test :androidApp:testDebugUnitTest   # JVM, about 10 s, no device needed
+./gradlew :core:jvmTest :androidApp:testDebugUnitTest   # JVM, about 10 s, no device needed
 ./gradlew :androidApp:connectedDebugAndroidTest      # on an emulator or a phone
 ```
 

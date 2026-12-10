@@ -95,7 +95,7 @@ collection or sharing carried out by such third-party code."
   pins this set on every CI run, and the exact versions the answer was read from: `billing:8.3.0`,
   `transport-backend-cct:3.1.8`, `transport-runtime:3.1.8` and `transport-api:3.0.0`.
 - **Other identifier sends (the bug class).** A grep of `androidApp/src/main`, `androidApp/src/release` and
-  `core/src/main` for `ANDROID_ID`, `Settings.Secure`, `randomUUID`, advertising id,
+  `core/src/commonMain` for `ANDROID_ID`, `Settings.Secure`, `randomUUID`, advertising id,
   `getDeviceId`, `Build.SERIAL`, `setObfuscated*`, `java.net`, `HttpURLConnection`, sockets,
   OkHttp/Retrofit, `WebView`, install referrer, Firebase installations, Wi-Fi/Bluetooth/telephony
   and `AccountManager` finds nothing after this change. The only ids that still go to Play are

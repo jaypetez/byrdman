@@ -67,6 +67,18 @@ to-do list; R2 (#28) and R3 (#29) re-run the searches before they start.
 
 ### 1.1 `:core`: portable to Kotlin/Native, with 10 small fixes
 
+**Done in R2 (#28).** `:core` is Kotlin Multiplatform (jvm, iosArm64, iosSimulatorArm64): the game in
+`commonMain`, `Cli.kt` in `jvmMain`. Rows 1 and 3-10 are swapped as below (`Bits`, `SortedFloats`,
+`sortedText()`, `floorMod`, `countOneBits`, `copyInto`, `kotlin.math.ceil`, `padStart` and
+`toUInt().toString(16)`, `concatToString`); row 2 became generated code (`generateLevelText` compiles
+`core/levels/*.txt` into `LevelText`, so iOS needs no bundle or resource loading); row 11 moved. The
+iOS compile found one more kind of difference this table missed: **`Float.toString` itself differs**
+(a tie between two shortest decimals), so every Float in the fingerprint prints through `Float.text`.
+And the sin/cos drift of §3.2 was real: the sim uses `DetMath` ([KN-MATH.md](KN-MATH.md)). The
+portable tests are in `commonTest` (test names lost their `,()#`, which Kotlin/Native rejects), with a
+common SHA-256 (`Sha256`), `JavaRandom` and `parMap`; the file, `java.time` and generator tests and the
+every-pair remix seam check stay in `jvmTest`. CI's `core-ios` job runs `commonTest` on the simulator.
+
 `:core` is 23 source files (7,649 lines) and 41 test files (14,266 lines). It imports nothing
 from Android. The JVM-only API uses found by the search below are listed here. None are deep:
 each has a direct common-Kotlin replacement. R2's iOS compile is the final check on this list,
@@ -235,6 +247,9 @@ command set (#30). `:app`'s JVM tests: 91 files, only 2 import Android.
   platforms (changing Android's numbers once, with target times and golden hashes regenerated
   together).
 - **Migration tests in `commonTest`**, so a save-version bump is tested on both platforms.
+- **Outcome (R2):** `kotlin.math` sin/cos did differ (between JVMs too), and so did `Float.toString`.
+  The fix (`DetMath`, `Float.text`) changed no JVM golden hash, target time or saved stamp, so no
+  regeneration and no migration were needed ([KN-MATH.md](KN-MATH.md)).
 
 ---
 

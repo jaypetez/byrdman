@@ -29,7 +29,7 @@ runs through ten worlds of tile-built stages and their bosses.
 You need JDK 21 and the Android SDK. From the repo root:
 
 ```sh
-./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
+./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
 ```
 
 Release builds need the maintainer's upload key and Play licence key, which are not in this repo.

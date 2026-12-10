@@ -98,7 +98,7 @@ cp C:/git/byrdman/local.properties "$WT/"
 git -C "$WT" status --porcelain            # must be empty apart from local.properties (ignored)
 cd "$WT"
 grep -E '^val appVersion(Name|Upload)' androidApp/build.gradle.kts   # must give VERSION and CODE
-./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:bundleRelease
+./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:bundleRelease
 ```
 
 Expect `Release classes: no fake store (...)` in the output and the bundle at

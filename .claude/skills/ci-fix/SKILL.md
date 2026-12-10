@@ -2,7 +2,7 @@
 name: ci-fix
 description: |
   Diagnose and fix a failing byrdman gate: a red `ci` run, or the same gates failing
-  locally (`:core:test`, `:androidApp:testDebugUnitTest`, `:androidApp:assembleDebug`, `:androidApp:lintDebug`, R8
+  locally (`:core:jvmTest`, `:androidApp:testDebugUnitTest`, `:androidApp:assembleDebug`, `:androidApp:lintDebug`, R8
   release build, the device suite). Matches a known-failure table first, then fixes the earliest
   failure, re-runs the gate and reports. Does not commit.
 
@@ -67,13 +67,13 @@ date; the reds were local gates and device runs, which use the same Gradle tasks
 ## 3. If nothing matches
 
 **Think carefully** before editing. Read the failing test and the code it covers; for `:core`,
-reproduce with the narrowest command (`./gradlew :core:test --tests '<Class>.<method>'`), and
+reproduce with the narrowest command (`./gradlew :core:jvmTest --tests '<Class>.<method>'`), and
 check what changed: `git log --oneline -5 -- <file>`, `git diff origin/main...HEAD -- <file>`.
 
 ## 4. Fix and verify
 
 - Fix the **earliest** failure only, minimally. Rerun that task, then the full gate line:
-  `./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`, and count the
+  `./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`, and count the
   tests from the XMLs (0 is a failure).
 - **Never mask an error**: no `@Ignore`, no loosened assertion, no lint suppression, no
   `continue-on-error`, no lowered timeout bar. Change a test only when its expectation was wrong,

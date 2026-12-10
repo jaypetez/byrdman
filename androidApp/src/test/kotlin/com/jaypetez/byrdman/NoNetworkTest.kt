@@ -14,7 +14,7 @@ import java.io.File
  * `HttpURLConnection` or `Settings.Secure.ANDROID_ID` in our sources would still pass it.
  *
  * This scans every Kotlin and Java source that ships (`androidApp/src/main`, `androidApp/src/release`,
- * `core/src/main`) for network, identifier, reflection and link-out APIs, and the shipped
+ * `core/src/commonMain` and `jvmMain`) for network, identifier, reflection and link-out APIs, and the shipped
  * resources and build scripts for web addresses. Comments are skipped, so a line explaining why we
  * don't use one is fine. Each allowed use is one pattern on one line of one file ([allowed]): the
  * privacy policy's address and its gated browser opener ([com.jaypetez.byrdman.ui.PrivacyLink],
@@ -78,10 +78,10 @@ class NoNetworkTest {
     /** The repo root: Gradle runs the app's unit tests from androidApp/. */
     private fun moduleRoot(): File =
         listOf(File(".."), File(".")).map { it.absoluteFile.normalize() }
-            .first { File(it, "androidApp/src/main").isDirectory && File(it, "core/src/main").isDirectory }
+            .first { File(it, "androidApp/src/main").isDirectory && File(it, "core/src/commonMain").isDirectory }
 
     /**
-     * Every source file that ships: app main and release, and core main. A root that is missing or
+     * Every source file that ships: app main and release, and core's commonMain and jvmMain. A root that is missing or
      * holds no sources fails, so a renamed source set can't drop out of the scan unnoticed.
      */
     internal fun sources(root: File): List<File> =
@@ -328,7 +328,7 @@ class NoNetworkTest {
     }
 
     private companion object {
-        val SOURCE_ROOTS = listOf("androidApp/src/main", "androidApp/src/release", "core/src/main")
+        val SOURCE_ROOTS = listOf("androidApp/src/main", "androidApp/src/release", "core/src/commonMain", "core/src/jvmMain")
         val ADDRESS = Regex("https?://[^\\s\"'<>\\\\]*")
         const val WEB = "a web address"
         const val LINK_OUT = "a link-out or off-app send (intent, share, mail, store)"

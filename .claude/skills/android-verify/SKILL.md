@@ -1,6 +1,6 @@
 ---
 name: android-verify
-description: "Verify a byrdman change, cheapest check first: one :core test, :core:test, app unit tests, assemble + lint, then device tests on a leased emulator; prove new tests fail without the change; count tests from the XML; release smoke (throwaway key); known flakes. Use for any change to the game (core/, androidApp/, docs/, store/), before /batch-pr's gates, or when asked to 'verify', 'test this', 'prove it works'."
+description: "Verify a byrdman change, cheapest check first: one :core test, :core:jvmTest, app unit tests, assemble + lint, then device tests on a leased emulator; prove new tests fail without the change; count tests from the XML; release smoke (throwaway key); known flakes. Use for any change to the game (core/, androidApp/, docs/, store/), before /batch-pr's gates, or when asked to 'verify', 'test this', 'prove it works'."
 allowed-tools: Bash, PowerShell, Read, Grep, Glob
 ---
 
@@ -17,10 +17,10 @@ use only the emulator serial you leased. The git-guard hook refuses most of thes
 
 | Rung | Command | When |
 | --- | --- | --- |
-| 1 | `./gradlew :core:test --tests 'com.jaypetez.byrdman.core.<Class>'` | While fixing; seconds |
-| 2 | `./gradlew :core:test` | The sim changed |
+| 1 | `./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.<Class>'` | While fixing; seconds |
+| 2 | `./gradlew :core:jvmTest` | The sim changed |
 | 3 | `./gradlew :androidApp:testDebugUnitTest` | `:androidApp` changed |
-| 4 | `./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug` | The gate (CI runs exactly this) |
+| 4 | `./gradlew :core:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug` | The gate (CI runs exactly this) |
 | 5 | `ANDROID_SERIAL=<leased> ./gradlew :androidApp:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` | Device; once, on the final head |
 
 Climb only as far as the change needs, then run rung 4 (and 5 for any `:androidApp` change) once
@@ -35,7 +35,7 @@ Gradle says BUILD SUCCESSFUL when nothing ran (a filter that matched nothing, a 
 install). Read the numbers:
 
 ```bash
-grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' core/build/test-results/test/*.xml
+grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' core/build/test-results/jvmTest/*.xml
 grep -ho 'tests="[0-9]*"[^>]*failures="[0-9]*"' androidApp/build/test-results/testDebugUnitTest/*.xml
 grep -rho 'tests="[0-9]*" failures="[0-9]*"' androidApp/build/outputs/androidTest-results/connected
 ```
@@ -48,10 +48,10 @@ A green test is evidence only if it can go red. Before claiming it protects some
 plant the fault it should catch, run rung 1, see it **fail for the right reason**, restore:
 
 ```bash
-# e.g. break the rule in core/src/main/kotlin/.../Game.kt, then:
-./gradlew :core:test --tests 'com.jaypetez.byrdman.core.<NewTest>'   # must FAIL
-git restore core/src/main/kotlin/com/jaypetez/byrdman/core/Game.kt
-./gradlew :core:test --tests 'com.jaypetez.byrdman.core.<NewTest>'   # green again
+# e.g. break the rule in core/src/commonMain/kotlin/.../Game.kt, then:
+./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.<NewTest>'   # must FAIL
+git restore core/src/commonMain/kotlin/com/jaypetez/byrdman/core/Game.kt
+./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.<NewTest>'   # green again
 ```
 
 Or run the new test on the parent commit in a scratch worktree. Check `git status`

@@ -72,7 +72,7 @@ gh issue comment <N> --repo jaypetez/byrdman --body-file "$SCRATCH/audit-<N>.md"
 
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
-| 1 | ... | done | `core/src/main/.../Game.kt:120`, `GameTest.kt:88` |
+| 1 | ... | done | `core/src/commonMain/.../Game.kt:120`, `GameTest.kt:88` |
 | 2 | ... | in flight | PR #M (`polish/NN-topic`) |
 | 3 | ... | missing | - |
 

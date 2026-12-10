@@ -52,7 +52,7 @@ Run these reads concurrently (they're independent):
 
 The single most valuable section is **Failed attempts**. Be specific and brutally honest:
 - Useless: "tried adding logging".
-- Actionable: "tried resetting `vy` in `core/src/main/kotlin/com/jaypetez/byrdman/core/Motion.kt:88` on landing. `GameTest.jumpBufferedOnLanding` still red: the buffer is consumed a tick earlier in `Game.step`. Reverted in commit abc123."
+- Actionable: "tried resetting `vy` in `core/src/commonMain/kotlin/com/jaypetez/byrdman/core/Motion.kt:88` on landing. `GameTest.jumpBufferedOnLanding` still red: the buffer is consumed a tick earlier in `Game.step`. Reverted in commit abc123."
 
 If you don't know why something failed, say so — "tried X, test still red, root cause unknown" is better than fabricating an explanation. The new session needs to know what *not* to repeat, and why, so it can route around it.
 
@@ -89,13 +89,13 @@ Use this exact structure. If a section genuinely has nothing in it, write `_(non
 {{Anything the user needs to decide, or that's unresolved. Forks in the road. Ambiguities in the spec (DESIGN.md, the roadmap item or the v4 issue). _(none)_ if nothing.}}
 
 ## Next step
-{{One concrete next action. Not "continue working on X" — "open `core/src/main/kotlin/com/jaypetez/byrdman/core/Game.kt`, find `step()`, and consume the jump buffer after the landing check". Specific enough to execute.}}
+{{One concrete next action. Not "continue working on X" — "open `core/src/commonMain/kotlin/com/jaypetez/byrdman/core/Game.kt`, find `step()`, and consume the jump buffer after the landing check". Specific enough to execute.}}
 
 ## Useful context the next session won't have
 {{What did you learn this session that isn't obvious from the code or git history? Quirks discovered, dead ends ruled out for reasons not visible in commits, conversation decisions ("user said don't bother with X"), gotchas. This is the part that prevents the next session from rediscovering the same things the hard way.}}
 
 ## Suggested skills
-{{Which skills the next session should reach for first, and why — e.g. "`/android-verify`: rung 1 is `./gradlew :core:test --tests 'com.jaypetez.byrdman.core.GameTest'`, already red", "`/batch-pr`: resume from `.batch-state.md`, step 6, three threads open". _(none)_ if nothing obvious.}}
+{{Which skills the next session should reach for first, and why — e.g. "`/android-verify`: rung 1 is `./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.GameTest'`, already red", "`/batch-pr`: resume from `.batch-state.md`, step 6, three threads open". _(none)_ if nothing obvious.}}
 ```
 
 **Link, don't copy.** Anything already recorded in another artifact (the issue body, `DESIGN.md`, `ROADMAP.md`, a PR description, `.batch-state.md`, a commit message, a diff) gets referenced by path, URL or `#N`, not restated. The handoff carries only what lives nowhere else.
