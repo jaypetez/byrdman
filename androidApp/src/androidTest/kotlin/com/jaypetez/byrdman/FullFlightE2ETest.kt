@@ -200,6 +200,32 @@ class FullFlightE2ETest {
         assertTrue(unlocked())
     }
 
+    /**
+     * The check is good for one visit (#32, review of PR 53): paused only (Play's purchase sheet
+     * over the game) the paywall stays; out of sight (stopped) it closes onto where it came from.
+     */
+    @Test
+    fun paywallThroughTheCheck_staysWhenPaused_closesWhenStopped() {
+        launch()
+        openWorld3()
+        openPaywallFromTheCard()
+        val back = Screen.WorldMap(3)
+
+        // Paused, not stopped: what Play's purchase sheet does. The panel stays.
+        scenario.moveToState(Lifecycle.State.STARTED)
+        assertEquals("paused under a purchase sheet: the paywall stays", Screen.Paywall(back), screen())
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        assertEquals("resumed: still the paywall", Screen.Paywall(back), screen())
+
+        // Stopped (home, another app, the screen off): the visit is over.
+        scenario.moveToState(Lifecycle.State.CREATED)
+        assertEquals("stopped: the paywall closes onto where it came from", back, screen())
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        waitFor("back in front, on the map", 3_000) { screen() == back }
+        tap("stage:3-2")
+        waitFor("the locked card asks the check again", 3_000) { screen() is Screen.ParentGate }
+    }
+
     @Test
     fun gate_backThenReopen_asksTheSameQuestion_andCountsNoMiss() {
         // #263: leaving the grown-up check with the phone's Back and opening it again must not
