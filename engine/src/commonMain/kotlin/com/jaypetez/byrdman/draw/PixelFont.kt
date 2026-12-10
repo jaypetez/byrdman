@@ -203,6 +203,9 @@ object PixelFont {
     /** The text size that draws at [scale] exactly. */
     fun sizeOf(scale: Int): Float = scale * EM
 
+    /** A line's height as drawn at [size]: capitals and the rim above the baseline, descenders and the rim below. */
+    fun lineHeight(size: Float): Float = ((CAP + 1 + DESCENT + 1) * scaleOf(size)).toFloat()
+
     /** The smallest text size at least [min] tall when drawn: [min] rounded up to a whole scale (#16's floors). */
     fun atLeast(min: Float): Float = sizeOf(maxOf(1, ceil(min / EM - 1e-4f).toInt()))
 
@@ -312,6 +315,47 @@ object PixelFont {
         }
         copy(glyph, paint, paint.color)
         glyphs(list, face, text, start, count, left, base, s, rim, list.paint(glyph))
+    }
+
+    /**
+     * The ink box (left, top, right, bottom into [out]) [draw] fills for the same text: the glyphs' own
+     * pixels, grown by the rim for a stroked paint. False when nothing would be drawn (spaces only).
+     */
+    fun box(text: CharArray, start: Int, count: Int, x: Float, y: Float, paint: Paint, out: FloatArray): Boolean {
+        val face = faceOf(paint)
+        val s = scaleOf(paint.textSize)
+        val wide = advance(face, text, start, count) * s
+        val left0 = when (paint.textAlign) {
+            Paint.Align.CENTER -> x - wide / 2f
+            Paint.Align.RIGHT -> x - wide
+            Paint.Align.LEFT -> x
+        }
+        val g = if (paint.style != Paint.Style.FILL) 1 else 0
+        var pen = floor(left0 + 0.5f)
+        val base = floor(y + 0.5f)
+        var l = Float.MAX_VALUE
+        var t = Float.MAX_VALUE
+        var r = -Float.MAX_VALUE
+        var b = -Float.MAX_VALUE
+        for (k in start until start + count) {
+            val cp = map(text[k])
+            if (cp < 0) continue
+            var i = face.index(cp)
+            if (i < 0) i = face.index(FALLBACK.code)
+            if (face.h[i] > 0) {
+                l = minOf(l, pen + (face.left[i] - g) * s)
+                r = maxOf(r, pen + (face.left[i] + face.w[i] + g) * s)
+                t = minOf(t, base - (face.top[i] + g) * s)
+                b = maxOf(b, base + (face.h[i] - face.top[i] + g) * s)
+            }
+            pen += face.advance[i] * s
+        }
+        if (l > r) return false
+        out[0] = l
+        out[1] = t
+        out[2] = r
+        out[3] = b
+        return true
     }
 
     /** Sets [to] to draw [paint]'s glyphs in [color] (each only when it changed, so an unchanged paint is recorded once). */

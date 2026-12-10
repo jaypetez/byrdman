@@ -30,7 +30,14 @@ object TextFit {
     const val MIN_UNITS = 3f
 
     /** From one wrapped line's baseline to the next, as a share of the text size. */
-    const val LINE_GAP = 1.15f
+    const val LINE_GAP = 1.25f
+
+    /**
+     * From one line's baseline to the next at [size] as drawn (#31): [LINE_GAP] of the size, or the pixel
+     * font's line (capitals, descenders and the rim each side) and a font pixel more, whichever is more
+     * (a size rounded up to its whole scale draws taller than [LINE_GAP] allows).
+     */
+    fun pitch(size: Float): Float = maxOf(size * LINE_GAP, PixelFont.lineHeight(size) + PixelFont.scaleOf(size))
 
     /**
      * A line [wide] pixels across by measureText, at [size] pixels, as wide as it is inked. The pixel font's

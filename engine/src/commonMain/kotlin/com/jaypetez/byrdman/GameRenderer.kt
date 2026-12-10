@@ -3622,7 +3622,11 @@ class GameRenderer(images: ImageLoader) {
         outlined(c, "FULL FLIGHT", w / 2, 15 * u)
         // Under RESTORE (top right): what it is for.
         // Room to the screen edge (but a unit): the pixel font's floor size (#31) is wider than 30 units.
-        fitText(c, FullFlightRules.RESTORE_CAPTION, w - 19 * u, 19.5f * u, 36 * u, 2.8f * u, rimmed = true)
+        // Too wide even so: two lines downwards, clear of the button above.
+        val caption = TextFit.fit(FullFlightRules.RESTORE_CAPTION, menuSize(2.8f * u), 36 * u, PixelFont.atLeast(TextFit.MIN_UNITS * u), measureInked)
+        text.textSize = caption.size
+        outlined(c, caption.first, w - 19 * u, 19.5f * u)
+        caption.second?.let { outlined(c, it, w - 19 * u, 19.5f * u + TextFit.pitch(caption.size)) }
         val more = paywallWorlds(menu)
         text.color = Color.rgb(255, 214, 92)
         fitText(c, "${more.size} MORE WORLDS", w / 2, 24 * u, w - 8 * u, 6 * u, rimmed = true)
@@ -3631,16 +3635,31 @@ class GameRenderer(images: ImageLoader) {
         // bigger TEXT SIZE (#146) the lines step further apart, and the fine print under them is
         // wrapped at its own size rather than shrunk; the bird stands aside when it needs the room.
         val worldSize = menuSize(FullFlightRules.WORLD_LIST_SIZE * u)
-        val worldPitch = maxOf(FullFlightRules.WORLD_LIST_PITCH * u, worldSize * TextFit.LINE_GAP)
-        var y = 29.5f * u
+        val worldPitch = maxOf(FullFlightRules.WORLD_LIST_PITCH * u, TextFit.pitch(worldSize))
+        // A caption wrapped onto two lines (#31) may reach the list's first line: the list starts under it.
+        val captionBottom = if (caption.second == null) 0f else 19.5f * u + TextFit.pitch(caption.size) + PixelFont.lineHeight(caption.size) * 4 / 14
+        var y = maxOf(29.5f * u, captionBottom + PixelFont.lineHeight(worldSize) * 10 / 14 + 0.5f * u)
+        // #31: a line too wide at the floor takes two, stacked (never wrapped around its baseline into the next).
         for (line in paywallWorldLines) {
-            fitText(c, line, w / 2, y, w - 8 * u, FullFlightRules.WORLD_LIST_SIZE * u, rimmed = true)
+            val f = TextFit.fit(line, worldSize, w - 8 * u, PixelFont.atLeast(TextFit.MIN_UNITS * u), measureInked)
+            text.textSize = f.size
+            outlined(c, f.first, w / 2, y)
+            if (recordFits) recordFit(f.first, TextFit.inked(text.measureText(f.first), f.size), w - 8 * u, f.size, w / 2, y)
+            y += worldPitch
+            val second = f.second ?: continue
+            outlined(c, second, w / 2, y)
             y += worldPitch
         }
-        val start = maxOf(39.5f * u, y - worldPitch + maxOf(4.5f * u, menuSize(FullFlightRules.FINE_PRINT_SIZE * u) * TextFit.LINE_GAP) + 1f * u)
-        val fine = paywallFinePrint(w - 8 * u, u, start)
+        val start = maxOf(39.5f * u, y - worldPitch + maxOf(4.5f * u, TextFit.pitch(menuSize(FullFlightRules.FINE_PRINT_SIZE * u))) + 1f * u)
+        // #31: the ASK line sits over the price line, as many lines as it takes at its size; the fine print ends above it.
+        val priceSize = menuSize(4.2f * u)
+        val ask = TextFit.fit(FullFlightRules.ASK_LINE, menuSize(FullFlightRules.FINE_PRINT_SIZE * u), w - 8 * u, PixelFont.atLeast(TextFit.MIN_UNITS * u), measureInked)
+        val askPitch = TextFit.pitch(ask.size)
+        val askLast = minOf(68.5f * u, 75 * u - PixelFont.lineHeight(priceSize) * 10 / 14 - PixelFont.lineHeight(ask.size) * 4 / 14 - 0.6f * u)
+        val askFirst = askLast - (ask.lines - 1) * askPitch
+        val fine = paywallFinePrint(w - 8 * u, u, start, askFirst - PixelFont.lineHeight(ask.size) * 10 / 14 - 1f * u)
         val fineSize = finePrintFit
-        val finePitch = maxOf(4.5f * u, fineSize * TextFit.LINE_GAP)
+        val finePitch = maxOf(4.5f * u, TextFit.pitch(fineSize))
         y = start
         for (line in fine) {
             fitText(c, line, w / 2, y, w - 8 * u, fineSize, rimmed = true, scaled = false)
@@ -3648,8 +3667,13 @@ class GameRenderer(images: ImageLoader) {
         }
         // The trailer (#277) where the bird stood, under the fine print, when it leaves the room; else neither.
         trailerDrawn = -1
-        if (Upsell.trailerFits(y - finePitch, fineSize, u)) drawTrailer(c, menu, w, u, Upsell.trailerTop(y - finePitch, fineSize, u))
-        fitText(c, FullFlightRules.ASK_LINE, w / 2, 68.5f * u, w - 8 * u, FullFlightRules.FINE_PRINT_SIZE * u, rimmed = true)
+        // #31: and only when it ends above the ASK line's capitals (a wrapped ASK line climbs into its room).
+        val askTop = askFirst - PixelFont.lineHeight(ask.size) * 10 / 14
+        if (Upsell.trailerFits(y - finePitch, fineSize, u) && Upsell.TRAILER_BOTTOM * u <= askTop - 0.5f * u) drawTrailer(c, menu, w, u, Upsell.trailerTop(y - finePitch, fineSize, u))
+        text.textSize = ask.size
+        outlined(c, ask.first, w / 2, askFirst)
+        ask.second?.let { outlined(c, it, w / 2, askLast) }
+        if (recordFits) recordFit(FullFlightRules.ASK_LINE, TextFit.inked(text.measureText(ask.first), ask.size), w - 8 * u, ask.size, w / 2, askFirst)
         text.color = Color.rgb(255, 214, 92)
         fitText(c, FullFlightRules.priceLine(menu.price), w / 2, 75 * u, w - 8 * u, 4.2f * u, rimmed = true)
         text.color = Color.WHITE
@@ -3789,32 +3813,41 @@ class GameRenderer(images: ImageLoader) {
      * one-time-purchase line. Its size is left in [finePrintFit]. Made again only when the room,
      * size or start changes.
      */
-    private fun paywallFinePrint(room: Float, u: Float, start: Float): List<String> {
+    private fun paywallFinePrint(room: Float, u: Float, start: Float, bottom: Float): List<String> {
         val asked = menuSize(FullFlightRules.FINE_PRINT_SIZE * u)
-        if (finePrintRoom == room && finePrintSize == asked && finePrintStart == start) return finePrint
+        if (finePrintRoom == room && finePrintSize == asked && finePrintStart == start && finePrintBottom == bottom) return finePrint
         val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
-        // The last baseline may come down to the ASK line's tops less a gap.
-        val last = 68.5f * u - menuSize(FullFlightRules.FINE_PRINT_SIZE * u) * 0.75f - 1.2f * u
+        // The last line's descenders may come down to [bottom] (the ASK line's tops less a gap).
+        val last = bottom
         var s = asked
+        // #31: at the floor, if the three still don't fit, the order line goes (the map shows it too), then the
+        // line of what Full Flight holds (the title and the world list say it): the free line always stays.
+        var parts = listOf(FullFlightRules.WHAT_LINE, paywallFreeLine, FullFlightRules.ORDER_LINE)
         while (true) {
             text.textSize = s
-            finePrint = listOf(FullFlightRules.WHAT_LINE, paywallFreeLine, FullFlightRules.ORDER_LINE)
-                .flatMap { GoalsLayout.wrap(it, room, 2) { t -> text.measureText(t) } }
-            val pitch = maxOf(4.5f * u, s * TextFit.LINE_GAP)
-            val fits = finePrint.all { text.measureText(it) <= room } && start + (finePrint.size - 1) * pitch + 0.2f * s <= last
-            if (fits || s <= floor) break
-            s = maxOf(floor, s * 0.95f)
+            finePrint = parts.flatMap { GoalsLayout.wrap(it, room, 3) { t -> text.measureText(t) } }
+            val pitch = maxOf(4.5f * u, TextFit.pitch(s))
+            val fits = finePrint.all { text.measureText(it) <= room } && start + (finePrint.size - 1) * pitch + PixelFont.lineHeight(s) * 4 / 14 <= last
+            if (fits) break
+            if (s <= floor) {
+                if (parts.size == 3) { parts = parts.dropLast(1); continue }
+                if (parts.size == 2) { parts = parts.drop(1); continue }
+                break
+            }
+            s = maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(s) - 1)))
         }
         finePrintFit = s
         finePrintRoom = room
         finePrintSize = asked
         finePrintStart = start
+        finePrintBottom = bottom
         return finePrint
     }
     private var finePrint: List<String> = emptyList()
     private var finePrintRoom = -1f
     private var finePrintSize = -1f
     private var finePrintStart = -1f
+    private var finePrintBottom = -1f
     private var finePrintFit = 0f
 
     private fun paywallWorlds(menu: Menu): List<Int> {
@@ -3934,28 +3967,102 @@ class GameRenderer(images: ImageLoader) {
         val day = date.epochDay
         val daily = menu.progress.daily
         text.textAlign = Paint.Align.CENTER
-        text.color = orange
-        fitText(c, "TODAY'S DAILY", x, top + 5.5f * u, room, 3.4f * u, rimmed = true)
-        text.color = Color.WHITE
-        fitText(c, DailyRecord.label(date).substringBeforeLast(' '), x, top + 10.5f * u, room, 3.2f * u, rimmed = true)
+        // #31: a stack of single lines, each fitted (never wrapped into its neighbours), spaced by their
+        // drawn sizes and spread over the card. A title too wide at the floor takes two rows when they fit, else "DAILY".
+        dailyRows.clear()
+        dailyRows.add("TODAY'S DAILY", orange, 3.4f * u)
+        dailyRows.add(DailyRecord.label(date).substringBeforeLast(' '), Color.WHITE, 3.2f * u)
         if (!menu.dailyUnlocked) {
-            fitText(c, "Finish the", x, top + 18 * u, room, 3f * u, rimmed = true)
-            fitText(c, "tutorial first", x, top + 22 * u, room, 3f * u, rimmed = true)
-            return
-        }
-        val best = daily.bestOn(day)
-        fitText(c, if (best > 0) "Best $best" else Words.NO_BEST_YET, x, top + 16 * u, room, 3f * u, rimmed = true)
-        val streak = daily.streakOn(day)
-        fitText(c, "Streak ${Counts.days(streak)}", x, top + 20.5f * u, room, 3f * u, rimmed = true)
-        // Paid, or not; a day paid under a wrong clock still says the streak needs it played.
-        if (daily.claimed(day)) {
-            text.color = Color.rgb(180, 180, 190)
-            fitText(c, daily.rewardLine(day), x, top + 26.5f * u, room, 3f * u, rimmed = true)
+            dailyRows.add("Finish the", Color.WHITE, 3f * u)
+            dailyRows.add("tutorial first", Color.WHITE, 3f * u)
         } else {
-            text.color = Color.rgb(254, 231, 97)
-            fitText(c, daily.rewardLine(day), x, top + 26.5f * u, room, 3.2f * u, rimmed = true)
+            val best = daily.bestOn(day)
+            dailyRows.add(if (best > 0) "Best $best" else Words.NO_BEST_YET, Color.WHITE, 3f * u)
+            dailyRows.add("Streak ${Counts.days(daily.streakOn(day))}", Color.WHITE, 3f * u)
+            // Paid, or not; a day paid under a wrong clock still says the streak needs it played.
+            if (daily.claimed(day)) dailyRows.add(daily.rewardLine(day), Color.rgb(180, 180, 190), 3f * u)
+            else dailyRows.add(daily.rewardLine(day), Color.rgb(254, 231, 97), 3.2f * u)
         }
+        drawStack(c, dailyRows, x, top + 1.2f * u, dst.bottom - 1.2f * u, room, split = 0, short = "DAILY")
         text.color = Color.WHITE
+    }
+
+    /** Lines for [drawStack]: text, colour and asked size (before the menu text size). */
+    private class Rows {
+        val text = ArrayList<String>()
+        val color = ArrayList<Int>()
+        val size = ArrayList<Float>()
+        fun clear() {
+            text.clear()
+            color.clear()
+            size.clear()
+        }
+        fun add(t: String, c: Int, s: Float) {
+            text += t
+            color += c
+            size += s
+        }
+    }
+    private val dailyRows = Rows()
+
+    /**
+     * [rows] stacked down from [top] to [bottom], centred on [x] (#31): each one line, at its size times
+     * the menu text size, stepped down whole pixel-font scales to fit [room] but never under the
+     * floor, and cut short with an ellipsis if even that is too wide. Row [split], too wide at the
+     * floor, takes two rows (split at a space) when the stack still fits, else becomes [short]. Rows
+     * are spaced by the height they draw (capitals and rim above the baseline, descenders and rim
+     * below) and the room left over is shared between them, so no row runs into the next.
+     */
+    private fun drawStack(c: Canvas, rows: Rows, x: Float, top: Float, bottom: Float, room: Float, split: Int, short: String) {
+        val min = PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f)
+        val lines = ArrayList<String>()
+        val sizes = ArrayList<Float>()
+        val colors = ArrayList<Int>()
+        fun sized(t: String, asked: Float): Float {
+            text.textSize = asked
+            val wide = text.measureText(t)
+            return if (wide <= room) asked else maxOf(min, PixelFont.fit(asked, wide, room))
+        }
+        fun fits(t: String, s: Float): Boolean {
+            text.textSize = s
+            return text.measureText(t) <= room
+        }
+        fun tall(s: Float) = (PixelFont.CAP + 1 + PixelFont.DESCENT + 1) * PixelFont.scaleOf(s).toFloat()
+        for (i in rows.text.indices) {
+            val t = rows.text[i]
+            val s = sized(t, menuSize(rows.size[i]))
+            if (i == split && !fits(t, s)) {
+                val at = TextFit.splitAt(t)
+                val a = if (at > 0) t.substring(0, at) else short
+                val b = if (at > 0) t.substring(at + 1) else ""
+                var rest = 0f
+                for (k in i + 1 until rows.text.size) rest += tall(sized(rows.text[k], menuSize(rows.size[k])))
+                val sa = sized(a, s)
+                val sb = sized(b, s)
+                if (at > 0 && fits(a, sa) && fits(b, sb) && tall(sa) + tall(sb) + rest <= bottom - top) {
+                    lines += a; sizes += sa; colors += rows.color[i]
+                    lines += b; sizes += sb; colors += rows.color[i]
+                } else {
+                    lines += short; sizes += sized(short, s); colors += rows.color[i]
+                }
+                continue
+            }
+            lines += if (fits(t, s)) t else TextFit.cut(t, s, room) { str, sz -> text.textSize = sz; text.measureText(str) }
+            sizes += s
+            colors += rows.color[i]
+        }
+        var total = 0f
+        for (s in sizes) total += tall(s)
+        val gap = maxOf(0f, (bottom - top - total) / (lines.size + 1))
+        var y = top + gap
+        for (i in lines.indices) {
+            val s = sizes[i]
+            val scale = PixelFont.scaleOf(s).toFloat()
+            text.textSize = s
+            text.color = colors[i]
+            outlined(c, lines[i], x, y + (PixelFont.CAP + 1) * scale)
+            y += tall(s) + gap
+        }
     }
 
     /** The results of a daily run: score, the day's best, the streak and the reward. */

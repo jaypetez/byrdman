@@ -47,9 +47,14 @@ object ButtonText {
     fun fitSize(b: Button, u: Float, label: String, measure: TextMeasure, scale: Float = 1f): Float {
         val arrows = if (b.stepper) 2 * STEPPER_INSET * u else 0f
         val room = (b.right - b.left) - 2 * PAD * u - arrows
-        val size = labelSize(b, u, scale)
-        val wide = measure(label, size)
-        return PixelFont.fit(size, wide, room)
+        var size = labelSize(b, u, scale)
+        // Whole pixel-font steps (#31); a measure not in proportion to them takes a step or two more.
+        repeat(3) {
+            val wide = measure(label, size)
+            if (wide <= room || room <= 0f) return size
+            size = PixelFont.fit(size, wide, room)
+        }
+        return size
     }
 
     /** True when [a] and [b] sit in one row: the same top and bottom. */

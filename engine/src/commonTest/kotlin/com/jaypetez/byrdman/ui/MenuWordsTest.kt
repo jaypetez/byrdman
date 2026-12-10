@@ -107,7 +107,9 @@ class MenuWordsTest {
         assertEquals(com.jaypetez.byrdman.audio.SoundMap.CLICK, ButtonText.tapSound(hint))
         assertNull(ButtonText.tapSound(m.tap(1f, h - 1f, w, h)))
         // About 0.6 of the text size per character: a wide bold estimate.
-        val measure = { s: String, size: Float -> s.length * 0.6f * size }
+        // The pixel font's Bold, measured as it draws (#31).
+        val paint = com.jaypetez.byrdman.draw.Paint().apply { isFakeBoldText = true }
+        val measure = TextMeasure { s: String, size: Float -> paint.textSize = size; paint.measureText(s) }
         for ((sw, sh) in listOf(1920f to 1080f, 1440f to 1080f, 1024f to 768f, 1280f to 800f)) {
             val u = sh / 100
             for (b in Menu(Content.default, Progress()).buttons(sw, sh).filter { it.id in ButtonText.LOCKABLE && !it.enabled }) {
@@ -115,8 +117,8 @@ class MenuWordsTest {
                 val l = ButtonText.locked(b, u, name, measure)
                 assertEquals("${b.id}: the plain name, no \"(locked)\"", name, l.text)
                 assertTrue("${b.id} at ${sw}x$sh: lock and name inside", l.lockLeft >= b.left + ButtonText.PAD * u - 0.01f && l.textLeft + l.textWidth <= b.right - ButtonText.PAD * u + 0.01f)
-                // #31: shrinking steps down whole pixel-font scales, so the label can sit a step under 3.5u, never under the floor.
-                assertTrue("${b.id} at ${sw}x$sh: readable (${l.size / u}u)", l.size >= TextFit.MIN_UNITS * u)
+                // #31: whole pixel-font steps; at least the floor, rounded up to a whole step as drawn.
+                assertTrue("${b.id} at ${sw}x$sh: readable (${l.size / u}u)", l.size >= com.jaypetez.byrdman.draw.PixelFont.atLeast(TextFit.MIN_UNITS * u))
             }
         }
         // Too wide for its button: the name shrinks so the lock, the gap and the name still fit.
@@ -125,7 +127,9 @@ class MenuWordsTest {
         val l = ButtonText.locked(narrow, u, "ENDLESS", measure)
         assertTrue("shrunk: ${l.size / u}u", l.size < ButtonText.labelSize(narrow, u))
         assertTrue("lock inside", l.lockLeft >= narrow.left + ButtonText.PAD * u - 0.01f)
-        // #31: shrunk in whole pixel-font steps, so they fit the room (#162: 3u clear each side) rather than fill it.
+        // #31: shrunk in whole pixel-font steps: they fit the room (#162: 3u clear each side), and one step bigger would not.
         assertTrue("lock, gap and name inside", l.textLeft + l.textWidth <= narrow.right - ButtonText.PAD * u + 0.01f)
+        val bigger = com.jaypetez.byrdman.draw.PixelFont.sizeOf(com.jaypetez.byrdman.draw.PixelFont.scaleOf(l.size) + 1)
+        assertTrue("the biggest step that fits", l.lock + 1f * u + measure("ENDLESS", bigger) > narrow.right - narrow.left - 2 * ButtonText.PAD * u)
     }
 }
