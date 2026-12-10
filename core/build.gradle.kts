@@ -75,12 +75,11 @@ kotlin {
     }
 }
 
-// The JVM tests read files beside the code (the level text, the docs they check, the sources the
-// purity test scans): declared, so a change there re-runs them instead of leaving them UP-TO-DATE.
+// The JVM tests read files beside the code (the level text, the sources NoPlatformMathTest scans; the
+// docs are declared below for every test task): declared, so a change there re-runs them instead of leaving them UP-TO-DATE.
 tasks.named<Test>("jvmTest") {
     inputs.dir(levelDir).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir(rootProject.file("docs/research")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // ./gradlew :core:run --args="--seed 7 --ticks 3000 --watch"
@@ -96,6 +95,7 @@ tasks.register<JavaExec>("run") {
 // Some tests read files, not just classes: LineEndingsTest scans the game's folders, DifficultyCurveTest
 // reads docs/research/DIFFICULTY.md, and others read level text and docs. Declared as inputs, so a
 // docs-only or store-only change re-runs them instead of coming back UP-TO-DATE or FROM-CACHE.
+// (jvmTest is the only Test task: the iOS simulator's tests read no files, only the compiled-in level text.)
 tasks.withType<Test>().configureEach {
     listOf("docs", "store", "scripts", "gradle").forEach { dir ->
         inputs.dir(rootProject.file(dir)).withPathSensitivity(PathSensitivity.RELATIVE)
