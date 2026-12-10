@@ -1,9 +1,9 @@
 package com.jaypetez.byrdman.ui
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /**
  * Ghosts and remix bests saved by the Android build from before :core went multiplatform (#28)
@@ -17,9 +17,11 @@ class SavedGhostsTest {
     @Test
     fun `ghosts saved by the earlier build still play to the same end`() {
         for (text in GHOSTS) {
-            val ghost = assertNotNull(Ghost.decode(text), text.lineSequence().first())
-            assertTrue(ghost.stillValid(), "no longer valid: ${text.lineSequence().first()}")
-            assertEquals(text, ghost.encode(), "written back the same")
+            val ghost = Ghost.decode(text)
+            assertNotNull(text.lineSequence().first(), ghost)
+            ghost!!
+            assertTrue("no longer valid: ${text.lineSequence().first()}", ghost.stillValid())
+            assertEquals("written back the same", text, ghost.encode())
         }
     }
 
@@ -28,8 +30,10 @@ class SavedGhostsTest {
         for ((pieces, raw) in REMIX_BESTS) {
             val r = RemixRecord()
             assertTrue(r.decodeKey("r.$pieces", raw))
-            val best = assertNotNull(r.best(pieces), "dropped: r.$pieces=$raw")
-            assertEquals(listOf("r.$pieces=$raw"), r.encode(), "written back the same")
+            val best = r.best(pieces)
+            assertNotNull("dropped: r.$pieces=$raw", best)
+            best!!
+            assertEquals("written back the same", listOf("r.$pieces=$raw"), r.encode())
             assertEquals(raw.substringAfterLast('/'), best.stamp)
         }
     }

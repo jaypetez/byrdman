@@ -85,7 +85,7 @@ class BossLooksTest {
             BossLooks.CRAB_DOTS_UP + BossLooks.CRAB_DOT_R <= Config.BOSS_HEARTS_UP,
         )
         // Its hand copy in :core (which can't see :androidApp) is the same row.
-        val fairness = listOf("../core", "core").map { java.io.File(it, "src/test/kotlin/com/jaypetez/byrdman/core/BossFairnessTest.kt") }.first { it.isFile }.readText()
+        val fairness = listOf("../core", "core").map { java.io.File(it, "src/commonTest/kotlin/com/jaypetez/byrdman/core/BossFairnessTest.kt") }.first { it.isFile }.readText()
         val row = "EntityKind.CRAB -> DotRow(null, 3.2f, ${BossLooks.CRAB_DOT_R}f, ${BossLooks.CRAB_DOTS_UP}f)"
         assertTrue("BossFairnessTest's crab row is `$row`", row in fairness)
     }
