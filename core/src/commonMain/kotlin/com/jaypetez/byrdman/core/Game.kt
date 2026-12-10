@@ -429,7 +429,7 @@ class Game private constructor(
     private var hazardPrev = 0
 
     /** Bells rung (entity id, or the Crow King's id for his phase-3 bell) and the tick each was rung, until each rings again. */
-    private val bellRung = HashMap<Int, Int>()
+    private val bellRung = IntIntMap()
 
     /**
      * The phase of the boss fight going on (batch 39, a fight in phases: the Mecha Crow King): 0 to
@@ -813,7 +813,8 @@ class Game private constructor(
 
     /** Is bell [e] (or, with the Crow King's id, his phase-3 bell) resting after a ring: it can't ring again yet? */
     fun bellResting(id: Int): Boolean {
-        val at = bellRung[id] ?: return false
+        val at = bellRung.get(id, Int.MIN_VALUE)
+        if (at == Int.MIN_VALUE) return false
         return tick - at < Config.BELL_REARM_TICKS
     }
 
@@ -2671,7 +2672,7 @@ class Game private constructor(
         g.dashLeft = dashLeft; g.dashWait = dashWait; g.ownJump = ownJump
         g.swimming = swimming
         g.jetTicks = jetTicks; g.moon = moon
-        g.slowTicks = slowTicks; g.clockLag = clockLag; g.bellRung.putAll(bellRung)
+        g.slowTicks = slowTicks; g.clockLag = clockLag; g.bellRung.copyFrom(bellRung)
         g.bossPhase = bossPhase; g.phaseReached = phaseReached; g.bossStaggerAt = bossStaggerAt
         _seedsInFlight.mapTo(g._seedsInFlight) { it.copy() }
         return g
@@ -2711,7 +2712,7 @@ class Game private constructor(
         if (jetTicks > 0) append(" jet=$jetTicks")
         // Likewise the Clockwork Tower's bells (batch 39): only once one has rung, so every run without one keeps its stamp.
         if (slowTicks > 0 || clockLag > 0) append(" slow=$slowTicks lag=$clockLag")
-        if (bellRung.isNotEmpty()) append(" bells=${bellRung.sortedText()}")
+        if (bellRung.size > 0) append(" bells=$bellRung")
         // And the phases of a fight in phases (the Crow King): only in such a fight, or once one has reached a later phase.
         if (phaseReached > 0 || (boss?.let { Motion.pattern(it.kind).phases.isNotEmpty() } == true)) append(" phase=$bossPhase/$phaseReached stagger=$bossStaggerAt")
         // Likewise only while riding, and once a flip has been landed (stages with rides), so older runs keep their stamps.

@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 /**
  * The rocks' map (#23): it behaves, and prints, exactly like the sorted boxed map it replaced, and
- * the per-frame readers of rocks, dives and rolls box nothing for entity ids over 127.
+ * the per-frame readers of rocks, dives, rolls and bells box nothing for entity ids over 127.
  */
 class IntObjMapTest {
     private data class Thing(var n: Int)
@@ -43,12 +43,12 @@ class IntObjMapTest {
     }
 
     @Test
-    fun `reading a rock, a dive or a roll for an entity id over 127 allocates nothing - 23`() {
-        // 130 coins come first, so the rock, the tumbleweed and the diver have ids over 127.
+    fun `reading a rock, a dive, a roll or a bell for an entity id over 127 allocates nothing - 23`() {
+        // 130 coins come first, so the rock, the tumbleweed, the diver and the bell have ids over 127.
         val coins = "o".repeat(130)
-        val g = Game.fromRows(".".repeat(130) + "..d", coins + "RO.", "#".repeat(133))
-        val things = g.level.entities.filter { it.kind == EntityKind.ROCK || it.kind == EntityKind.TUMBLEWEED || it.kind == EntityKind.DIVER }
-        assertEquals(3, things.size)
+        val g = Game.fromRows(".".repeat(130) + "..d.", coins + "RO.\"", "#".repeat(134))
+        val things = g.level.entities.filter { it.kind == EntityKind.ROCK || it.kind == EntityKind.TUMBLEWEED || it.kind == EntityKind.DIVER || it.kind == EntityKind.BELL }
+        assertEquals(4, things.size)
         assertTrue(things.all { it.id > 127 }, things.map { it.id }.toString())
         val bean = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val me = Thread.currentThread().id
@@ -56,6 +56,7 @@ class IntObjMapTest {
         fun read() {
             for (i in things.indices) { val e = things[i]; when (e.kind) {
                 EntityKind.ROCK -> if (g.rock(e) != null) sink += 1f
+                EntityKind.BELL -> if (g.bellResting(e.id)) sink += 1f
                 EntityKind.TUMBLEWEED -> { sink += g.rollStartTick(e); if (g.tumbleGone(e)) sink += 1f }
                 else -> sink += g.enemyCenterY(e)
             } }
