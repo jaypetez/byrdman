@@ -36,7 +36,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       # The release variant is compiled too (#262): a release-only compile error, or a fake billing
       # store compiled into release, fails here instead of at upload time. No key, no APK: cheaper
       # than assembleRelease.
