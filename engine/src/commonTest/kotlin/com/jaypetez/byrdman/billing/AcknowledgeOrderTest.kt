@@ -1,8 +1,8 @@
 package com.jaypetez.byrdman.billing
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.jaypetez.byrdman.testing.assertEquals
+import com.jaypetez.byrdman.testing.assertTrue
+import kotlin.test.Test
 
 /**
  * Issue #48: a paid purchase is granted (saved) before it is acknowledged. An acknowledge is
@@ -13,7 +13,7 @@ import org.junit.Test
  *
  * The store here reads the product's KeyValue at the moment `acknowledge` is called, so
  * checking only the end state (as the older tests do) can't hide a swapped order. This pins the
- * call order, not that the write has reached disk: `PrefsKeyValue` uses `apply()` (#52).
+ * call order, not that the write has reached disk: `:androidApp`'s `PrefsKeyValue` uses `apply()` (#52).
  */
 class AcknowledgeOrderTest {
     private val saved = MemoryKeyValue()
