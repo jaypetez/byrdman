@@ -207,6 +207,9 @@ tasks.withType<Test>().configureEach {
     // credit in CREDITS.md, and StoreListingTest the screenshots.
     inputs.dir(rootProject.file("store/graphics")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("store/screenshots")).withPathSensitivity(PathSensitivity.RELATIVE)
+    // AudioAssetsTest reads docs/research/AUDIO-LICENCES.md and LicencesTest the licence generator.
+    inputs.dir(rootProject.file("docs/research")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file("scripts/licences")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.file("docs/CREDITS.md")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
