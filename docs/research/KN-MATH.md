@@ -58,9 +58,13 @@ Run 2, the fix: <https://github.com/jaypetez/byrdman/actions/runs/48433277959>
   more digits than the shortest for some values at 10^7 and up and for subnormals (`1.27434149E15`
   for `1.2743415E15`, `2.24E-44` for `2.2E-44`; still the same value). No port can match both the
   JDK 21 the tests run on and ART there, so the JVM build keeps the platform's `Float.toString`
-  (`expect`/`actual`): Android's fingerprint text is unchanged by construction. For every normal Float
-  below 10^7 (all the sim prints: positions, speeds, timers) ART and `FloatText` agree
-  (androidApp's `FloatTextDeviceTest`, 1.2M values on an API 34 emulator).
+  (`expect`/`actual`): Android's fingerprint text is unchanged by construction. Below 10^7, ART and
+  `FloatText` agree on every normal Float tested (1.2M sampled values plus every power of two and its
+  neighbours, on an API 34 emulator) except 13 exact powers of two below 10^-3 (2^-126, 2^-96 ... 2^-27;
+  e.g. 2^-27 is `7.4505806E-9` on ART, `7.450581E-9` shortest), which `FloatTextDeviceTest` lists as
+  known differences (#44 review). The guarantee is that, not all of them: the two may also differ
+  on values the test did not reach. Ghosts are per device, so this only matters for iOS and Android
+  stamping one run alike, not for a save.
 - The first device run caught `DetMath` allocating two `DoubleArray`s per call (the renderer
   calls `sin`/`cos` every frame for maces, saws, movers and gears): the existing allocation tests
   failed. Its argument reduction is now inline with the results in locals; only arguments over

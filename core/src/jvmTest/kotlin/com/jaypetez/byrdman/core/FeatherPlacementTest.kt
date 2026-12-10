@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
  * Generates `levels/feathers.txt` (batch 27): where each world stage hides its feathers. Skipped
  * unless the environment has `BYRDMAN_GEN_FEATHERS=1` (it takes a few minutes):
  *
- *     BYRDMAN_GEN_FEATHERS=1 ./gradlew :core:test --tests '*FeatherPlacementTest*' --rerun
+ *     BYRDMAN_GEN_FEATHERS=1 ./gradlew :core:jvmTest --tests '*FeatherPlacementTest*' --rerun
  *
  * With `BYRDMAN_GEN_ONLY=<id>,<id>,...` too, only those stages are placed again and every other
  * stage keeps the feathers it has (so a change to a few stages moves no one else's).
