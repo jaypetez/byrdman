@@ -17,4 +17,4 @@ A fork may use, change and share the code under the GPL, but it must ship under 
 
 ## Third-party material
 
-Third-party art, music and sound are CC0, and one font is under the Apache License 2.0. Each is listed with its source in `docs/CREDITS.md`. The open-source libraries the app ships are listed in `androidApp/src/main/assets/licences.txt`.
+Third-party art, music and sound are CC0, and so is the game's font, Pixel Operator by Jayvee Enaguas (its files in `scripts/font/pixel-operator/` and its baked glyphs are CC0, not GPL, and are not part of the reserved name, icon and store graphics above). One font used only for store graphics is under the Apache License 2.0. Each is listed with its source in `docs/CREDITS.md`. The open-source libraries the app ships are listed in `androidApp/src/main/assets/licences.txt`.

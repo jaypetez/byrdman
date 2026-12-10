@@ -83,6 +83,10 @@ Shield (absorbs one hit), coin magnet, seed refill or rapid fire, extra heart.
 ## Art
 - **Kenney Pixel Platformer** pack (CC0): tiles, enemies, items, backgrounds. Plus parallax,
   particles and screen shake. Licence file kept next to the assets.
+- **Text** (#31): one pixel font, Pixel Operator (CC0), Regular and Bold, baked into the engine's atlas and
+  drawn in whole-pixel steps on every platform; no system font. It has Latin only (no Greek, Cyrillic,
+  CJK, Arabic, Hebrew, Indic or Thai): a translation into another script (#17) needs another font in
+  the atlas. A price in a currency sign it lacks shows the ISO code. See `docs/research/FONT.md`.
 
 ## Testing (unchanged principle)
 - All gameplay stays in `:core`, deterministic and headless. Every new mechanic gets exact tests
