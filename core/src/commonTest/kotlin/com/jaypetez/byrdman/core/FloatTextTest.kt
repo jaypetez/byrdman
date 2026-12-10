@@ -21,7 +21,10 @@ class FloatTextTest {
             Float.NaN to "NaN", Float.POSITIVE_INFINITY to "Infinity", Float.NEGATIVE_INFINITY to "-Infinity",
             -0.45f to "-0.45", 12345.678f to "12345.678", 1.25E-4f to "1.25E-4",
         )
-        for ((f, text) in cases) assertEquals(text, f.text, "bits ${f.toRawBits().toUInt().toString(16)}")
+        for ((f, text) in cases) {
+            assertEquals(text, FloatText.of(f), "bits ${f.toRawBits().toUInt().toString(16)}")
+            assertEquals(text, f.text, "bits ${f.toRawBits().toUInt().toString(16)}")
+        }
     }
 
     @Test
@@ -38,7 +41,7 @@ class FloatTextTest {
     fun `the same texts on every platform`() {
         fun digest(n: Int, f: (Int) -> Float): String {
             val md = Sha256()
-            for (i in 0 until n) md.update(f(i).text + "\n")
+            for (i in 0 until n) md.update(FloatText.of(f(i)) + "\n")
             return md.hex()
         }
         val r = Rng(41)

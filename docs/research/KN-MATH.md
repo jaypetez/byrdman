@@ -1,10 +1,12 @@
 # Floating-point parity: JVM, Android and Kotlin/Native (#28)
 
 **Decision (R2, #28):** `:core`'s sim takes every `sin`, `cos` and `atan2` from `DetMath`, a pure-Kotlin
-port of fdlibm in `commonMain`, and prints every Float through `FloatText` (`Float.text`), a port of
-Ryu that prints exactly what the JVM's `Float.toString` prints. Nothing in `commonMain` calls a
-`kotlin.math` transcendental (`NoPlatformMathTest`) or `Float.toString` in the fingerprint. The JVM's
-fingerprint text, golden hashes, ghost stamps and target times did not change.
+port of fdlibm in `commonMain` that allocates nothing for the sim's arguments. It prints every Float in
+the fingerprint through `Float.text`: on the JVM and Android that is the platform's own
+`Float.toString` (so Android's text cannot change), and on iOS it is `FloatText`, a Ryu port that
+prints exactly what the JVM's `Float.toString` prints. Nothing in `commonMain` calls a `kotlin.math`
+transcendental (`NoPlatformMathTest`). The fingerprint text, golden hashes, ghost stamps and target
+times did not change.
 
 ## Why
 
@@ -50,9 +52,19 @@ Run 2, the fix: <https://github.com/jaypetez/byrdman/actions/runs/48433277959>
   gear-saw bounce, boss bob, mace) go through `DetMath`. `TargetTimes`/`Remix.par` use `ceil`, which
   is exact. No other transcendental is in `commonMain`.
 - `Float.text` replaces every Float in the fingerprint (`Player`, `Rock`, `EnemyShot`, `Seed`, the
-  speed, checkpoints, flood and chase walls, ride spans, the paid ride set). It equals `Float.toString`
-  on the JVM over millions of values (`FloatTextJvmTest`), and on Android's ART (androidApp's
-  `FloatTextDeviceTest`).
+  speed, checkpoints, flood and chase walls, ride spans, the paid ride set). `FloatText` (iOS) equals
+  the JVM's `Float.toString` over about 7M values (`FloatTextJvmTest`).
+- **Android's ART is not the JVM.** It still prints Floats with the JDK's old algorithm, which gives
+  more digits than the shortest for some values at 10^7 and up and for subnormals (`1.27434149E15`
+  for `1.2743415E15`, `2.24E-44` for `2.2E-44`; still the same value). No port can match both the
+  JDK 21 the tests run on and ART there, so the JVM build keeps the platform's `Float.toString`
+  (`expect`/`actual`): Android's fingerprint text is unchanged by construction. For every normal Float
+  below 10^7 (all the sim prints: positions, speeds, timers) ART and `FloatText` agree
+  (androidApp's `FloatTextDeviceTest`, 1.2M values on an API 34 emulator).
+- The first device run caught `DetMath` allocating two `DoubleArray`s per call (the renderer
+  calls `sin`/`cos` every frame for maces, saws, movers and gears): the existing allocation tests
+  failed. Its argument reduction is now inline with the results in locals; only arguments over
+  2^19 pi/2 (none in the sim) use arrays.
 - **Did any stamp change?** No. `DetMath` equals `StrictMath`, which may differ from HotSpot's or
   ART's `Math.sin` by 1 ulp of a Double. Every sim use rounds the result to a Float (or multiplies it
   into one), which absorbs a 1-ulp Double difference except within about 2^-29 of a rounding

@@ -97,13 +97,13 @@ object DetMath {
         val ix = hi(x) and 0x7fffffff
         if (ix <= 0x3fe921fb) return kernelSin(x, 0.0, 0)
         if (ix >= 0x7ff00000) return x - x // NaN
-        val y = DoubleArray(2)
-        val n = remPio2(x, y)
-        return when (n and 3) {
-            0 -> kernelSin(y[0], y[1], 1)
-            1 -> kernelCos(y[0], y[1])
-            2 -> -kernelSin(y[0], y[1], 1)
-            else -> -kernelCos(y[0], y[1])
+        return remPio2(x) { n, y0, y1 ->
+            when (n and 3) {
+                0 -> kernelSin(y0, y1, 1)
+                1 -> kernelCos(y0, y1)
+                2 -> -kernelSin(y0, y1, 1)
+                else -> -kernelCos(y0, y1)
+            }
         }
     }
 
@@ -111,13 +111,13 @@ object DetMath {
         val ix = hi(x) and 0x7fffffff
         if (ix <= 0x3fe921fb) return kernelCos(x, 0.0)
         if (ix >= 0x7ff00000) return x - x
-        val y = DoubleArray(2)
-        val n = remPio2(x, y)
-        return when (n and 3) {
-            0 -> kernelCos(y[0], y[1])
-            1 -> -kernelSin(y[0], y[1], 1)
-            2 -> -kernelCos(y[0], y[1])
-            else -> kernelSin(y[0], y[1], 1)
+        return remPio2(x) { n, y0, y1 ->
+            when (n and 3) {
+                0 -> kernelCos(y0, y1)
+                1 -> -kernelSin(y0, y1, 1)
+                2 -> -kernelCos(y0, y1)
+                else -> kernelSin(y0, y1, 1)
+            }
         }
     }
 
@@ -159,34 +159,40 @@ object DetMath {
     private const val PIO2_3 = 2.02226624871116645580e-21
     private const val PIO2_3T = 8.47842766036889956997e-32
 
-    /** Returns n with x - n*pi/2 = y[0] + y[1]. */
-    private fun remPio2(x: Double, y: DoubleArray): Int {
+    /**
+     * Calls [k] with n and y0 + y1 = x - n*pi/2. Inline, with y0 and y1 in locals, so the sim's
+     * arguments (|x| up to 2^19 pi/2) allocate nothing: the renderer calls sin and cos every frame.
+     * Only huge arguments use arrays.
+     */
+    private inline fun <R> remPio2(x: Double, k: (n: Int, y0: Double, y1: Double) -> R): R {
+        var y0: Double
+        var y1: Double
         val hx = hi(x)
         val ix = hx and 0x7fffffff
-        if (ix <= 0x3fe921fb) { y[0] = x; y[1] = 0.0; return 0 }
+        if (ix <= 0x3fe921fb) { y0 = x; y1 = 0.0; return k(0, y0, y1) }
         if (ix < 0x4002d97c) { // |x| < 3pi/4, special case with n=+-1
             if (hx > 0) {
                 var z = x - PIO2_1
                 if (ix != 0x3ff921fb) {
-                    y[0] = z - PIO2_1T
-                    y[1] = (z - y[0]) - PIO2_1T
+                    y0 = z - PIO2_1T
+                    y1 = (z - y0) - PIO2_1T
                 } else { // near pi/2, use 33+33+53 bit pi
                     z -= PIO2_2
-                    y[0] = z - PIO2_2T
-                    y[1] = (z - y[0]) - PIO2_2T
+                    y0 = z - PIO2_2T
+                    y1 = (z - y0) - PIO2_2T
                 }
-                return 1
+                return k(1, y0, y1)
             } else {
                 var z = x + PIO2_1
                 if (ix != 0x3ff921fb) {
-                    y[0] = z + PIO2_1T
-                    y[1] = (z - y[0]) + PIO2_1T
+                    y0 = z + PIO2_1T
+                    y1 = (z - y0) + PIO2_1T
                 } else {
                     z += PIO2_2
-                    y[0] = z + PIO2_2T
-                    y[1] = (z - y[0]) + PIO2_2T
+                    y0 = z + PIO2_2T
+                    y1 = (z - y0) + PIO2_2T
                 }
-                return -1
+                return k(-1, y0, y1)
             }
         }
         if (ix <= 0x413921fb) { // |x| ~<= 2^19*(pi/2), medium size
@@ -198,34 +204,34 @@ object DetMath {
             var r = t - fp1
             var w = fn * PIO2_1T // 1st round good to 85 bit
             if (n < 32 && ix != NPIO2_HW[n - 1]) {
-                y[0] = r - w
+                y0 = r - w
             } else {
                 val j = ix shr 20
-                y[0] = r - w
-                var i = j - ((hi(y[0]) shr 20) and 0x7ff)
+                y0 = r - w
+                var i = j - ((hi(y0) shr 20) and 0x7ff)
                 if (i > 16) { // 2nd iteration needed, good to 118
                     t = r
                     w = fn * PIO2_2
                     r = t - w
                     val p2t = fn * PIO2_2T
                     w = p2t - ((t - r) - w)
-                    y[0] = r - w
-                    i = j - ((hi(y[0]) shr 20) and 0x7ff)
+                    y0 = r - w
+                    i = j - ((hi(y0) shr 20) and 0x7ff)
                     if (i > 49) { // 3rd iteration, 151 bits acc
                         t = r
                         w = fn * PIO2_3
                         r = t - w
                         val p3t = fn * PIO2_3T
                         w = p3t - ((t - r) - w)
-                        y[0] = r - w
+                        y0 = r - w
                     }
                 }
             }
-            y[1] = (r - y[0]) - w
-            if (hx < 0) { y[0] = -y[0]; y[1] = -y[1]; return -n }
-            return n
+            y1 = (r - y0) - w
+            if (hx < 0) { y0 = -y0; y1 = -y1; return k(-n, y0, y1) }
+            return k(n, y0, y1)
         }
-        if (ix >= 0x7ff00000) { y[0] = x - x; y[1] = y[0]; return 0 } // inf or NaN
+        if (ix >= 0x7ff00000) { y0 = x - x; y1 = y0; return k(0, y0, y1) } // inf or NaN
         // all other (large) arguments: z = scalbn(|x|, ilogb(x) - 23)
         val lx = lo(x)
         val e0 = (ix shr 20) - 1046 // e0 = ilogb(z) - 23
@@ -238,9 +244,10 @@ object DetMath {
         tx[2] = z
         var nx = 3
         while (tx[nx - 1] == 0.0) nx-- // skip zero terms
+        val y = DoubleArray(2)
         val n = kernelRemPio2(tx, y, e0, nx)
-        if (hx < 0) { y[0] = -y[0]; y[1] = -y[1]; return -n }
-        return n
+        if (hx < 0) { y[0] = -y[0]; y[1] = -y[1]; return k(-n, y[0], y[1]) }
+        return k(n, y[0], y[1])
     }
 
     // ---- k_rem_pio2.c (prec = 2, i.e. 53-bit doubles: jk = 4) --------------------------------

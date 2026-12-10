@@ -11,9 +11,10 @@ package com.jaypetez.byrdman.core
  * The fingerprint ([Game.fingerprint]), hashed into ghost stamps, prints the player's position,
  * shots, rocks and more. `Float.toString` is not the same everywhere: Kotlin/Native prints a tie
  * between two shortest decimals the other way (`-6263.40625f` is `-6263.4062` on the JVM and
- * `-6263.4063` on iOS: docs/research/KN-MATH.md). So the sim never calls it: it prints through
- * [Float.text], which gives the JVM's text on the JVM and on iOS alike. A JVM test checks it
- * against `Float.toString` over millions of values, and a device test against Android's.
+ * `-6263.4063` on iOS: docs/research/KN-MATH.md). So the sim prints through [Float.text]:
+ * the platform's own `Float.toString` on the JVM and Android, this on iOS. A JVM test
+ * checks this against `Float.toString` over millions of values (FloatTextJvmTest), and a device test
+ * against Android's over the values the sim prints (FloatTextDeviceTest).
  *
  * The rules (the JVM's): the fewest significant digits that read back as the same Float; of
  * those, the decimal closest to its exact value (a tie goes to the even digit); with only one
@@ -251,8 +252,16 @@ object FloatText {
     )
 }
 
-/** This Float as the JVM's `Float.toString` prints it, on every platform: see [FloatText]. */
-internal val Float.text: String get() = FloatText.of(this)
+/**
+ * This Float as the JVM's `Float.toString` prints it, on every platform (#28). On the JVM (Android
+ * included) it *is* `Float.toString`, so Android's text, and every ghost stamp saved there, cannot
+ * change: Android's runtime prints a few values the old way (more digits than the shortest, at 10^7
+ * and up; FloatTextDeviceTest), which no port could match without changing the JVM's. On iOS it is
+ * [FloatText], which equals the JVM's `Float.toString` (FloatTextJvmTest).
+ */
+internal val Float.text: String get() = floatText(this)
+
+internal expect fun floatText(f: Float): String
 
 /** A Float list as `List.toString` prints it (`[1.5, 2.0]`), with [FloatText]. */
 internal fun Iterable<Float>.text(): String = joinToString(", ", "[", "]") { it.text }

@@ -1133,6 +1133,7 @@ golden-hash tests run on the iOS simulator to catch `sin`/`cos` drift (IOS.md §
 **Determinism across platforms (R2, #28; [research/KN-MATH.md](research/KN-MATH.md)):** `:core`
 is Kotlin Multiplatform (jvm, iosArm64, iosSimulatorArm64). The sim takes `sin`, `cos` and `atan2`
 only from `DetMath` (fdlibm, equal to `StrictMath`), never `kotlin.math` (`NoPlatformMathTest`),
-and prints Floats only through `Float.text` (the JVM's `Float.toString`, on every platform). The
+and prints Floats only through `Float.text` (the platform's `Float.toString` on the JVM and Android;
+`FloatText`, the same rules, on iOS). The
 level text is compiled into Kotlin at build time (`generateLevelText`): one code path, no resource
 loading on iOS. These changed no fingerprint, golden hash, target time or saved stamp.
