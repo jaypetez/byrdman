@@ -412,13 +412,13 @@ class AllocationsTest {
         val plain = map(2)
         val cards = iron.buttons(1920f, 1080f).filter { it.id.startsWith("stage:") }
         check(cards.map { it.id } == plain.buttons(1920f, 1080f).filter { it.id.startsWith("stage:") }.map { it.id }) { "the same cards" }
-        val draw = GameRenderer::class.java.getDeclaredMethod("drawButton", Canvas::class.java, com.jaypetez.byrdman.ui.Button::class.java, com.jaypetez.byrdman.ui.Menu::class.java, java.lang.Float.TYPE).apply { isAccessible = true }
+        val draw = GameRenderer::class.java.getDeclaredMethod("drawButton", com.jaypetez.byrdman.draw.Canvas::class.java, com.jaypetez.byrdman.ui.Button::class.java, com.jaypetez.byrdman.ui.Menu::class.java, java.lang.Float.TYPE).apply { isAccessible = true }
         val u = 1080f / 100f
         renderer.drawMenu(canvas, plain)
         renderer.cardTargets.clear()
-        val base = Allocations.perFrame { for (b in cards) draw.invoke(renderer, canvas, b, plain, u) }
+        val base = Allocations.perFrame { renderer.onAndroid(canvas) { c -> for (b in cards) draw.invoke(renderer, c, b, plain, u) } }
         assertTrue("no target times at 2 stars: ${renderer.cardTargets}", renderer.cardTargets.isEmpty())
-        val a = Allocations.perFrame { for (b in cards) draw.invoke(renderer, canvas, b, iron, u) }
+        val a = Allocations.perFrame { renderer.onAndroid(canvas) { c -> for (b in cards) draw.invoke(renderer, c, b, iron, u) } }
         assertTrue("every card shows its target time: ${renderer.cardTargets}", world1.all { it in renderer.cardTargets })
         assertTrue("${cards.size} Iron cards with target times cost ${a - base} more bytes a frame ($a vs $base)", a - base < 16)
     }
@@ -430,11 +430,12 @@ class AllocationsTest {
         val canvas = Canvas(Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888))
         val f = java.lang.Float.TYPE
         val b = java.lang.Boolean.TYPE
-        val iron = GameRenderer::class.java.getDeclaredMethod("ironBadge", Canvas::class.java, f, f, f, b).apply { isAccessible = true }
-        val clock = GameRenderer::class.java.getDeclaredMethod("clockBadge", Canvas::class.java, f, f, f, b).apply { isAccessible = true }
-        val args = arrayOf<Any>(canvas, 100f, 100f, 20f, true)
-        val base = Allocations.perFrame { clock.invoke(renderer, *args) }
-        val a = Allocations.perFrame { iron.invoke(renderer, *args) }
+        val iron = GameRenderer::class.java.getDeclaredMethod("ironBadge", com.jaypetez.byrdman.draw.Canvas::class.java, f, f, f, b).apply { isAccessible = true }
+        val clock = GameRenderer::class.java.getDeclaredMethod("clockBadge", com.jaypetez.byrdman.draw.Canvas::class.java, f, f, f, b).apply { isAccessible = true }
+        val ec = renderer.androidFrame.canvas
+        val args = arrayOf<Any>(ec, 100f, 100f, 20f, true)
+        val base = Allocations.perFrame { renderer.onAndroid(canvas) { clock.invoke(renderer, *args) } }
+        val a = Allocations.perFrame { renderer.onAndroid(canvas) { iron.invoke(renderer, *args) } }
         assertTrue("one Iron badge costs ${a - base} more bytes a frame than a clock badge ($a vs $base)", a - base < 16)
     }
 }

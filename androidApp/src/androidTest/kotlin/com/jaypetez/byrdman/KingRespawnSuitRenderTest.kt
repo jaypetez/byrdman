@@ -59,7 +59,7 @@ class KingRespawnSuitRenderTest {
         val bmp = withoutBoss(g)
         val box = g.bossBox(king)
         val look = BossLooks.of(EntityKind.CROW_KING)
-        renderer.clock.sprite(Canvas(bmp), renderer.clock.indexOf(name), look.left(box), look.bottom(box), look.width, look.height)
+        renderer.onAndroid(Canvas(bmp)) { c -> renderer.clock.sprite(c, renderer.clock.indexOf(name), look.left(box), look.bottom(box), look.width, look.height) }
         return pixels(bmp)
     }
 

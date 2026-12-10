@@ -1,8 +1,9 @@
 package com.jaypetez.byrdman
 
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
+import kotlin.concurrent.Volatile
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.Paint
 import com.jaypetez.byrdman.art.BossLooks
 import com.jaypetez.byrdman.core.EntityKind
 import com.jaypetez.byrdman.ui.EndingRules

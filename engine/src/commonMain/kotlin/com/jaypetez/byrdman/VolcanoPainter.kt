@@ -1,10 +1,11 @@
 package com.jaypetez.byrdman
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
+import kotlin.concurrent.Volatile
+import com.jaypetez.byrdman.draw.Bitmap
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.RectF
 import com.jaypetez.byrdman.art.Flashes
 import com.jaypetez.byrdman.art.VolcanoSprites
 import com.jaypetez.byrdman.core.Config

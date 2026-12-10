@@ -1,16 +1,16 @@
 package com.jaypetez.byrdman
 
-import android.content.res.AssetManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LightingColorFilter
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Rect
-import android.graphics.RectF
-import android.graphics.Shader
+import kotlin.concurrent.Volatile
+import com.jaypetez.byrdman.draw.Bitmap
+import com.jaypetez.byrdman.draw.ImageLoader
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.LightingColorFilter
+import com.jaypetez.byrdman.draw.LinearGradient
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.Rect
+import com.jaypetez.byrdman.draw.RectF
+import com.jaypetez.byrdman.draw.Shader
 import com.jaypetez.byrdman.art.BackdropArt
 import com.jaypetez.byrdman.art.BossLooks
 import com.jaypetez.byrdman.art.StarArt
@@ -104,10 +104,13 @@ import kotlin.random.Random
  * scaled up with nearest-neighbour filtering, so pixels stay crisp. Particles and shake are
  * looks only: they live here, never in the game, so they can't affect play or replays.
  */
-class GameRenderer(assets: AssetManager) {
-    private val tiles = load(assets, "kenney/tiles.png")
-    private val chars = load(assets, "kenney/characters.png")
-    private val backgrounds = load(assets, "kenney/backgrounds.png")
+class GameRenderer(images: ImageLoader) {
+    /** The platform backend's own state for this renderer (Android: its draw list and Canvas backend), kept here so a frame finds it with nothing allocated. */
+    var backendState: Any? = null
+
+    private val tiles = images.load("kenney/tiles.png")
+    private val chars = images.load("kenney/characters.png")
+    private val backgrounds = images.load("kenney/backgrounds.png")
     /** World 4's own art (scorpion, tumbleweed, cactus, vulture, bone, quicksand), made once. */
     private val desertNames: List<String> = DesertSprites.ALL.keys.toList()
     private val desertIndex: Map<String, Int> = desertNames.withIndex().associate { (i, n) -> n to i }
@@ -131,7 +134,7 @@ class GameRenderer(assets: AssetManager) {
      * Byrdman's frames per bird (its chest mark) and outfit (skin and hat), built the first time each
      * is drawn. Looked up by bird, then outfit, so a frame allocates no key.
      */
-    private val looks = java.util.EnumMap<Bird, HashMap<Outfit, Map<String, Bitmap>>>(Bird::class.java)
+    private val looks = HashMap<Bird, HashMap<Outfit, Map<String, Bitmap>>>()
 
     private fun byrdman(outfit: Outfit, bird: Bird = Bird.STANDARD): Map<String, Bitmap> = looks.getOrPut(bird) { HashMap() }.getOrPut(outfit) {
         val skin = Cosmetics.skin(outfit.skin) ?: Cosmetics.DEFAULT_SKIN
@@ -202,11 +205,11 @@ class GameRenderer(assets: AssetManager) {
             return
         }
         val t = StageLooks.sky(look.time).tiles
-        val matrix = android.graphics.ColorMatrix(m)
+        val matrix = com.jaypetez.byrdman.draw.ColorMatrix(m)
         if (!t.none) {
             fun ch(c: Int, shift: Int) = (c shr shift and 255).toFloat()
             matrix.postConcat(
-                android.graphics.ColorMatrix(
+                com.jaypetez.byrdman.draw.ColorMatrix(
                     floatArrayOf(
                         ch(t.mul, 16) / 255f, 0f, 0f, 0f, ch(t.add, 16),
                         0f, ch(t.mul, 8) / 255f, 0f, 0f, ch(t.add, 8),
@@ -216,7 +219,7 @@ class GameRenderer(assets: AssetManager) {
                 ),
             )
         }
-        groundPaint.colorFilter = android.graphics.ColorMatrixColorFilter(matrix)
+        groundPaint.colorFilter = com.jaypetez.byrdman.draw.ColorMatrixColorFilter(matrix)
     }
 
     /** The look of [g]'s stage (Endless and the daily challenge by seed), worked out once per stage and seed. */
@@ -346,19 +349,19 @@ class GameRenderer(assets: AssetManager) {
         private set
 
     /** Tests: the target time drawn on each stage card in the last menu frame (#153), by stage id. */
-    val cardTargets: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
+    val cardTargets: MutableMap<String, String> = sharedMap()
 
     /** Target times as the cards show them ("1:23"), by their ticks (no boxing), each formatted once (#293). */
-    private val targetTimeText = android.util.SparseArray<String>()
+    private val targetTimeText = IntStrings()
 
     /** A stage card's target-time place ([StageCard.target]), set afresh for each card (#293). */
     private val cardTarget = FloatArray(4)
 
     /** Tests: the feather pips drawn on stage cards in the last menu frame, by stage id: the tier shown (4: all done) and the pips lit. */
-    val cardFeathers: MutableMap<String, Pair<Int, Int>> = java.util.concurrent.ConcurrentHashMap()
+    val cardFeathers: MutableMap<String, Pair<Int, Int>> = sharedMap()
 
     /** Tests: the bonus cards drawn in the last menu frame, by world: the lines on it (title, then hint or best). */
-    val bonusCards: MutableMap<Int, List<String>> = java.util.concurrent.ConcurrentHashMap()
+    val bonusCards: MutableMap<Int, List<String>> = sharedMap()
 
     /** Ice, wind, the flood, the chasing wall and the dark (stage gimmicks). Tests read what it drew. */
     val gimmicks = GimmickPainter()
@@ -539,14 +542,14 @@ class GameRenderer(assets: AssetManager) {
     private val bat2 = night.indexOf("bat2")
     /** After dark: a pale rim behind the bird and the enemies (their shape, all one colour), so they stand out. */
     private val rimPaint = Paint(pixel).apply {
-        colorFilter = android.graphics.PorterDuffColorFilter(StageLooks.RIM, android.graphics.PorterDuff.Mode.SRC_IN)
+        colorFilter = com.jaypetez.byrdman.draw.PorterDuffColorFilter(StageLooks.RIM, com.jaypetez.byrdman.draw.PorterDuff.Mode.SRC_IN)
     }
     /**
      * By day: a near-black rim behind the ground critters (issue #99). Issue #206: darker than it was
      * (24, 20, 37), so with the brighter coat the outline alone still stands 3:1 off a dark pine.
      */
     private val darkRimPaint = Paint(pixel).apply {
-        colorFilter = android.graphics.PorterDuffColorFilter(Color.rgb(10, 8, 16), android.graphics.PorterDuff.Mode.SRC_IN)
+        colorFilter = com.jaypetez.byrdman.draw.PorterDuffColorFilter(Color.rgb(10, 8, 16), com.jaypetez.byrdman.draw.PorterDuff.Mode.SRC_IN)
     }
     /**
      * By day, on a bright band: the ground critters' darker coat (issue #99), their own colours times
@@ -554,7 +557,7 @@ class GameRenderer(assets: AssetManager) {
      * on snow keeps its barrel and face; set again only when the band changes ([darkCoat]).
      */
     private val darkCoatPaint = Paint(pixel).apply {
-        colorFilter = android.graphics.LightingColorFilter(Color.rgb(CritterCoat.DARKEST, CritterCoat.DARKEST, CritterCoat.DARKEST), 0)
+        colorFilter = com.jaypetez.byrdman.draw.LightingColorFilter(Color.rgb(CritterCoat.DARKEST, CritterCoat.DARKEST, CritterCoat.DARKEST), 0)
     }
 
     /** The dark coat's multiply now (tests): [CritterCoat.DARKEST] up to [CritterCoat.BRIGHTEST]. */
@@ -567,7 +570,7 @@ class GameRenderer(assets: AssetManager) {
     }
     /** By day, on a dark band: their light coat, their own colours lifted towards white (issue #99). */
     private val lightCoatPaint = Paint(pixel).apply {
-        colorFilter = android.graphics.LightingColorFilter(Color.rgb(CRITTER_LIGHT_MUL, CRITTER_LIGHT_MUL, CRITTER_LIGHT_MUL), Color.rgb(CRITTER_LIGHT_ADD, CRITTER_LIGHT_ADD, CRITTER_LIGHT_ADD))
+        colorFilter = com.jaypetez.byrdman.draw.LightingColorFilter(Color.rgb(CRITTER_LIGHT_MUL, CRITTER_LIGHT_MUL, CRITTER_LIGHT_MUL), Color.rgb(CRITTER_LIGHT_ADD, CRITTER_LIGHT_ADD, CRITTER_LIGHT_ADD))
     }
     private val skyPaint = Paint()
     private var skyShaderFor = -1f
@@ -783,7 +786,7 @@ class GameRenderer(assets: AssetManager) {
      */
     private val ghostPaint = Paint().apply {
         isFilterBitmap = false
-        colorFilter = android.graphics.PorterDuffColorFilter(Color.rgb(250, 252, 255), android.graphics.PorterDuff.Mode.SRC_IN)
+        colorFilter = com.jaypetez.byrdman.draw.PorterDuffColorFilter(Color.rgb(250, 252, 255), com.jaypetez.byrdman.draw.PorterDuff.Mode.SRC_IN)
         alpha = GHOST_ALPHA
     }
 
@@ -1157,7 +1160,7 @@ class GameRenderer(assets: AssetManager) {
                 val m = CritterCoat.mul(band, critterPixels)
                 if (m != coatMul) {
                     coatMul = m
-                    darkCoatPaint.colorFilter = android.graphics.LightingColorFilter(Color.rgb(m, m, m), 0)
+                    darkCoatPaint.colorFilter = com.jaypetez.byrdman.draw.LightingColorFilter(Color.rgb(m, m, m), 0)
                 }
             }
         }
@@ -1181,7 +1184,7 @@ class GameRenderer(assets: AssetManager) {
     /** Tests turn this off to compare a frame with and without its weather. */
     @Volatile var showWeather = true
 
-    private val moonPath = android.graphics.Path()
+    private val moonPath = com.jaypetez.byrdman.draw.Path()
 
     /** Ground and other terrain, in the time of day's gentle tint. */
     private fun tile(c: Canvas, index: Int, x: Float, y: Float, flipY: Boolean = false) =
@@ -1318,7 +1321,7 @@ class GameRenderer(assets: AssetManager) {
             // Issue #258 (a sibling of #191): each cell from its own bitmap, into a box on whole
             // pixels, so on the GPU no edge column samples the next cell (11's orange neighbour).
             dst.set(round(x), round(layerTop), round(x + bgPx), round(layerTop + bgPx))
-            ownCell(c, bgCell(theme.bgFar[Math.floorMod(i, theme.bgFar.size)]), backdropPaint, strip = true)
+            ownCell(c, bgCell(theme.bgFar[floorMod(i, theme.bgFar.size)]), backdropPaint, strip = true)
             x += bgPx
             i++
         }
@@ -1395,7 +1398,7 @@ class GameRenderer(assets: AssetManager) {
             c.drawCircle(cx, cy, r, fill)
             // The shadow that makes the crescent stays inside the moon, so the glow round it is whole.
             moonPath.rewind()
-            moonPath.addCircle(cx, cy, r, android.graphics.Path.Direction.CW)
+            moonPath.addCircle(cx, cy, r, com.jaypetez.byrdman.draw.Path.Direction.CW)
             c.save()
             c.clipPath(moonPath)
             fill.color = StageLooks.skyAt(look.time, (cy - r * 0.25f) / (height * 0.3f))
@@ -1659,7 +1662,7 @@ class GameRenderer(assets: AssetManager) {
                     fill.color = EventDecor.WIRE
                     c.drawRect(sx(x), sy(top - 7f), sx(x + t), sy(top - 8f), fill)
                     for (k in 0 until 3) {
-                        fill.color = EventDecor.BULBS[Math.floorMod(col * 3 + k, 3)]
+                        fill.color = EventDecor.BULBS[floorMod(col * 3 + k, 3)]
                         if (!reducedMotion && (drawTick / 20 + col + k) % 3 == 0) fill.alpha = 150
                         val bx = x + 2f + k * 6f
                         c.drawRect(sx(bx), sy(top - 8f), sx(bx + 3f), sy(top - 11f), fill)
@@ -2311,32 +2314,32 @@ class GameRenderer(assets: AssetManager) {
     }
 
     // A flame cone pointing back (left) from the origin, and the icons for the rings, built once (unit sizes).
-    private val flameOuter = android.graphics.Path().apply {
+    private val flameOuter = com.jaypetez.byrdman.draw.Path().apply {
         moveTo(0f, -5f); lineTo(-11f, 0f); lineTo(0f, 5f); close()
     }
-    private val flameInner = android.graphics.Path().apply {
+    private val flameInner = com.jaypetez.byrdman.draw.Path().apply {
         moveTo(0f, -2.5f); lineTo(-6f, 0f); lineTo(0f, 2.5f); close()
     }
 
     /** Icons in a box from -1 to 1 (y down): a horseshoe magnet, a star (mega), a rocket, and a seed burst (rapid fire). */
-    private val ringIcons: Array<android.graphics.Path> = Array(PowerRings.RINGS.size) { i ->
-        android.graphics.Path().apply {
+    private val ringIcons: Array<com.jaypetez.byrdman.draw.Path> = Array(PowerRings.RINGS.size) { i ->
+        com.jaypetez.byrdman.draw.Path().apply {
             when (PowerRings.RINGS[i]) {
                 PowerRings.Ring.MAGNET -> {
                     // A U: the outer arc less the inner one, with square tips.
-                    addRect(-0.8f, -0.8f, -0.35f, 0.1f, android.graphics.Path.Direction.CW)
-                    addRect(0.35f, -0.8f, 0.8f, 0.1f, android.graphics.Path.Direction.CW)
-                    val outer = android.graphics.Path().apply { addArc(-0.8f, -0.7f, 0.8f, 0.9f, 0f, 180f); lineTo(-0.8f, 0.1f); lineTo(0.8f, 0.1f); close() }
-                    val inner = android.graphics.Path().apply { addOval(-0.35f, -0.25f, 0.35f, 0.45f, android.graphics.Path.Direction.CW) }
-                    outer.op(inner, android.graphics.Path.Op.DIFFERENCE)
-                    op(outer, android.graphics.Path.Op.UNION)
+                    addRect(-0.8f, -0.8f, -0.35f, 0.1f, com.jaypetez.byrdman.draw.Path.Direction.CW)
+                    addRect(0.35f, -0.8f, 0.8f, 0.1f, com.jaypetez.byrdman.draw.Path.Direction.CW)
+                    val outer = com.jaypetez.byrdman.draw.Path().apply { addArc(-0.8f, -0.7f, 0.8f, 0.9f, 0f, 180f); lineTo(-0.8f, 0.1f); lineTo(0.8f, 0.1f); close() }
+                    val inner = com.jaypetez.byrdman.draw.Path().apply { addOval(-0.35f, -0.25f, 0.35f, 0.45f, com.jaypetez.byrdman.draw.Path.Direction.CW) }
+                    outer.op(inner, com.jaypetez.byrdman.draw.Path.Op.DIFFERENCE)
+                    op(outer, com.jaypetez.byrdman.draw.Path.Op.UNION)
                 }
                 PowerRings.Ring.MEGA -> {
                     for (k in 0 until 10) {
                         val r = if (k % 2 == 0) 0.9f else 0.4f
-                        val a = Math.toRadians(-90.0 + k * 36.0)
-                        val px = (r * Math.cos(a)).toFloat()
-                        val py = (r * Math.sin(a)).toFloat()
+                        val a = toRadians(-90.0 + k * 36.0)
+                        val px = (r * kotlin.math.cos(a)).toFloat()
+                        val py = (r * kotlin.math.sin(a)).toFloat()
                         if (k == 0) moveTo(px, py) else lineTo(px, py)
                     }
                     close()
@@ -2348,9 +2351,9 @@ class GameRenderer(assets: AssetManager) {
                     moveTo(-0.15f, 0.45f); lineTo(-0.05f, 0.95f); lineTo(0.35f, 0.55f); close()
                 }
                 PowerRings.Ring.RAPID -> {
-                    addCircle(-0.45f, 0.35f, 0.3f, android.graphics.Path.Direction.CW)
-                    addCircle(0.1f, -0.1f, 0.3f, android.graphics.Path.Direction.CW)
-                    addCircle(0.6f, -0.55f, 0.3f, android.graphics.Path.Direction.CW)
+                    addCircle(-0.45f, 0.35f, 0.3f, com.jaypetez.byrdman.draw.Path.Direction.CW)
+                    addCircle(0.1f, -0.1f, 0.3f, com.jaypetez.byrdman.draw.Path.Direction.CW)
+                    addCircle(0.6f, -0.55f, 0.3f, com.jaypetez.byrdman.draw.Path.Direction.CW)
                 }
             }
         }
@@ -2506,7 +2509,7 @@ class GameRenderer(assets: AssetManager) {
     }
 
     private val starCorners = FloatArray(20)
-    private val starPath = android.graphics.Path()
+    private val starPath = com.jaypetez.byrdman.draw.Path()
 
     /** Tests (#202): the stars the last frame drew, as centre x, centre y and size, three floats each. */
     val starBoxes = FloatArray(3 * 12)
@@ -2664,7 +2667,7 @@ class GameRenderer(assets: AssetManager) {
      * One Path for the small shapes built afresh each frame (the practice flag's pennant, the Iron
      * badge, the tutorial arrow's head), rewound before each: drawing allocates nothing (#293).
      */
-    private val shapePath = android.graphics.Path()
+    private val shapePath = com.jaypetez.byrdman.draw.Path()
 
     /** The Iron badge: a small steel shield, bright when earned. */
     private fun ironBadge(c: Canvas, cx: Float, cy: Float, r: Float, earned: Boolean) {
@@ -3566,13 +3569,13 @@ class GameRenderer(assets: AssetManager) {
     private val silhouette = Paint().apply {
         isFilterBitmap = false
         isAntiAlias = false
-        colorFilter = android.graphics.PorterDuffColorFilter(Color.rgb(28, 22, 40), android.graphics.PorterDuff.Mode.SRC_IN)
+        colorFilter = com.jaypetez.byrdman.draw.PorterDuffColorFilter(Color.rgb(28, 22, 40), com.jaypetez.byrdman.draw.PorterDuff.Mode.SRC_IN)
     }
     /** On a night or space sky a dark shape would vanish: there the silhouette is pale. */
     private val paleSilhouette = Paint().apply {
         isFilterBitmap = false
         isAntiAlias = false
-        colorFilter = android.graphics.PorterDuffColorFilter(Color.rgb(214, 218, 236), android.graphics.PorterDuff.Mode.SRC_IN)
+        colorFilter = com.jaypetez.byrdman.draw.PorterDuffColorFilter(Color.rgb(214, 218, 236), com.jaypetez.byrdman.draw.PorterDuff.Mode.SRC_IN)
     }
     private val trailerFrame = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.rgb(61, 38, 51) }
     private val trailerDst = RectF()
@@ -4132,7 +4135,7 @@ class GameRenderer(assets: AssetManager) {
     }
 
     /** The dashes of a greyed button's edge (#145), made once per unit size. */
-    private var dashes: android.graphics.DashPathEffect? = null
+    private var dashes: com.jaypetez.byrdman.draw.DashPathEffect? = null
     private var dashesFor = 0f
 
     /** The edge [o] round [dst] (a button or card), [u] pixels a unit: dashed, thick and light, or the usual (#145). */
@@ -4141,7 +4144,7 @@ class GameRenderer(assets: AssetManager) {
         stroke.strokeWidth = o.width * u
         if (o.dashed) {
             if (dashes == null || dashesFor != u) {
-                dashes = android.graphics.DashPathEffect(floatArrayOf(1.6f * u, 1.1f * u), 0f)
+                dashes = com.jaypetez.byrdman.draw.DashPathEffect(floatArrayOf(1.6f * u, 1.1f * u), 0f)
                 dashesFor = u
             }
             stroke.pathEffect = dashes
@@ -4411,7 +4414,7 @@ class GameRenderer(assets: AssetManager) {
     }
 
     /** "5.0 s" for [ticks]. */
-    private fun seconds(ticks: Int) = String.format(java.util.Locale.ROOT, "%.1f s", ticks / Config.TICKS_PER_SECOND.toFloat())
+    private fun seconds(ticks: Int) = Formats.oneDecimal(ticks / Config.TICKS_PER_SECOND.toFloat()) + " s"
 
     /** A row of [PowerUps.MAX_LEVEL] level pips centred on [cx], [level] of them lit. */
     private fun levelPips(c: Canvas, level: Int, cx: Float, cy: Float, size: Float) {
@@ -4593,7 +4596,7 @@ class GameRenderer(assets: AssetManager) {
 
     private fun playTime(ticks: Long): String {
         val secs = ticks / Config.TICKS_PER_SECOND
-        return "%d:%02d:%02d".format(secs / 3600, secs / 60 % 60, secs % 60)
+        return "${secs / 3600}:${Formats.twoDigits(secs / 60 % 60)}:${Formats.twoDigits(secs % 60)}"
     }
 
     // ------------------------------------------------------------------ ride prompts (#204)
@@ -4908,8 +4911,5 @@ class GameRenderer(assets: AssetManager) {
         val RIM_DX = floatArrayOf(-1f, 1f, 0f)
         val RIM_DY = floatArrayOf(0f, 0f, -1f)
 
-        fun load(assets: AssetManager, path: String): Bitmap =
-            assets.open(path).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false }) }
-                ?: error("can't read $path")
     }
 }

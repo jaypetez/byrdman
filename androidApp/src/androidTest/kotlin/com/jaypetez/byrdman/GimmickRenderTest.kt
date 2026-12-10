@@ -373,7 +373,7 @@ class GimmickRenderTest {
         assertTrue(renderer.gimmicks.darkDrawn)
         val painter = renderer.gimmicks
         // Counted on this (the drawing) thread only, so other threads can't add to it (issue #65).
-        val perFrame = Allocations.perFrame(frames = 400) { painter.overlay(canvas, g, true, false) }
+        val perFrame = Allocations.perFrame(frames = 400) { renderer.onAndroid(canvas) { c -> painter.overlay(c, g, true, false) } }
         assertTrue("the dark allocates $perFrame bytes a frame", perFrame < 64)
     }
 

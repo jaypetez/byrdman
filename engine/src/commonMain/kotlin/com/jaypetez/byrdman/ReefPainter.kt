@@ -1,11 +1,12 @@
 package com.jaypetez.byrdman
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
+import kotlin.concurrent.Volatile
+import com.jaypetez.byrdman.draw.Bitmap
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.Path
+import com.jaypetez.byrdman.draw.RectF
 import com.jaypetez.byrdman.art.BossLooks
 import com.jaypetez.byrdman.art.ReefSprites
 import com.jaypetez.byrdman.core.Config
@@ -145,8 +146,8 @@ class ReefPainter {
             // Light rays: pale slanted beams from the surface, fixed to the water, swaying slowly.
             raysDrawn = true
             fill.color = Color.argb(if (night) 16 else 30, 255, 255, 236)
-            val sway = if (still) 0f else sin(tick * (2 * Math.PI / 480.0)).toFloat() * 6f
-            var rx = (Math.floor((x0 / RAY_GAP).toDouble()) * RAY_GAP).toFloat()
+            val sway = if (still) 0f else sin(tick * (2 * kotlin.math.PI / 480.0)).toFloat() * 6f
+            var rx = (kotlin.math.floor((x0 / RAY_GAP).toDouble()) * RAY_GAP).toFloat()
             while (rx < x1) {
                 path.rewind()
                 val b = rx + sway
@@ -168,7 +169,7 @@ class ReefPainter {
             stroke.strokeWidth = 1.2f * scale
             val roll = if (still) 0f else (tick % 240) / 240f * SURFACE_WAVE
             surfaceRoll = roll
-            var x = Math.floor(((x0 - roll) / SURFACE_WAVE).toDouble()).toFloat() * SURFACE_WAVE + roll
+            var x = kotlin.math.floor(((x0 - roll) / SURFACE_WAVE).toDouble()).toFloat() * SURFACE_WAVE + roll
             while (x < x1) {
                 val a = maxOf(x, x0)
                 val m = minOf(x + SURFACE_WAVE / 2, x1)
@@ -226,7 +227,7 @@ class ReefPainter {
 
     /** An air bubble in its cell, bobbing gently unless [still]. */
     fun airBubble(c: Canvas, g: Game, e: Entity, still: Boolean) {
-        val bob = if (still) 0f else sin((g.tick + e.id * 17) * (2 * Math.PI / 150.0)).toFloat() * 1.5f
+        val bob = if (still) 0f else sin((g.tick + e.id * 17) * (2 * kotlin.math.PI / 150.0)).toFloat() * 1.5f
         val s = Config.PICKUP_SIZE
         sprite(c, airBubble, e.x + (Config.TILE - s) / 2, e.y + (Config.TILE - s) / 2 + bob, s, s)
     }
