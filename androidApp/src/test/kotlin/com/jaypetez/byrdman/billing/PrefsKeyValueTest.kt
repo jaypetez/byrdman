@@ -69,7 +69,7 @@ class PrefsKeyValueTest {
     @Test
     fun `a failed commit is a failed flush`() {
         prefs.commitResult = false
-        assertFalse("the grant isn't durable, so it must not be acknowledged", kv.flush())
+        assertFalse("a failed write is reported, not hidden", kv.flush())
     }
 
     @Test

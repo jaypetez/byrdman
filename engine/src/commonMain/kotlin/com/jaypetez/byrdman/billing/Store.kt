@@ -68,7 +68,8 @@ interface KeyValue {
 
     /**
      * Blocks until every put so far is on storage (it survives the app being killed). Returns false
-     * if that failed. No default: each platform's store must say how its writes become durable.
+     * if that failed (callers may go on: it narrows a window, it isn't a lock). No default: each
+     * platform's store must say how its writes become durable.
      */
     fun flush(): Boolean
 }

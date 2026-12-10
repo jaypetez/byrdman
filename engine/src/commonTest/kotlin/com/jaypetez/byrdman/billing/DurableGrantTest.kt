@@ -51,6 +51,9 @@ class DurableGrantTest {
         /** For each acknowledge, in order: the token and whether the unlock was durable then. */
         val acks = ArrayList<Pair<String, Boolean>>()
 
+        /** For each acknowledge, in order: how many flushes had been tried by then. */
+        val flushesAtAck = ArrayList<Int>()
+
         override fun connect(listener: Store.Listener) {
             this.listener = listener
         }
@@ -59,6 +62,7 @@ class DurableGrantTest {
         override fun queryPurchases(done: (List<StorePurchase>?) -> Unit) = done(purchases)
         override fun acknowledge(token: String, done: (Boolean) -> Unit) {
             acks += token to disk.durablyOwned()
+            flushesAtAck += disk.flushes
             done(true)
         }
         override fun end() {}
@@ -115,7 +119,7 @@ class DurableGrantTest {
     }
 
     @Test
-    fun `a lapsed unlock found again is durable, and no longer lapsed, before it is acknowledged`() {
+    fun `a lapsed unlock found again is durable and no longer lapsed before it is acknowledged`() {
         disk.putBoolean(OneTimeProduct.KEY_LAPSED, true)
         val ff = FullFlight(play, disk).also { it.start() }
         play.purchases = listOf(unacked(FullFlight.PRODUCT_ID, "back"))
@@ -134,17 +138,18 @@ class DurableGrantTest {
     }
 
     @Test
-    fun `a grant that can't be made durable is not acknowledged, and the next check retries`() {
+    fun `a grant whose flush fails is still acknowledged after the flush was tried`() {
+        // Never acknowledging would be worse: Play refunds an unacknowledged purchase after three
+        // days, so a disk that keeps failing would cost the player the purchase. The flush only
+        // narrows the window; the unlock is still granted this session and re-checked on resume.
         play.purchases = listOf(unacked(FullFlight.PRODUCT_ID, "full"))
         disk.failFlush = true
         val ff = FullFlight(play, disk).also { it.start() }
         ff.refresh()
-        // Unlocked for this session (it is paid), but Play is not told until it is on disk.
         assertEquals(Entitlement.OWNED, ff.state)
-        assertTrue("never acknowledged while the unlock isn't durable", play.acks.isEmpty())
-        disk.failFlush = false
-        ff.refresh()
-        assertDurableBeforeAck("full")
+        assertEquals("acknowledged even though the flush failed", 1, play.acks.size)
+        assertEquals("full", play.acks[0].first)
+        assertEquals("the flush was tried before the acknowledge", 1, play.flushesAtAck[0])
     }
 
     @Test
