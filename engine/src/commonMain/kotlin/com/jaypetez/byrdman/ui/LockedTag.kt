@@ -88,7 +88,7 @@ object LockedTag {
      * The layout of [card] on a screen whose unit is [u] pixels, at the menu text [scale]; [measure]
      * gives a string's width at a size; [stars]: the card shows earned stars in the big lock's place.
      */
-    fun layout(card: Button, u: Float, scale: Float, measure: (String, Float) -> Float, stars: Boolean = false): Layout {
+    fun layout(card: Button, u: Float, scale: Float, measure: TextMeasure, stars: Boolean = false): Layout {
         val label = FullFlightRules.TAG
         val asked = TextFit.scaled(SIZE * u, scale, u)
         val min = TextFit.MIN_UNITS * u
@@ -146,7 +146,7 @@ object LockedTag {
     }
 
     /** The size, at most [asked], at which [s] is no wider than [room] once inked ([TextFit.inked]). */
-    private fun fitted(s: String, asked: Float, room: Float, measure: (String, Float) -> Float): Float {
+    private fun fitted(s: String, asked: Float, room: Float, measure: TextMeasure): Float {
         var size = asked
         // Width isn't quite in proportion to size (hinting): a few steps close the gap.
         repeat(4) {

@@ -20,10 +20,15 @@ object Cues {
 
     /** The edge of a button or card: greyed ([enabled] false) dashed, [selected] thick and light, else the usual. */
     fun outline(enabled: Boolean, selected: Boolean): Outline = when {
-        !enabled -> Outline(EDGE, dashed = true, light = false)
-        selected -> Outline(SELECTED_EDGE, dashed = false, light = true)
-        else -> Outline(EDGE, dashed = false, light = false)
+        !enabled -> GREYED
+        selected -> SELECTED
+        else -> USUAL
     }
+
+    // Made once: every button asks for its edge every frame (#30).
+    private val GREYED = Outline(EDGE, dashed = true, light = false)
+    private val SELECTED = Outline(SELECTED_EDGE, dashed = false, light = true)
+    private val USUAL = Outline(EDGE, dashed = false, light = false)
 
     /** A selected tab or card also wears a tick in its corner: its size as a share of the card's height (at most 4 units). */
     const val TICK_SHARE = 0.3f

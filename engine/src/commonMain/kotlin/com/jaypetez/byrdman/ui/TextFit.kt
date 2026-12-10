@@ -3,6 +3,14 @@ package com.jaypetez.byrdman.ui
 import kotlin.math.abs
 
 /**
+ * How wide [s] is at text size [size], in pixels. A fun interface rather than `(String, Float) -> Float`:
+ * a function type boxes both Floats on every call, and the renderer measures every button every frame (#30).
+ */
+fun interface TextMeasure {
+    operator fun invoke(s: String, size: Float): Float
+}
+
+/**
  * How a line of text is fitted into its room (#146), pure so tests can check it: at its size
  * (times the player's [TextSize]), shrunk to fit, but never below [MIN_UNITS]. A line that still
  * doesn't fit at the floor is wrapped onto two lines, and a half that still doesn't fit is cut
@@ -73,7 +81,7 @@ object TextFit {
      * Fits [label] into [room] pixels across, asked at [size] pixels (already scaled), never below
      * [min]. [measure] gives a string's width at a size.
      */
-    fun fit(label: String, size: Float, room: Float, min: Float, measure: (String, Float) -> Float): Fit {
+    fun fit(label: String, size: Float, room: Float, min: Float, measure: TextMeasure): Fit {
         val wide = measure(label, size)
         if (room <= 0f || wide <= room) return Fit(label, null, size, false, false)
         var one = size(size, wide, room, min)
@@ -101,7 +109,7 @@ object TextFit {
     }
 
     /** [s] at [size], cut short with [ELLIPSIS] until it fits [room] (unchanged when it already does). */
-    fun cut(s: String, size: Float, room: Float, measure: (String, Float) -> Float): String {
+    fun cut(s: String, size: Float, room: Float, measure: TextMeasure): String {
         if (measure(s, size) <= room * 1.001f) return s
         var n = s.length - 1
         while (n > 0 && measure(s.substring(0, n).trimEnd() + ELLIPSIS, size) > room) n--

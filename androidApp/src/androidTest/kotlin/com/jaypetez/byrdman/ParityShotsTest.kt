@@ -35,6 +35,10 @@ import java.io.File
  * Run it before and after a renderer change, pull both sets, and compare them pixel by pixel.
  *
  * Every scene is fixed: a fresh renderer each, a fixed date, autopilot runs (seeded), no wall clock.
+ *
+ * Nothing checks exact identity with the renderer before #30 automatically: that was done by hand
+ * (the before and after captures in #55). The device render tests (GimmickRenderTest, EndingFadeRenderTest,
+ * KingRespawnSuitRenderTest and the rest) cover the replay on every run.
  */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 29)

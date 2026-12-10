@@ -2,8 +2,14 @@ package com.jaypetez.byrdman.draw
 
 import com.jaypetez.byrdman.GameRenderer
 import com.jaypetez.byrdman.core.Autopilot
+import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Phase
+import com.jaypetez.byrdman.ui.Menu
+import com.jaypetez.byrdman.ui.Progress
+import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.Settings
+import kotlinx.datetime.LocalDate
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +39,14 @@ class RendererAllocationTest {
         DrawPlatform.text = FixedTextMeasurer
     }
 
-    private class Scene(val name: String, val world: Int, val game: Game)
+    private class Scene(val name: String, val world: Int, val game: Game) {
+        /** The menu over a run: GameView draws it (its pause button) on every playing frame. */
+        val menu = Menu(Content.default, Progress(), Settings(tutorialDone = true), { 0L }, { LocalDate(2026, 3, 3) }).also {
+            it.press("play")
+            it.press("stage:1-1")
+            check(it.screen is Screen.Playing) { "playing: ${it.screen}" }
+        }
+    }
 
     private fun playTo(g: Game, limit: Int, cond: (Game) -> Boolean): Game {
         val bot = Autopilot()
@@ -71,6 +84,7 @@ class RendererAllocationTest {
                 renderer.onTick(g)
                 canvas.begin(1920, 1080)
                 renderer.draw(canvas, g, demo = false, fraction = 0.5f)
+                renderer.drawMenu(canvas, s.menu)
                 val cost = allocated() - before
                 if (t >= WARM_UP && cost > 0) {
                     bytes += cost

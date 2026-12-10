@@ -45,6 +45,7 @@ import com.jaypetez.byrdman.core.Tile
 import com.jaypetez.byrdman.core.TargetTimes
 import com.jaypetez.byrdman.ui.BonusOutcome
 import com.jaypetez.byrdman.ui.BossBanner
+import com.jaypetez.byrdman.ui.TextMeasure
 import com.jaypetez.byrdman.ui.epochDay
 import com.jaypetez.byrdman.ui.BonusRules
 import com.jaypetez.byrdman.ui.Button
@@ -3192,7 +3193,7 @@ class GameRenderer(images: ImageLoader) {
         }
         val shown = menu.layout(w, height)
         buttonsShown = shown
-        for (b in shown) drawButton(c, b, menu, u)
+        for (i in shown.indices) drawButton(c, shown[i], menu, u)
         buttonsShown = emptyList()
         // Not over the Goals, Settings and Shop headers (those show the wallet anyway), nor over a
         // waiting tutorial prompt's panel and skip button.
@@ -3406,13 +3407,13 @@ class GameRenderer(images: ImageLoader) {
     fun menuTextWidth(s: String, size: Float): Float = measureAt(s, size)
 
     /** A string's width at a text size, in the menu text's paint (for the pure layouts' measure). */
-    private val measureAt: (String, Float) -> Float = { s, size ->
+    private val measureAt: TextMeasure = TextMeasure { s, size ->
         text.textSize = size
         text.measureText(s)
     }
 
     /** [measureAt] with fake bold's extra ink ([TextFit.inked], #289): what [fitText] fits to its room. */
-    private val measureInked: (String, Float) -> Float = { s, size -> TextFit.inked(measureAt(s, size), size) }
+    private val measureInked: TextMeasure = TextMeasure { s, size -> TextFit.inked(measureAt(s, size), size) }
 
     /**
      * The title's REMIX without Full Flight (issue #220): a purchase door, not a play button. A muted

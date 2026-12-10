@@ -55,12 +55,23 @@ class PlatformLayoutTest {
         Triple(1280f, 800f, SafeArea(top = 32f, bottom = 64f)),
         Triple(2560f, 1600f, SafeArea(top = 48f, bottom = 96f)),
         Triple(2208f, 1840f, SafeArea(left = 80f, top = 48f, bottom = 96f)),
+        // iPads (#30): full screen with the home indicator's inset (20 pt at 2x), and the tall window's
+        // game in its band (the indicator sits in the bottom bar).
+        Triple(2048f, 1536f, SafeArea(bottom = 40f)),
+        Triple(2732f, 2048f, SafeArea(bottom = 40f)),
+        Triple(TALL_WINDOW.first, TALL_WINDOW.second, Viewport.bars(TALL_WINDOW.first, TALL_WINDOW.second)),
     )
 
     @Test
-    fun `a window taller than 4 to 3 lays out in a 4 to 3 band and wider ones fill - 30`() {
-        assertEquals(1366f to 1024.5f, letterboxed(TALL_WINDOW))
-        for (size in listOf(2048f to 1536f, 2400f to 1080f, 2208f to 1840f * 0.9f)) assertEquals(size, letterboxed(size))
+    fun `a window taller than 4 to 3 shows the game in a 4 to 3 band and the rest fill - 30`() {
+        // A tall resizable iPad window (decision 14 of #25): 1024 wide, so a 768 band and 299 above and below.
+        assertEquals(768f, Viewport.gameHeight(TALL_WINDOW.first, TALL_WINDOW.second))
+        assertEquals(SafeArea(top = 299f, bottom = 299f), Viewport.bars(TALL_WINDOW.first, TALL_WINDOW.second))
+        // Exactly 4:3, and wider (20:9, 16:10): the whole window.
+        for ((w, h) in listOf(2048f to 1536f, 2732f to 2048f, 2400f to 1080f, 2560f to 1600f)) {
+            assertEquals("${w}x$h", h, Viewport.gameHeight(w, h))
+            assertTrue("${w}x$h has no bars", Viewport.bars(w, h).none)
+        }
     }
 
     @Test
@@ -203,23 +214,14 @@ class PlatformLayoutTest {
     }
 
     companion object {
-        /**
-         * A tall resizable Stage Manager window, narrower than 4:3. Decision 14 of #25: windows taller
-         * than 4:3 show the 4:3 game with themed bars, so the layout gets [letterboxed] size.
-         */
-        val TALL_WINDOW = 1366f to 1180f
-
-        /** The area a window lays the game out in: the window itself from 4:3 to 21:9, a 4:3 band when taller. */
-        fun letterboxed(window: Pair<Float, Float>): Pair<Float, Float> {
-            val (w, h) = window
-            return if (w * 3f < h * 4f) w to w * 3f / 4f else window
-        }
+        /** A tall resizable iPad window, narrower than 4:3 (decision 14 of #25: the game shows in a 4:3 band). */
+        val TALL_WINDOW = 1024f to 1366f
 
         /**
-         * iPad sizes (#30, decision 14 of #25): a 10.2"-class iPad and the 12.9" Pro full screen (both 4:3),
-         * and the tall Stage Manager window's game area.
+         * iPad sizes (#30): a 10.2"-class iPad and the 12.9" Pro full screen (both 4:3), and the tall
+         * window's game area, from [Viewport] as #33 lays it out.
          */
-        val IPADS = listOf(2048f to 1536f, 2732f to 2048f, letterboxed(TALL_WINDOW))
+        val IPADS = listOf(2048f to 1536f, 2732f to 2048f, TALL_WINDOW.first to Viewport.gameHeight(TALL_WINDOW.first, TALL_WINDOW.second))
 
         /** sw600dp (a 7" tablet at mdpi), sw720dp-class 16:10 (the 10" AVD), a foldable's near-square inner screen, and the iPads. */
         val TABLETS = listOf(1280f to 800f, 2560f to 1600f, 2208f to 1840f) + IPADS

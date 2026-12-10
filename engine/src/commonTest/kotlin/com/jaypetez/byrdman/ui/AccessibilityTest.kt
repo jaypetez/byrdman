@@ -15,7 +15,7 @@ import kotlin.test.Test
  */
 class AccessibilityTest {
     /** A rough measure: every character is [size] * 0.55 wide. */
-    private val measure: (String, Float) -> Float = { s, size -> s.length * size * 0.55f }
+    private val measure: TextMeasure = TextMeasure { s, size -> s.length * size * 0.55f }
 
     // ---- #146: TextFit ----
 
