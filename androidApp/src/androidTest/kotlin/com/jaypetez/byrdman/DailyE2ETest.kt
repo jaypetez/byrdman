@@ -21,7 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 /**
  * The daily challenge on a device, on a date the test sets: DAILY is opened from the title with
@@ -35,8 +35,8 @@ class DailyE2ETest {
     private lateinit var view: GameView
     private val context get() = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val prefsFile get() = java.io.File(context.dataDir, "shared_prefs/byrdman.xml")
-    private val date = LocalDate.of(2026, 11, 26)
-    private val day = date.toEpochDay()
+    private val date = LocalDate(2026, 11, 26)
+    private val day = date.toEpochDays()
 
     @Before
     fun setUp() {

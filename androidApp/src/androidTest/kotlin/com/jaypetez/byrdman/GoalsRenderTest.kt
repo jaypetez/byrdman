@@ -113,7 +113,7 @@ class GoalsRenderTest {
     fun missionsTabWithTheDailySwap() {
         for ((w, h, tag) in listOf(Triple(2400, 1080, "phone"), Triple(1440, 1080, "4x3"), Triple(2560, 1600, "tablet"), Triple(1280, 800, "tablet-small"))) {
             val (p, _) = played()
-            val menu = Menu(Content.default, p) { java.time.LocalDate.of(2027, 3, 1) }
+            val menu = Menu(Content.default, p) { kotlinx.datetime.LocalDate(2027, 3, 1) }
             menu.press("goals")
             val bmp = shot(menu, "l13-missions-swap-$tag", w, h)
             val swaps = menu.buttons(w.toFloat(), h.toFloat()).filter { it.id.startsWith(GoalsLayout.REROLL) }

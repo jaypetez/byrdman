@@ -19,7 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 /**
  * Frames of the daily challenge, saved as PNGs (app files dir, `frames/`) for a person to look
@@ -31,7 +31,7 @@ class DailyRenderTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val renderer = GameRenderer(context.assets)
     private val outDir = File(context.getExternalFilesDir(null), "frames").apply { mkdirs() }
-    private val date = LocalDate.of(2026, 11, 26)
+    private val date = LocalDate(2026, 11, 26)
 
     private fun colours(b: Bitmap, left: Int = 0, top: Int = 0, right: Int = b.width, bottom: Int = b.height): Int {
         val seen = HashSet<Int>()
@@ -67,11 +67,11 @@ class DailyRenderTest {
 
             val p = Progress.decode("v=4;0-1=3;wallet=120")
             // Played yesterday and the day before: a streak of 2, today's reward (70) waiting.
-            p.daily.record(date.toEpochDay() - 2, result.copy(score = 900))
-            p.daily.record(date.toEpochDay() - 1, result.copy(score = 1100))
+            p.daily.record(date.toEpochDays() - 2, result.copy(score = 900))
+            p.daily.record(date.toEpochDays() - 1, result.copy(score = 1100))
             val menu = Menu(Content.default, p, Settings(tutorialDone = true)) { date }
             assertCard(shot(menu, "daily-card$tag", w, h), h, "card")
-            assertEquals(70, p.daily.rewardOn(date.toEpochDay()))
+            assertEquals(70, p.daily.rewardOn(date.toEpochDays()))
 
             menu.press("daily")
             menu.finished(result)
