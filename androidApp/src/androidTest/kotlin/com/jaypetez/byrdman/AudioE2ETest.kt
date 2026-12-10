@@ -191,10 +191,10 @@ class AudioE2ETest {
         }
         shell("cmd audio set-ringer-mode VIBRATE")
         try {
-            // The shell command is how the test changes the ringer; a slimmed image (aosp_atd) has no such command and the mode never moves.
+            // The shell command is how the test changes the ringer. On aosp_atd the command runs but the ringer never reads back VIBRATE.
             val end = SystemClock.uptimeMillis() + 2_000
             while (am.ringerMode != android.media.AudioManager.RINGER_MODE_VIBRATE && SystemClock.uptimeMillis() < end) Thread.sleep(50)
-            org.junit.Assume.assumeTrue("this device ignores `cmd audio set-ringer-mode` (an aosp_atd image?); run on byrdman_render (emulator-5570)", am.ringerMode == android.media.AudioManager.RINGER_MODE_VIBRATE)
+            org.junit.Assume.assumeTrue("the ringer didn't move to VIBRATE after `cmd audio set-ringer-mode` (read back ${am.ringerMode}; an aosp_atd image?); run on byrdman_render (emulator-5570)", am.ringerMode == android.media.AudioManager.RINGER_MODE_VIBRATE)
         } catch (e: Throwable) {
             shell("cmd audio set-ringer-mode $startMode")
             throw e

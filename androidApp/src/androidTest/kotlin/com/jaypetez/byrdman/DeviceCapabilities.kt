@@ -21,8 +21,9 @@ object DeviceCapabilities {
         val p = Picture()
         p.beginRecording(8, 8).drawColor(Color.RED)
         p.endRecording()
-        val px = runCatching { gpuFrame(p)?.getPixel(4, 4) }.getOrNull()
-        assumeTrue("this device can't read back a GPU frame (an aosp_atd image?); run on byrdman_render (emulator-5570)", px == Color.RED)
+        val probe = runCatching { gpuFrame(p)?.getPixel(4, 4) }
+        val px = probe.getOrNull()
+        assumeTrue("this device can't read back a GPU frame (got ${probe.exceptionOrNull() ?: px?.let { Integer.toHexString(it) }}; an aosp_atd image?); run on byrdman_render (emulator-5570)", px == Color.RED)
     }
 
     /** Skips the test unless the device has a SystemUI (the notification shade). */
