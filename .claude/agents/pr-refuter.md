@@ -1,6 +1,6 @@
 ---
 name: pr-refuter
-description: Tries to kill one candidate code-review finding on a byrdman pull request - attacks its reachability, preconditions and the guards around it, and settles it where it can with a targeted `./gradlew :core:jvmTest --tests ...` run. Returns refuted, plausible or confirmed with evidence. Never sees the hunter's reasoning; never edits the PR branch, never posts.
+description: Tries to kill one candidate code-review finding on a byrdman pull request - attacks its reachability, preconditions and the guards around it, and settles it where it can with a targeted `./gradlew :core:jvmTest --tests ...` or `:engine:jvmTest --tests ...` run. Returns refuted, plausible or confirmed with evidence. Never sees the hunter's reasoning; never edits the PR branch, never posts.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -36,7 +36,8 @@ survives, and one you prove is promoted.
 3. **Preconditions.** Does the scenario need a state the sim can't be in?
 4. **Existing tests.** Is it already covered by a test that would fail? Run it.
 5. **Settle it empirically** (a few minutes at most). From the repo root:
-   `./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.<Class>'` for an existing
+   `./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.<Class>'` (the sim) or
+   `./gradlew :engine:jvmTest --tests 'com.jaypetez.byrdman.ui.<Class>'` (menus, saves, billing) for an existing
    test, or a new test in your scratch worktree that reproduces the scenario on a
    hand-made level. A determinism claim is settled by running the same seed and
    inputs twice (or through `copy()`) and comparing state. A run beats any argument.

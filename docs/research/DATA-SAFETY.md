@@ -30,6 +30,9 @@ Families commitment badge. This **overrides the 2026-12-01 answer below** (Diagn
   Library or datatransport changes version (the Billing 9 migration included); or a batch adds a
   permission, SDK or network call. If none has happened, re-check it **before applying for
   production access** at the latest.
+- **2026-12-10, R3 (#29):** `org.jetbrains.kotlinx:kotlinx-datetime` 0.8.0 joined the release SDK pin. Checked:
+  a pure date library (its `-jvm` jar holds only `kotlinx.datetime` classes), no network, no
+  permissions (the release merged manifest is unchanged), no data collected or sent. The answer stays No.
 
 ## Decision (owner, 2026-12-01, on #118; Data safety answer superseded 2026-12-04)
 

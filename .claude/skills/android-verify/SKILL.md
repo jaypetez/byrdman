@@ -17,8 +17,8 @@ use only the emulator serial you leased. The git-guard hook refuses most of thes
 
 | Rung | Command | When |
 | --- | --- | --- |
-| 1 | `./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.<Class>'` | While fixing; seconds |
-| 2 | `./gradlew :core:jvmTest` | The sim changed |
+| 1 | `./gradlew :core:jvmTest --tests 'com.jaypetez.byrdman.core.<Class>'`, or `:engine:jvmTest --tests 'com.jaypetez.byrdman.ui.<Class>'` | While fixing; seconds |
+| 2 | `./gradlew :core:jvmTest`, or `:engine:jvmTest` | The sim changed, or `:engine` (menus, saves, billing, art, input) |
 | 3 | `./gradlew :androidApp:testDebugUnitTest` | `:androidApp` changed |
 | 4 | `./gradlew :core:jvmTest :engine:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug` | The gate (CI runs exactly this) |
 | 5 | `ANDROID_SERIAL=<leased> ./gradlew :androidApp:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` | Device; once, on the final head |

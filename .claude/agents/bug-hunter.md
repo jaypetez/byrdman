@@ -75,8 +75,8 @@ its bug.
     a read that throws on an older or newer save, a key written but never read back
   - malformed or truncated lines crashing the load instead of falling back
   - backup/restore carrying an entitlement or a clock-dependent value it shouldn't
-- **iap** (`androidApp/.../billing/*`, `ui/FullFlightRules.kt`, `SupporterRules.kt`, `ParentGate.kt`,
-  `Menu.kt` purchase flows):
+- **iap** (`engine/.../billing/*` and `androidApp/.../billing/*`, `engine/src/fakes`, `ui/FullFlightRules.kt`,
+  `SupporterRules.kt`, `ParentGate.kt`, `Menu.kt` purchase flows; the `ui/` files are in `engine/` since #29):
   - entitlement: Full Flight unlocked without a purchase, or lost after a refund/restore race;
     Supporter Pack unlocking Full Flight; a pending purchase treated as owned; unacknowledged
     purchases

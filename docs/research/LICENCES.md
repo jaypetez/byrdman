@@ -24,7 +24,7 @@ on 2026-12-02 (origin/main 7f0aaef): every resolved module falls in a pinned gro
 | `com.google.android.datatransport:transport-*` 3.0.0 / 3.1.8 | Apache-2.0 | POMs |
 | `com.google.firebase:firebase-encoders*` | Apache-2.0 | POMs |
 | `javax.inject:javax.inject` 1 | Apache-2.0 | JSR-330 |
-| `org.jetbrains.kotlinx:kotlinx-datetime` 0.8.0 and its `-jvm` artifact (added by R3, #29, for `:engine`'s dates) | Apache-2.0 | POM; the jar bundles no third-party code |
+| `org.jetbrains.kotlinx:kotlinx-datetime` 0.8.0 and its `-jvm` artifact (added by R3, #29, for `:engine`'s dates) | Apache-2.0, plus 3-clause BSD for its ThreeTen-BP-derived date calculations | POM; upstream `license/README.md` at v0.8.0 lists `core/common/src/internal/dateCalculations.kt` as ThreeTen-BP's (BSD-3), and the `-jvm` jar holds it (`kotlinx/datetime/internal/DateCalculationsKt.class`, checked 2026-12-10). The page's entry points to the same BSD notice the stdlib's carries. The iOS build will also ship `core/commonKotlin` (BSD-3 too) |
 
 ## Open-source parts inside Google's libraries
 
