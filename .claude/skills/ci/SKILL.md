@@ -1,7 +1,7 @@
 ---
 name: ci
 description: |
-  Quick status of byrdman's GitHub Actions CI (the `android-game` workflow): recent runs, what is
+  Quick status of byrdman's GitHub Actions CI (the `ci` workflow): recent runs, what is
   in progress, and the tail of a failed run's log.
 
   TRIGGER when the user says any of: "/ci", "CI status", "is CI green", "did the build pass",
@@ -16,15 +16,15 @@ argument-hint: "[run-id] (default: the 8 most recent runs)"
 
 <!-- Adapted from chronary's /ci -->
 
-There is one workflow, `.github/workflows/android-game.yml` (job `build-test`, ubuntu, 30-minute
+There is one workflow, `.github/workflows/ci.yml` (job `build-test`, ubuntu, 30-minute
 timeout). It runs the same gates as `/batch-pr` minus the device suite:
-`./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`, then
-fails if the `:core` test XMLs sum to 0 tests. It triggers only on changes under `android-game/**`
+`./gradlew --no-daemon :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`, then
+fails if the `:core` or `:androidApp` test XMLs sum to 0 tests. It triggers only on changes to the game and its docs (`core/`, `androidApp/`, Gradle files, `docs/`, `store/`, `scripts/`)
 or the workflow file, so a PR touching only `.claude/` has **no** CI run: say so rather than wait.
 
 ## No argument
 
-1. `gh run list --workflow android-game.yml -L 8`
+1. `gh run list --workflow ci.yml -L 8`
 2. Show a short table: title, branch, status, conclusion, duration, age.
 3. Name any `in_progress` run first (the owner is probably waiting on it). A run past ~25 minutes
    is close to the 30-minute timeout: flag it.

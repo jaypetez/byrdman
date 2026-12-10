@@ -12,7 +12,7 @@ description: |
   batch", "build phase N and PR it", "do all the phases with PRs", "PR, review, address, merge".
 
   SKIP when the user only wants a review of an existing PR without merging, or only a local commit.
-argument-hint: "[batch number or topic] (default: the first unchecked item in android-game/ROADMAP.md)"
+argument-hint: "[batch number or topic] (default: the first unchecked item in docs/ROADMAP.md)"
 allowed-tools: Bash, PowerShell, Read, Edit, Write, Grep, Glob, Agent
 ---
 
@@ -22,8 +22,8 @@ The user asked for this loop (2026-11-26): do the batches **one at a time**, a P
 a **full PR review before merging**, **address the comments**, then merge with `--admin`.
 **All tests must pass** at every merge.
 
-The batch list lives in `android-game/ROADMAP.md` (checkboxes) and the `v4` issues. The
-product decisions live in `android-game/DESIGN.md`. Read both before starting a batch.
+The batch list lives in `docs/ROADMAP.md` (checkboxes) and the `v4` issues. The
+product decisions live in `docs/DESIGN.md`. Read both before starting a batch.
 
 ## State: `.batch-state.md` survives context loss
 
@@ -69,8 +69,8 @@ Any new commit makes `tested head` stale: re-run the gates before trusting it.
 
 - Branch in a new worktree from the fetched main:
   `git worktree add <path> -b v4/<NN>-<topic> origin/main` (e.g. `v4/19-controls-plan`; older
-  batches used `v2/` and `v3/`). Copy `android-game/local.properties` from the main checkout into
-  the worktree's `android-game/` if it is missing. If you were handed a worktree already, branch
+  batches used `v2/` and `v3/`). Copy `local.properties` from the main checkout into
+  the worktree's root if it is missing. If you were handed a worktree already, branch
   in it with `git checkout -b v4/<NN>-<topic> origin/main` (that only moves the worktree's own HEAD).
 - Write `.batch-state.md` (step 1, next action).
 - Build the batch as the roadmap describes. Keep to the batch's scope. Note anything bigger
@@ -81,10 +81,10 @@ Any new commit makes `tested head` stale: re-run the gates before trusting it.
 
 ## 2. Gates (all must pass; quote the evidence)
 
-From `android-game/` (the ladder and flake rules are in `/android-verify`):
+From the repo root (the ladder and flake rules are in `/android-verify`):
 
 ```bash
-./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
 grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' core/build/test-results/test/*.xml
 ```
 
@@ -97,9 +97,9 @@ Gradle can say BUILD SUCCESSFUL with 0 tests run (a failed install does this): c
 ```bash
 s=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner v4/<NN> -Boot) && [ -n "$s" ] \
   && echo "leased $s" \
-  && (cd android-game && ANDROID_SERIAL=$s ./gradlew :app:connectedDebugAndroidTest \
-       -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true)
-grep -o 'tests="[0-9]*" failures="[0-9]*"' -r android-game/app/build/outputs/androidTest-results/connected
+  && ANDROID_SERIAL=$s ./gradlew :androidApp:connectedDebugAndroidTest \
+       -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+grep -o 'tests="[0-9]*" failures="[0-9]*"' -r androidApp/build/outputs/androidTest-results/connected
 ```
 
 Record the printed serial in `.batch-state.md`, and spell it out in later calls
@@ -138,10 +138,11 @@ PERSIST `tested head` and the counts.
 `awaiting-result` and the run id first). If a check is red, hand it to the **`pr-fixer`** agent
 (PR number, worktree, the failing run id; it fixes on top and pushes), then re-run step 2.
 
-**CI is path-filtered.** `.github/workflows/android-game.yml` runs only when the diff touches
-`android-game/**` or that workflow file. A PR outside the filter (only `.claude/`, `CLAUDE.md`,
-docs) gets **no checks**, and "no checks reported" is the expected result, not a failure to
-send to `pr-fixer`. Check with `gh pr diff <N> --name-only | grep -E '^(android-game/|\.github/workflows/android-game\.yml)'`.
+**CI is path-filtered.** `.github/workflows/ci.yml` runs only when the diff touches
+the game (`core/`, `androidApp/`, the Gradle files, `docs/`, `store/`, `scripts/`, the play-console
+walkthroughs) or that workflow file. A PR outside the filter (only other `.claude/` files, `CLAUDE.md`,
+root docs) gets **no checks**, and "no checks reported" is the expected result, not a failure to
+send to `pr-fixer`. Check with `gh pr diff <N> --name-only | grep -E '^(core/|androidApp/|gradle/|[^/]*\.gradle\.kts$|gradle\.properties$|gradlew|docs/|store/|scripts/|\.gitattributes$|\.claude/skills/play-console/walkthroughs/|\.github/workflows/ci\.yml$)'`.
 For such a PR the gates are the local checks for what changed, for example
 `node --test ".claude/hooks/*.test.mjs"` for the hook, `bash .claude/scripts/check-repo-size.sh`,
 `node --check` for a workflow script, and a temp-dir run (`-LockDir`) for the lease script.

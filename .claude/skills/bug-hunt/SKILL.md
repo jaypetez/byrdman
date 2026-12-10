@@ -32,7 +32,7 @@ git -C C:/git/byrdman fetch origin
 SHA=$(git -C C:/git/byrdman rev-parse origin/main)
 DIR=<scratchpad>/bug-hunt-$(date +%F)
 git -C C:/git/byrdman worktree add --detach "$DIR/wt" "$SHA"
-cp C:/git/byrdman/android-game/local.properties "$DIR/wt/android-game/" 2>/dev/null || true
+cp C:/git/byrdman/local.properties "$DIR/wt/" 2>/dev/null || true
 ```
 
 Never work in the main checkout, never `git checkout main`.
@@ -44,7 +44,7 @@ Write `$DIR/known.md`, the list hunters skip. Rebuild it every sweep:
 - `gh issue list --label bug --state all -L 500 --json number,title,state`
 - open issues with the current milestone label (`v4`) whose body describes a known defect
 - the "Later" notes in recent merged PR bodies: `gh pr list --state merged -L 30 --json number,title,body`
-- deliberate behaviour recorded in `android-game/DESIGN.md` that looks like a bug (summarise the
+- deliberate behaviour recorded in `docs/DESIGN.md` that looks like a bug (summarise the
   ones in the zones you are about to sweep)
 
 ## 3. Hunt (parallel, one message)
@@ -55,12 +55,12 @@ half the zones on one model tier and half on another (for example opus for save,
 sonnet for collision, lifecycle, render) so blind spots don't line up. Give each: its zone id,
 the worktree `$DIR/wt`, `SHA`, `$DIR/known.md`, its model tier, and `out: $DIR/zone-<id>.json`.
 
-| Zone | Paths (under `android-game/`) |
+| Zone | Paths (from the repo root) |
 |---|---|
 | `sim` | `core/.../Game.kt`, `Motion.kt`, `Model.kt`, `Config.kt`, `Rng.kt`, `Replay.kt`, `Daily.kt`, `Remix.kt`, `Practice.kt`, `Bonus.kt`, `Bird.kt`, `TargetTimes.kt` |
 | `collision` | `core/.../Motion.kt`, `Level.kt`, `Content.kt`, `Feathers.kt`, hit tests in `Game.kt`, `core/src/main/resources` levels |
-| `save` | `app/.../ui/Progress.kt`, every `*Record.kt`, `EndlessBests.kt`, `Goals.kt`, `Upgrades.kt`, `Birds.kt`, `PrefsFiles.kt`, `res/xml/*rules.xml` |
-| `iap` | `app/.../billing/*`, `ui/FullFlightRules.kt`, `SupporterRules.kt`, `ParentGate.kt`, purchase flows in `ui/Menu.kt`, `app/build.gradle.kts` release guards |
+| `save` | `androidApp/.../ui/Progress.kt`, every `*Record.kt`, `EndlessBests.kt`, `Goals.kt`, `Upgrades.kt`, `Birds.kt`, `PrefsFiles.kt`, `res/xml/*rules.xml` |
+| `iap` | `androidApp/.../billing/*`, `ui/FullFlightRules.kt`, `SupporterRules.kt`, `ParentGate.kt`, purchase flows in `ui/Menu.kt`, `androidApp/build.gradle.kts` release guards |
 | `lifecycle` | `MainActivity.kt`, `GameView.kt`, `audio/*`, `feel/Haptics.kt` |
 | `render` | `GameRenderer.kt`, `*Painter.kt`, `BackdropRenderer.kt`, `art/*`, `TouchInput.kt`, `ui/*Layout.kt` |
 
@@ -113,10 +113,10 @@ Write `issue.md` with the Write tool, in this shape:
 <the exact level/seed/inputs/save line/callback order -> wrong result>
 
 ## Where
-`android-game/app/.../Progress.kt:142`, with the root-cause trace.
+`androidApp/.../Progress.kt:142`, with the root-cause trace.
 
 ## Failing test
-Command: `./gradlew :app:testDebugUnitTest --tests '...'`
+Command: `./gradlew :androidApp:testDebugUnitTest --tests '...'`
 Output: `<the deciding line>`
 <details><summary>Patch (uncommitted; the fix PR adopts it as the regression test)</summary>
 
@@ -130,7 +130,7 @@ Output: `<the deciding line>`
 
 ## Bug class & siblings
 **Pattern:** <the root pattern, e.g. "save version bumped without a chained migration">
-**Search:** `<the exact grep / rg you ran across android-game/ to find other instances>`
+**Search:** `<the exact grep / rg you ran across core/ and androidApp/ to find other instances>`
 **Siblings:** <every hit: file:line — same bug (fix in the same PR), or safe because <reason>; or "none found">
 ~~~
 

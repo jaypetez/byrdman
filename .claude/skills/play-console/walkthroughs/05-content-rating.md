@@ -4,7 +4,7 @@
 accurate). Questionnaire labels change: read each question out from the owner's screen and
 answer from the facts below; never guess.
 
-**Facts to answer from** (check them against `android-game/DESIGN.md` at run time):
+**Facts to answer from** (check them against `docs/DESIGN.md` at run time):
 - Category: Game.
 - Violence: cartoon / fantasy. Byrdman throws seeds at pixel-art enemies and a boss per world
   (read how a beaten enemy is shown in `DESIGN.md` and the sprites before answering); expected:

@@ -66,7 +66,7 @@ placeholders in `PUBLISHING.md`.
 bash .claude/scripts/check-repo-size.sh            # index: banned types + files over 10 MB
 git log --all --diff-filter=A --name-only --format= -- '*.jks' '*.keystore' '*.p12' '*.pepk' \
   '*keystore.properties' '*local.properties' '*google-services.json' '*service-account*.json' '*.apk' '*.aab' | sort -u
-git check-ignore -v android-game/local.properties android-game/app/x.jks android-game/keystore.properties
+git check-ignore -v local.properties androidApp/x.jks keystore.properties
 ```
 
 The first checks what is tracked or staged now, the second whether any such file was **ever**
@@ -110,8 +110,8 @@ and the pre-commit hook still matter, for a keystore or a password that isn't in
   pushed: clones, forks and caches keep it.
   - **Upload key or its password:** the owner requests an upload key reset in Play Console (see
     `/play-console signing`, "If the upload key is lost or leaked"), makes a new key with
-    `android-game/scripts/New-UploadKey.ps1`, uploads the new certificate, and reruns
-    `android-game/scripts/Set-UploadKeyProperties.ps1`. The app-signing key Google holds is unaffected.
+    `scripts/New-UploadKey.ps1`, uploads the new certificate, and reruns
+    `scripts/Set-UploadKeyProperties.ps1`. The app-signing key Google holds is unaffected.
   - **Play licence key:** it's a public key, so not a secret in itself, but keep it out of git
     anyway. No rotation needed; move it back to `gradle.properties`.
   - **Service-account JSON:** delete the key in Google Cloud IAM, then remove it from Play

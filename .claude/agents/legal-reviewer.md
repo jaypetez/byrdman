@@ -28,7 +28,7 @@ pack, against the whole repo and the current Play Console state in `PUBLISHING.m
 - **Do not import chronary's stance.** "COPPA applies only if we learn a user is under 13" is a
   general-audience posture. Byrdman is child-directed (or mixed audience) by its own declaration:
   COPPA, Families and the Children's code apply by design.
-- `android-game/PUBLISHING.md` and `research/MONETIZATION.md` (the Decision overrides the
+- `docs/PUBLISHING.md` and `research/MONETIZATION.md` (the Decision overrides the
   research where they differ). A finding that contradicts a recorded owner decision is wrong;
   say instead what makes the decision safe, or raise it as `ask-counsel`.
 

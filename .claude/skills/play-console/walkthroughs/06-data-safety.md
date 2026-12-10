@@ -1,7 +1,7 @@
 # data-safety · Data safety form
 
 **Source:** `PUBLISHING.md` Decisions (the owner's "No" of 2026-12-04, which replaced the
-2026-12-01 decision on #118) and `android-game/research/DATA-SAFETY.md` (the evidence); Data safety help page read
+2026-12-01 decision on #118) and `docs/research/DATA-SAFETY.md` (the evidence); Data safety help page read
 2026-11-28; payment-exemption conditions re-read 2026-12-01 (see `kids-compliance/references/google-play.md`).
 
 **Prerequisites:** a live **privacy policy URL** (the form needs it). If there isn't one, stop

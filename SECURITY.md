@@ -19,7 +19,7 @@ ads. Players include children, so we take reports about their privacy most serio
 
 In scope:
 
-- **The apps:** the Android app in `android-game/`, and the iOS app when it ships.
+- **The apps:** the Android app in `androidApp/` (with the game in `core/`), and the iOS app when it ships.
 - **Purchases:** the "Full Flight" unlock and how it's checked: Play Billing on Android,
   StoreKit on iOS. That includes ways to unlock it without paying, or to lose a purchase.
 - **Saves:** anything that corrupts or loses a player's progress, or lets a crafted save file

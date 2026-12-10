@@ -18,3 +18,11 @@ google-services.json
 .batch-state.md
 .claude/HANDOFF.md
 .claude/worktrees/
+
+# Gradle and IDE (the build lives at the repo root)
+.gradle/
+.kotlin/
+build/
+.idea/
+*.iml
+captures/

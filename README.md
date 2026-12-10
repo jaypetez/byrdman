@@ -1,6 +1,6 @@
 # Byrdman
 
-[![android-game](https://github.com/jaypetez/byrdman/actions/workflows/android-game.yml/badge.svg?branch=main)](https://github.com/jaypetez/byrdman/actions/workflows/android-game.yml)
+[![ci](https://github.com/jaypetez/byrdman/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jaypetez/byrdman/actions/workflows/ci.yml)
 
 A side-scrolling platformer for phones: Byrdman, a round bird in a red scarf who can't quite fly,
 runs through ten worlds of tile-built stages and their bosses.
@@ -8,25 +8,28 @@ runs through ten worlds of tile-built stages and their bosses.
 - **Android:** on Google Play (free to try; one in-app purchase, "Full Flight", unlocks the rest).
 - **iOS and iPad:** in progress. The game simulation and a new shared engine (menus, rules, art)
   become Kotlin Multiplatform, drawn on iOS by a small Swift and Metal app. See
-  `android-game/research/IOS.md` and issue #25.
+  `docs/research/IOS.md` and issue #25.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `android-game/core` | The game itself: a pure, deterministic, headless Kotlin simulation, plus all its tests. No Android code. |
-| `android-game/app` | The Android app: drawing, input, audio, saves and Play Billing. |
-| `android-game/DESIGN.md` | Design decisions. |
-| `android-game/ROADMAP.md` | Batches of work, with checkboxes. |
-| `android-game/research/` | Research notes behind each decision. |
+| `core` | The game itself: a pure, deterministic, headless Kotlin simulation, plus all its tests. No Android code. |
+| `androidApp` | The Android app: drawing, input, audio, saves and Play Billing. |
+| `docs/DESIGN.md` | Design decisions. |
+| `docs/ROADMAP.md` | Batches of work, with checkboxes. |
+| `docs/research/` | Research notes behind each decision. |
+| `docs/README.md` | How the game plays, the code layout, the tests, the art and audio. |
+| `store/` | The Play listing text, graphics and screenshots. |
+| `scripts/` | Release helpers and the licence-page generator. |
 | `.claude/` | The Claude Code agents, skills and hooks used to build the game. See `CLAUDE.md`. |
 
 ## Build and test
 
-You need JDK 21 and the Android SDK. From `android-game/`:
+You need JDK 21 and the Android SDK. From the repo root:
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
 ```
 
 Release builds need the maintainer's upload key and Play licence key, which are not in this repo.
@@ -45,7 +48,7 @@ repository. A `#N` here before this repo's first commit does **not** mean this r
 - **Name and brand:** "Byrdman", the logo, the launcher icon and the store graphics are not
   licensed for reuse. If you ship a fork, give it a different name and icon. See `NOTICE.md`.
 - **Third-party assets:** Kenney's art and the music and sound packs are CC0. The store graphic's
-  font is under Apache-2.0. See `android-game/CREDITS.md`.
+  font is under Apache-2.0. See `docs/CREDITS.md`.
 
 Contributions are welcome. Please read `CONTRIBUTING.md` first: each commit needs a
 `Signed-off-by:` line. Everyone taking part follows the `CODE_OF_CONDUCT.md`. Report security

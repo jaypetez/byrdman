@@ -7,18 +7,18 @@ description: |
   TRIGGER when the user says any of: "/coverage", "coverage", "what isn't tested", "which core
   files lack tests", "test gaps in core", "kover".
 
-  SKIP when a test is failing (use `/ci-fix`), or for `:app` / device coverage (not measured:
-  `:app` only draws and reads input; its checks are instrumented tests).
+  SKIP when a test is failing (use `/ci-fix`), or for `:androidApp` / device coverage (not measured:
+  `:androidApp` only draws and reads input; its checks are instrumented tests).
 allowed-tools: Bash, PowerShell, Read, Grep, Glob
 argument-hint: "[threshold %, default 90]"
 ---
 
 ## 1. Run Kover on `:core`
 
-From `android-game/` in your worktree (copy `local.properties` from the main checkout if missing):
+From the repo root in your worktree (copy `local.properties` from the main checkout if missing):
 
 ```bash
-./gradlew -I ../.claude/scripts/kover.init.gradle.kts :core:koverXmlReport :core:koverLog
+./gradlew -I .claude/scripts/kover.init.gradle.kts :core:koverXmlReport :core:koverLog
 ```
 
 `.claude/scripts/kover.init.gradle.kts` pulls the Kover plugin into `:core` for this build only.
@@ -32,7 +32,7 @@ It reruns the whole `:core` suite with instrumented classes, which is slow: the 
 ## 2. Per-file table
 
 The report is `core/build/reports/kover/report.xml` (JaCoCo format). PowerShell, from
-`android-game/`:
+the repo root:
 
 ```powershell
 $t = 90   # threshold % (the argument)

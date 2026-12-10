@@ -72,7 +72,7 @@ git rev-parse --git-dir >/dev/null 2>&1 || die "${REPO_ROOT} is not a git reposi
 
 # The Gradle wrapper jar is the one binary this project accepts.
 ALLOWLIST_EXACT=(
-    "android-game/gradle/wrapper/gradle-wrapper.jar"
+    "gradle/wrapper/gradle-wrapper.jar"
 )
 
 is_allowlisted() {

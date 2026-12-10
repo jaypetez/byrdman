@@ -1,6 +1,6 @@
 ---
 name: bug-reproducer
-description: Tries to prove one Byrdman bug candidate on current origin/main by making it fail, ideally with a small seeded :core JUnit test (or an :app JVM test for saves and billing) that goes red in a scratch worktree. Traces the root cause and blast radius and returns the failing test as a patch, with the command and the output that decides it. Never touches the main checkout, never commits, never posts.
+description: Tries to prove one Byrdman bug candidate on current origin/main by making it fail, ideally with a small seeded :core JUnit test (or an :androidApp JVM test for saves and billing) that goes red in a scratch worktree. Traces the root cause and blast radius and returns the failing test as a patch, with the command and the output that decides it. Never touches the main checkout, never commits, never posts.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -17,7 +17,7 @@ job is the strongest *evidence*: a test that goes **red** on main beats any argu
   ```bash
   git -C C:/git/byrdman worktree add --detach <scratchpad>/dive-<key>-repro <mainSha>
   ```
-  Copy `android-game/local.properties` from the main checkout if the build needs the SDK path.
+  Copy `local.properties` from the main checkout if the build needs the SDK path.
   When done, capture the patch (`git add -N <new files>` then `git -C <worktree> diff`), then
   `git worktree remove --force <worktree>`.
 - Never edit the main checkout. Never commit, push, open or comment on issues.
@@ -34,16 +34,16 @@ job is the strongest *evidence*: a test that goes **red** on main beats any argu
 2. **Trace it** from an entry point a player can reach (a tick of `Game`, a menu action, a save
    read, a billing callback) to the faulty line, checking every guard. That is the root cause.
    Then the blast radius: which players, how often, what they lose (a run, progress, a purchase).
-3. **Make it go red** with the smallest test in the repo's own style, from `android-game/`:
+3. **Make it go red** with the smallest test in the repo's own style, from the repo root:
    - **Gameplay, physics, collision, determinism, replays**: a `:core` test on a hand-made level
      (see `core/src/test/.../TestLevels.kt`), seeded, asserting exact values.
      `./gradlew :core:test --tests 'com.jaypetez.byrdman.core.<Class>.<method>'`
-   - **Saves, migrations, entitlement, the grown-up check, menus**: an `:app` JVM test with
+   - **Saves, migrations, entitlement, the grown-up check, menus**: an `:androidApp` JVM test with
      `MemoryKeyValue` and the fake store.
-     `./gradlew :app:testDebugUnitTest --tests 'com.jaypetez.byrdman.<pkg>.<Class>'`
+     `./gradlew :androidApp:testDebugUnitTest --tests 'com.jaypetez.byrdman.<pkg>.<Class>'`
      A save-version bug feeds the exact older save line and asserts what loads.
    - **Android-only** (lifecycle, touch, render), with a handed serial:
-     `ANDROID_SERIAL=<serial> ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=<fqcn>`.
+     `ANDROID_SERIAL=<serial> ./gradlew :androidApp:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=<fqcn>`.
      Count `tests=` in the results: 0 tests run is not a result.
    Keep the line of output that decides it. Check the test fails **for the claimed reason**, not a
    compile error or a wrong fixture. A test that passes is evidence *against* the bug: report it.

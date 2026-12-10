@@ -2,7 +2,7 @@
 name: idea
 description: |
   Capture or brainstorm game ideas for Byrdman, one markdown file per idea in
-  `android-game/ideas/`, using a game-design template (pitch, player feel, mechanic, world, `:core`
+  `docs/ideas/`, using a game-design template (pitch, player feel, mechanic, world, `:core`
   impact, kids/IAP implications, open questions).
 
   TRIGGER when the user says any of: "/idea", "I have an idea", "save this idea", "what if the
@@ -24,11 +24,11 @@ Two modes:
 ## Ground it first
 
 Skim what isn't already loaded:
-- `android-game/DESIGN.md`: the one-button core, worlds 1-7, enemies, power-ups, rides, modes,
+- `docs/DESIGN.md`: the one-button core, worlds 1-7, enemies, power-ups, rides, modes,
   monetization (free + one-time Full Flight, Supporter Pack, no ads, under-13s in the audience).
-- `android-game/ROADMAP.md` and open issues (`gh issue list -L 100`): don't re-propose what
+- `docs/ROADMAP.md` and open issues (`gh issue list -L 100`): don't re-propose what
   shipped or is queued; build on gaps.
-- `android-game/ideas/`: if it duplicates an existing idea, refine that file instead.
+- `docs/ideas/`: if it duplicates an existing idea, refine that file instead.
 
 Brainstorm angles: one-button verbs (tap / hold / swipe) the bird doesn't have yet; a world's
 theme pushed further; SCAMPER on a shipped mechanic; "what makes a 7-year-old laugh / quit?",
@@ -36,7 +36,7 @@ then invert the quit answers.
 
 ## Write it
 
-`android-game/ideas/<short-kebab-slug>.md` (suffix `-2` if taken):
+`docs/ideas/<short-kebab-slug>.md` (suffix `-2` if taken):
 
 ```markdown
 # Idea: <title>
@@ -59,7 +59,7 @@ then invert the quit answers.
 
 ## `:core` impact
 <New Tile/EntityKind chars, sim state, save keys and a save-version bump, determinism risks,
-the exact `:core` test that would prove it. Anything that must stay in `:app` (drawing only).>
+the exact `:core` test that would prove it. Anything that must stay in `:androidApp` (drawing only).>
 
 ## Kids, IAP and policy
 <Under-13 fit, Families policy, no ads, parental gate if it touches purchases, photosensitivity

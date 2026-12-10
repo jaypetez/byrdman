@@ -13,7 +13,7 @@ is a short list of candidates that could be real, not a long list that sounds bu
 
 You are given: the PR number, your lens, the diff path (`gh pr diff <N>` saved to a
 scratch file), the intent (PR body and the batch's roadmap item or `v4` issue, which
-is the spec), and a worktree at the PR head (`android-game/` is the game).
+is the spec), and a worktree at the PR head (the game is `core/` and `androidApp/` at the repo root).
 
 ## Boundaries
 
@@ -26,12 +26,12 @@ is the spec), and a worktree at the PR head (`android-game/` is the game).
   its real lens.
 - Findings on **changed lines** first. A bug the PR didn't introduce but that sits on
   lines it touches is `pre_existing`. Don't trawl untouched files for old bugs.
-- You may run `./gradlew :core:test --tests '<Class>'` (from `android-game/`) to check
+- You may run `./gradlew :core:test --tests '<Class>'` (from the repo root) to check
   a hunch. Several hunters and refuters run at once: never run
   Gradle in the PR's own worktree, where parallel runs fight over the project locks and
   each filtered run overwrites `build/test-results` (the counts the gates read later).
   Use your own scratch worktree (`git -C <worktree> worktree add --detach <scratchpad>/<you>-wt HEAD`,
-  copy `android-game/local.properties` in, remove it with `git worktree remove` when done). Never `./gradlew --stop`, never `clean`, never touch an emulator.
+  copy `local.properties` in, remove it with `git worktree remove` when done). Never `./gradlew --stop`, never `clean`, never touch an emulator.
 
 ## How to work
 
@@ -57,7 +57,7 @@ is the spec), and a worktree at the PR head (`android-game/` is the game).
   renderer drew rather than on ticks; an off-by-one at the fixed-step boundary.
 - **purity**: `:core` is pure Kotlin, headless and deterministic. No `android.*`,
   `androidx.*` or `java.awt` imports; no I/O, threads, clocks or logging there;
-  gameplay rules that crept into `:app` (the app only draws and reads input).
+  gameplay rules that crept into `:androidApp` (the app only draws and reads input).
 - **android**: activity and surface lifecycle (pause/resume/stop, configuration
   change, surface destroyed while the game thread draws), the game thread vs the UI
   thread (unsynchronised shared state, input queued from one and read on the other),
@@ -71,8 +71,8 @@ is the spec), and a worktree at the PR head (`android-game/` is the game).
   save that no longer loads: save changes are one-way doors), IAP/billing (a
   purchase granted before it is acknowledged, entitlements lost on reinstall), and
   kids/Families policy (ads, analytics, tracking SDKs, new permissions, external
-  links or data collection without a parental gate). Check `android-game/DESIGN.md`
-  and `android-game/research/MONETIZATION.md` for what was decided.
+  links or data collection without a parental gate). Check `docs/DESIGN.md`
+  and `docs/research/MONETIZATION.md` for what was decided.
 
 ## Severity
 
@@ -87,7 +87,7 @@ Your final message is only this JSON, with no preamble:
 
 ```json
 { "lens": "<your lens>", "findings": [ {
-  "file": "android-game/core/src/main/kotlin/...", "line": 123,
+  "file": "core/src/main/kotlin/...", "line": 123,
   "severity": "important|pre_existing|nit",
   "summary": "one sentence: what is wrong",
   "failureScenario": "input or state -> wrong result",

@@ -4,9 +4,9 @@ Thanks for wanting to help. Bug reports, ideas and pull requests are all welcome
 
 ## Before you open a pull request
 
-- Gameplay lives in `android-game/core` (pure Kotlin: no `android.*` imports, no wall-clock time, and random numbers only through `Rng`). `android-game/app` only draws and reads input.
-- Run the gates from `android-game/`, and include a test that fails without your change:
-  `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
+- Gameplay lives in `core` (pure Kotlin: no `android.*` imports, no wall-clock time, and random numbers only through `Rng`). `androidApp` only draws and reads input.
+- Run the gates from the repo root, and include a test that fails without your change:
+  `./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug`
 - Byrdman's audience includes children. Don't add network access, analytics, ads SDKs, accounts or new permissions. A pull request that adds any of these will be closed.
 - Never commit keys, passwords, promo codes, or anyone's personal details.
 

@@ -30,11 +30,11 @@ suggest; you change nothing until the owner picks.
 3. **Think carefully** about where the session lost time or made mistakes. Byrdman's recurring
    ones: context ran out mid-batch, two agents on one emulator or Gradle daemon, emulator and
    device-test flakes, save-version clashes between parallel batches, `0 tests` read as a pass,
-   gameplay leaking into `:app`. Look for candidates in these categories:
+   gameplay leaking into `:androidApp`. Look for candidates in these categories:
 
    - **Navigation**: did finding a file or fact take long? Would a pointer in CLAUDE.md, a skill
      or DESIGN.md have saved it?
-   - **Automated checks**: could a gate have caught it? Read the real ones first: `.github/workflows/android-game.yml`,
+   - **Automated checks**: could a gate have caught it? Read the real ones first: `.github/workflows/ci.yml`,
      the `/batch-pr` gates, `.claude/hooks/` (git-guard), the lint config, the `:core` test suite.
      A check that exists but is unwired or ignored is the finding, not a new check. A
      **mechanical** rule (a banned import such as `android.*` in `:core`, a file-location rule)
@@ -64,5 +64,5 @@ suggest; you change nothing until the owner picks.
 - Skills (`.claude/skills/`) and agents (`.claude/agents/`): procedures and reviewer lenses.
   Coding standards go to the review stage (`pr-hunter`), not CLAUDE.md, because the reviewer
   reads a diff while the builder is short on context.
-- `android-game/DESIGN.md` and `research/`: product decisions and their evidence.
+- `docs/DESIGN.md` and `docs/research/`: product decisions and their evidence.
 - Memory: facts about the owner and the machine the repo doesn't record (emulators, keys' locations).

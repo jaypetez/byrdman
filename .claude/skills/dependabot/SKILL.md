@@ -36,7 +36,7 @@ gh api repos/jaypetez/byrdman/contents/.github/dependabot.yml --jq .path 2>&1
 ```
 
 Since #110 (2026-12-01) `.github/dependabot.yml` exists: ecosystems `gradle` (directory
-`/android-game`, which includes the wrapper and its `distributionSha256Sum`) and `github-actions`
+`/`, which includes the wrapper and its `distributionSha256Sum`) and `github-actions`
 (directory `/`), weekly. If it has gone missing, say so and offer a batch that restores it, with
 groups that keep coupled things together:
 
@@ -62,8 +62,8 @@ For each PR, before anything else:
   commit's author must be too:
   `gh api repos/jaypetez/byrdman/pulls/<n>/commits --jq '.[].author.login' | sort -u`.
   Anything else: **refuse** and report; never merge a PR someone pushed to.
-- **Files changed** (`gh pr diff <n> --name-only`): only `android-game/gradle/libs.versions.toml`,
-  `android-game/gradle/wrapper/*`, `android-game/**/build.gradle.kts`, or
+- **Files changed** (`gh pr diff <n> --name-only`): only `gradle/libs.versions.toml`,
+  `gradle/wrapper/*`, `build.gradle.kts`, `*/build.gradle.kts`, or
   `.github/workflows/*.yml`. Anything else: refuse.
 - **Major?** Compare old and new versions from the title. A semver major, an AGP major (8 → 9),
   a Kotlin minor (2.4 → 2.5: Kotlin minors carry language changes), a Gradle major, or a Play
@@ -80,7 +80,7 @@ Show the table (PR, bump, verdict, reason) and stop if `--audit`.
   bump first or together. A wrapper bump should change `distributionUrl` **and** the wrapper jar
   and scripts (`./gradlew wrapper --gradle-version X` regenerates them); our
   `gradle-wrapper.properties` has no `distributionSha256Sum` yet, so suggest adding it in that PR.
-- **AGP ↔ Kotlin.** AGP 9 compiles `:app`'s Kotlin itself (built-in Kotlin; there's no
+- **AGP ↔ Kotlin.** AGP 9 compiles `:androidApp`'s Kotlin itself (built-in Kotlin; there's no
   `kotlin-android` plugin in `libs.versions.toml`), while `:core` uses `kotlin-jvm` at
   `versions.kotlin`. Keep the catalog's Kotlin compatible with the Kotlin AGP bundles; a mismatch
   shows as "incompatible Kotlin metadata" or a KGP/AGP compatibility error. Bump them together.
@@ -121,8 +121,8 @@ Temurin 21).
    ```bash
    git -C C:/git/byrdman fetch origin pull/<n>/head
    git -C C:/git/byrdman worktree add --detach <scratchpad>/dep-<n> FETCH_HEAD
-   cp C:/git/byrdman/android-game/local.properties <scratchpad>/dep-<n>/android-game/
-   cd <scratchpad>/dep-<n>/android-game && ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+   cp C:/git/byrdman/local.properties <scratchpad>/dep-<n>/
+   cd <scratchpad>/dep-<n> && ./gradlew :core:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:lintDebug
    ```
    Count the tests from the XML reports (0 is a failure). Toolchain, billing or AndroidX-test
    bumps also run device tests on a leased emulator
