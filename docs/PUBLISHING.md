@@ -341,7 +341,7 @@ talk to Google Play; debug builds use a fake store and never reach Play. Before 
 5. **Check on a phone:** locked worlds show "ASK A GROWN-UP" and open the grown-up check, past which the paywall shows the local price (#32), a
    test purchase unlocks, Settings → Data → RESTORE PURCHASE (after the grown-up check) finds it after a reinstall, and a
    refund in Order management clears it after three checks that don't find it, at least 12 hours apart, so a day or more
-   (`OneTimeProduct.MISSES_TO_CLEAR`, `MISS_GAP_MS`, #22). To see it sooner, move the phone's clock on 12 hours between launches.
+   (`OneTimeProduct.MISSES_TO_CLEAR`, `MISS_GAP_MS`, #22). To see it sooner, move the phone's clock 12 hours further ahead before each launch, and put it right only after the unlock clears (a clock put back keeps the saved miss time).
 6. **Licence key (owner step):** copy the app's base64 licence key from Play Console →
    Monetize with Play → Monetization setup → Licensing into `~/.gradle/gradle.properties` (outside the repo):
    `BYRDMAN_PLAY_LICENSE_KEY=MIIBIjANBgkq...`. Release builds then check each purchase's

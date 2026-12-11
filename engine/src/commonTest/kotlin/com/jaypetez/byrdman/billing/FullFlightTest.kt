@@ -177,15 +177,62 @@ class FullFlightTest {
     fun `a clock set back counts nothing and keeps the unlock - 22`() {
         unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
         fullFlight().refresh()
-        // The phone's clock goes back two days: no miss counts, and the earlier time is kept.
+        val counted = clock
+        // The phone's clock goes back two days: no miss counts, and the saved time is kept.
         clock -= 4 * OneTimeProduct.MISS_GAP_MS
         repeat(FullFlight.MISSES_TO_CLEAR + 1) { fullFlight().refresh() }
         assertEquals(1, fullFlight().misses)
         assertEquals(Entitlement.OWNED, fullFlight().state)
-        assertEquals(clock.toString(), unlockKv.getString(OneTimeProduct.KEY_MISS_AT))
-        // Counting goes on from the earlier time.
-        nextLaunch().refresh()
+        assertEquals(counted.toString(), unlockKv.getString(OneTimeProduct.KEY_MISS_AT))
+        // Counting goes on only twelve hours after the saved time.
+        clock = counted + OneTimeProduct.MISS_GAP_MS - 1
+        fullFlight().refresh()
+        assertEquals(1, fullFlight().misses)
+        clock += 1
+        fullFlight().refresh()
         assertEquals(2, fullFlight().misses)
+    }
+
+    @Test
+    fun `moving the clock back then forward again never fakes the twelve hours - 22 review`() {
+        unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
+        val start = clock
+        fullFlight().refresh()
+        // Back a day, then forward to a few minutes after the first miss, over and over.
+        repeat(FullFlight.MISSES_TO_CLEAR + 1) { i ->
+            clock = start - 2 * OneTimeProduct.MISS_GAP_MS
+            fullFlight().refresh()
+            clock = start + (i + 1) * 60_000L
+            fullFlight().refresh()
+        }
+        assertEquals("only the first counted", 1, fullFlight().misses)
+        assertEquals(Entitlement.OWNED, fullFlight().state)
+        assertTrue(unlockKv.getBoolean(FullFlight.KEY_OWNED, false))
+    }
+
+    @Test
+    fun `a miss time saved by a clock far ahead is brought back so a refund still clears - 22 review`() {
+        unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
+        // Counted while the clock was a year ahead, then the clock is put right.
+        val right = clock
+        clock += 365L * 24 * 60 * 60 * 1000
+        fullFlight().refresh()
+        clock = right
+        fullFlight().refresh()
+        assertEquals("brought back to now, nothing counted", right.toString(), unlockKv.getString(OneTimeProduct.KEY_MISS_AT))
+        assertEquals(1, fullFlight().misses)
+        // A week ahead or less is kept as it is (a set-back clock may come forward again).
+        clock += OneTimeProduct.MAX_CLOCK_SKEW_MS
+        fullFlight().refresh()
+        assertEquals(2, fullFlight().misses)
+        val saved = clock
+        clock -= OneTimeProduct.MAX_CLOCK_SKEW_MS
+        fullFlight().refresh()
+        assertEquals(saved.toString(), unlockKv.getString(OneTimeProduct.KEY_MISS_AT))
+        // The refund clears twelve hours after the saved time, as usual.
+        clock = saved + OneTimeProduct.MISS_GAP_MS
+        fullFlight().refresh()
+        assertEquals(Entitlement.NONE, fullFlight().state)
     }
 
     @Test

@@ -99,7 +99,6 @@ open class OneTimeProduct(
     /** Empty answers in a row while owned, at most one per [MISS_GAP_MS] (saved: they count across launches). */
     val misses get() = saved.getString(KEY_MISSES)?.toIntOrNull() ?: 0
 
-
     /** Bumped by every purchase update: a check sent before the latest one is ignored. */
     private var updates = 0
 
@@ -283,18 +282,28 @@ open class OneTimeProduct(
     /**
      * Counts an empty answer for an owned product, unless one was counted less than [MISS_GAP_MS]
      * ago (#22). The time is saved, so a re-made activity, a relaunch or a killed process can't
-     * count again early. A clock now earlier than the saved time (set back, or the saved one was
-     * wrong) counts nothing and saves the earlier time: an unsure clock keeps the unlock.
+     * count again early.
+     *
+     * - **Older files** (misses but no saved time, written before #22, perhaps by the very bug it
+     *   fixes): the time is saved and nothing counts, so the old misses need a fresh one at least
+     *   [MISS_GAP_MS] later before they can clear anything.
+     * - **A clock set back** counts nothing and keeps the saved time, so moving the clock back and
+     *   then forward again can't fake the gap. Only a saved time more than [MAX_CLOCK_SKEW_MS]
+     *   ahead (written by a clock that was badly wrong) is brought back to now, so a real refund
+     *   still clears in the end.
      */
     private fun countMiss() {
         val at = now()
         val last = saved.getString(KEY_MISS_AT)?.toLongOrNull()
-        if (last != null && at - last < MISS_GAP_MS) {
-            if (at < last) saved.putString(KEY_MISS_AT, at.toString())
-            return
+        when {
+            last == null && misses > 0 -> saved.putString(KEY_MISS_AT, at.toString())
+            last != null && at < last -> if (last - at > MAX_CLOCK_SKEW_MS) saved.putString(KEY_MISS_AT, at.toString())
+            last != null && at - last < MISS_GAP_MS -> {}
+            else -> {
+                saved.putString(KEY_MISSES, (misses + 1).toString())
+                saved.putString(KEY_MISS_AT, at.toString())
+            }
         }
-        saved.putString(KEY_MISSES, (misses + 1).toString())
-        saved.putString(KEY_MISS_AT, at.toString())
     }
 
     private fun forgetMisses() {
@@ -319,7 +328,8 @@ open class OneTimeProduct(
 
         /**
          * When the last miss was counted ([now], milliseconds as a string, like [KEY_MISSES]). Added
-         * by #22: a file without it (older builds) counts its next miss at once, as before.
+         * by #22: a file with misses but without it (older builds) saves it on its next miss and
+         * counts nothing then ([countMiss]).
          */
         const val KEY_MISS_AT = "missAt"
 
@@ -331,6 +341,13 @@ open class OneTimeProduct(
          * clear an owned product span a day at least (#22). Emptier answers in between count nothing.
          */
         const val MISS_GAP_MS = 12L * 60 * 60 * 1000
+
+        /**
+         * How far ahead of the clock a saved miss time may be and still be kept (7 days): a clock set
+         * back by less counts nothing until it passes the saved time again. A saved time further
+         * ahead came from a clock that was badly wrong; it is brought back to now (#22 review).
+         */
+        const val MAX_CLOCK_SKEW_MS = 7L * 24 * 60 * 60 * 1000
 
         /** The phone's wall clock, in milliseconds since 1970. */
         val DEFAULT_NOW: () -> Long = { Clock.System.now().toEpochMilliseconds() }

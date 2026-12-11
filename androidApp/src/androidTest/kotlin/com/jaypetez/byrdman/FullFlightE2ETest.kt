@@ -156,7 +156,13 @@ class FullFlightE2ETest {
         tap("buy")
     }
 
-    /** The store's re-check on resume: pause and resume the activity. */
+    /** The store answered the last check (each refresh, on create and on resume, clears it first). */
+    private fun verified(): Boolean {
+        var v = false
+        scenario.onActivity { v = it.fullFlight.verified }
+        return v
+    }
+
     private fun misses(): Int {
         var n = 0
         scenario.onActivity { n = it.fullFlight.misses }
@@ -172,6 +178,7 @@ class FullFlightE2ETest {
         assertTrue(unlockPrefs().edit().putString(OneTimeProduct.KEY_MISS_AT, (at - OneTimeProduct.MISS_GAP_MS).toString()).commit())
     }
 
+    /** The store's re-check on resume: pause and resume the activity. */
     private fun resume() {
         scenario.moveToState(Lifecycle.State.STARTED)
         scenario.moveToState(Lifecycle.State.RESUMED)
@@ -292,9 +299,11 @@ class FullFlightE2ETest {
         repeat(FullFlight.MISSES_TO_CLEAR + 1) { i ->
             relaunch()
             waitFor("title", 3_000) { screen() == Screen.Title }
+            waitFor("the relaunch's check answered", 3_000) { verified() }
             resume()
-            Thread.sleep(300)
+            waitFor("the resume's check answered", 3_000) { verified() }
             assertTrue("kept after quick relaunch ${i + 1}", unlocked())
+            assertEquals("nothing more counted after quick relaunch ${i + 1}", 1, misses())
         }
         assertEquals("counted once, not once per launch", 1, misses())
         assertEquals(Entitlement.OWNED, state())
