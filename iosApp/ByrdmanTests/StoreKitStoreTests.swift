@@ -46,7 +46,7 @@ final class StoreKitStoreTests: XCTestCase {
     private func fullFlight(_ store: StoreKitStore, _ saved: ByrdmanEngine.KeyValue) -> FullFlight {
         let ff = FullFlight(store: store, saved: saved,
                             now: { [weak self] in KotlinLong(value: Int64((self?.clock ?? Date()).timeIntervalSince1970 * 1000)) },
-                            onChange: { _ in KotlinUnit() })
+                            onChange: { _ in })
         ff.start()
         return ff
     }

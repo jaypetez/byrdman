@@ -65,12 +65,12 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
         }
     }
 
-    func queryPrice(productId: String, done: @escaping (String?) -> KotlinUnit) {
+    func queryPrice(productId: String, done: @escaping (String?) -> Void) {
         Task { @MainActor [weak self] in
             let found = try? await StoreKit.Product.products(for: [productId])
             let product = found?.first(where: { $0.id == productId })
             if let product { self?.products[productId] = product }
-            _ = done(product?.displayPrice)
+            done(product?.displayPrice)
         }
     }
 
@@ -88,16 +88,16 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
         return true
     }
 
-    func queryPurchases(done: @escaping ([StorePurchase]?) -> KotlinUnit) {
+    func queryPurchases(done: @escaping ([StorePurchase]?) -> Void) {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            _ = done(await self.check())
+            done(await self.check())
         }
     }
 
     /// RESTORE only: `AppStore.sync()`. A sync that failed (offline, the sign-in cancelled) is reported,
     /// and the engine then takes a check that finds nothing as no answer ("couldn't reach").
-    func syncPurchases(done: @escaping (KotlinBoolean) -> KotlinUnit) {
+    func syncPurchases(done: @escaping (KotlinBoolean) -> Void) {
         Task { @MainActor in
             var synced = true
             do {
@@ -105,11 +105,11 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
             } catch {
                 synced = false
             }
-            _ = done(KotlinBoolean(value: synced))
+            done(KotlinBoolean(value: synced))
         }
     }
 
-    func acknowledge(token: String, done: @escaping (KotlinBoolean) -> KotlinUnit) {
+    func acknowledge(token: String, done: @escaping (KotlinBoolean) -> Void) {
         Task { @MainActor [weak self] in
             guard let self else { return }
             var transaction = self.unfinished[token]
@@ -119,12 +119,12 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
                 }
             }
             guard let transaction else {
-                _ = done(KotlinBoolean(value: false))
+                done(KotlinBoolean(value: false))
                 return
             }
             await transaction.finish()
             self.unfinished[token] = nil
-            _ = done(KotlinBoolean(value: true))
+            done(KotlinBoolean(value: true))
         }
     }
 
