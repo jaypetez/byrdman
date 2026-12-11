@@ -2,6 +2,8 @@
 
 package com.jaypetez.byrdman.ios
 
+import com.jaypetez.byrdman.GameKey
+import com.jaypetez.byrdman.HidKeys
 import com.jaypetez.byrdman.draw.Canvas
 import com.jaypetez.byrdman.draw.Color
 import com.jaypetez.byrdman.draw.DrawPlatform
@@ -140,8 +142,37 @@ class IosGame(private val clock: BootClock) {
         DefaultsKeyValue().flush()
     }
 
-    /** A keyboard's Escape or a controller's B. False on the title. */
+    /** Back, as a keyboard's Escape or a controller's unused B is. False on the title. */
     fun back(): Boolean = host.back()
+
+    // Keyboards and controllers (#37). Which key does what is shared with Android (GameKeys, KeyRouter).
+
+    /**
+     * A hardware keyboard key, by its HID usage (GCKeyCode's and UIKey.keyCode's raw value), went down or
+     * up. GCKeyboard and UIKit's presses may both report one key: it counts once. True when the game used it.
+     */
+    fun keyboardKey(usage: Int, down: Boolean): Boolean {
+        val key = HidKeys.keyFor(usage) ?: return false
+        return host.keyboardKey(key, down)
+    }
+
+    /** Whether the keyboard key with HID usage [usage] is one of the game's (the app keeps those from UIKit). */
+    fun isGameKey(usage: Int): Boolean = HidKeys.keyFor(usage) != null
+
+    /** Controller [slot]'s button or D-pad direction went down or up. */
+    fun controllerKey(slot: Int, key: GameKey, down: Boolean): Boolean = host.controllerKey(slot, key, down)
+
+    /** Controller [slot]'s left stick moved to ([x], [y]), y up. */
+    fun controllerStick(slot: Int, x: Float, y: Float) = host.controllerStick(slot, x, y)
+
+    /** Controller [slot] was disconnected: a run being played pauses. */
+    fun controllerLost(slot: Int) = host.controllerLost(slot)
+
+    /** The hardware keyboard was disconnected: a run being played pauses. */
+    fun keyboardLost() = host.keyboardLost()
+
+    /** How many controllers the game tells apart at once (slots 0 until this). */
+    val controllerSlots: Int get() = GameHost.CONTROLLER_SLOTS
 
     /** Monotonic nanoseconds since boot (the frame clock's time base). */
     fun nowNanos(): Long = clock.nanos()
@@ -182,7 +213,9 @@ class IosGame(private val clock: BootClock) {
         val paused = (s as? Screen.Playing)?.paused == true
         val stage = (s as? Screen.Playing)?.stageId ?: (s as? Screen.Results)?.result?.stageId ?: "-"
         return "screen=$name stage=$stage paused=${if (paused) 1 else 0} runs=${host.runsStarted} ticks=${host.ticks} " +
-            "window=${host.windowWidth}x${host.windowHeight} band=${host.bandLeft.toInt()},${host.bandTop.toInt()},${host.bandWidth.toInt()},${host.bandHeight.toInt()} scale=${host.bandScale}"
+            "window=${host.windowWidth}x${host.windowHeight} band=${host.bandLeft.toInt()},${host.bandTop.toInt()},${host.bandWidth.toInt()},${host.bandHeight.toInt()} scale=${host.bandScale} " +
+            "jumps=${host.jumpsSeen} slides=${host.slidesSeen} throws=${host.throwsSeen} hidden=${if (host.touchButtonsHidden) 1 else 0} " +
+            "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()}"
     }
 
     private var buttons: List<Button> = emptyList()

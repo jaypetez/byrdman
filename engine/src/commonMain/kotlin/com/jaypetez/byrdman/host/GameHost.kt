@@ -1,7 +1,10 @@
 package com.jaypetez.byrdman.host
 
 import com.jaypetez.byrdman.FrameClock
+import com.jaypetez.byrdman.GameKey
 import com.jaypetez.byrdman.GameRenderer
+import com.jaypetez.byrdman.KeyInput
+import com.jaypetez.byrdman.KeyRouter
 import com.jaypetez.byrdman.MenuTaps
 import com.jaypetez.byrdman.TouchInput
 import com.jaypetez.byrdman.art.TileArt
@@ -220,6 +223,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         if (pr != null && pr.flagged && game.practice) renderer.showPracticeFlag(pr.pointX, pr.pointY) else renderer.hidePracticeFlag()
         renderer.practiceNote = if (game.practice) practiceNote else null
         renderer.paused = (m.screen as? Screen.Playing)?.paused == true
+        renderer.touchButtonsHidden = touchButtonsHidden
         if (m.screen is Screen.Playing) renderer.draw(canvas, game, autopilotEnabled, null, fraction)
         val prompt = activeTutorial()?.current
         if (prompt != null && (m.screen as? Screen.Playing)?.paused == false) renderer.drawTutorial(canvas, prompt, lastSettings.leftHanded)
@@ -527,6 +531,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         val x = bandX(wx)
         val y = bandY(wy)
         val first = fingerCount == 0
+        touchButtonsHidden = false
         if (fingerIndex(id) < 0) {
             if (fingerCount == fingers.size) fingers = fingers.copyOf(fingerCount * 2)
             fingers[fingerCount++] = id
@@ -617,6 +622,86 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         countdownFinger = NO_FINGER
     }
 
+    // ------------------------------------------------------------------ keyboards and controllers (#37)
+
+    private val keyRouter = KeyRouter(touch, object : KeyRouter.Host {
+        override fun where(): KeyRouter.Where {
+            val m = menu
+            val s = m.screen
+            return when {
+                s !is Screen.Playing -> KeyRouter.Where.MENUS
+                s.paused -> KeyRouter.Where.PAUSED
+                m.running -> KeyRouter.Where.PLAYING
+                else -> KeyRouter.Where.COUNTDOWN
+            }
+        }
+
+        override fun wantsBack() = menu.screen != Screen.Title
+
+        override fun back() {
+            this@GameHost.back()
+        }
+    })
+
+    /** Keys from the keyboard and every controller, merged as Android's system would ([KeyInput]). */
+    val keys = KeyInput(keyRouter) { back() }
+
+    /**
+     * A keyboard or controller is in use: an unpaused run's touch buttons are hidden until the next touch
+     * (issue #37; a trackpad or mouse click is a touch too).
+     */
+    var touchButtonsHidden = false
+        private set
+
+    /** A hardware keyboard's key [key] went down or up (GCKeyboard or UIKit's presses: both may report one key). */
+    fun keyboardKey(key: GameKey, down: Boolean): Boolean {
+        if (down) touchButtonsHidden = true
+        return keys.key(key, KEYBOARD, down)
+    }
+
+    /** Controller [slot]'s button or D-pad [key] went down or up. */
+    fun controllerKey(slot: Int, key: GameKey, down: Boolean): Boolean {
+        if (down) touchButtonsHidden = true
+        return keys.key(key, buttonsSource(slot), down)
+    }
+
+    /** Controller [slot]'s left stick is at ([x], [y]), y up. */
+    fun controllerStick(slot: Int, x: Float, y: Float) {
+        if (x > KeyInput.STICK_PRESS || y > KeyInput.STICK_PRESS || -y > KeyInput.STICK_PRESS) touchButtonsHidden = true
+        keys.stick(stickSource(slot), x, y)
+    }
+
+    /** Controller [slot] was disconnected: its keys let go, and a run being played waits on its pause menu. */
+    fun controllerLost(slot: Int) {
+        keys.releaseSource(buttonsSource(slot))
+        keys.releaseSource(stickSource(slot))
+        deviceLost()
+    }
+
+    /** The hardware keyboard was disconnected: as a controller (its keys let go, a run pauses). */
+    fun keyboardLost() {
+        keys.releaseSource(KEYBOARD)
+        deviceLost()
+    }
+
+    private fun deviceLost() {
+        touchButtonsHidden = false
+        val s = menu.screen
+        if (s is Screen.Playing && !s.paused) {
+            menu.press("pause")
+            resetTouch()
+            syncPractice()
+        }
+    }
+
+    /** Runs' jumps, slides and throws the sim made since this host was made (tests: keys reached the game). */
+    var jumpsSeen = 0
+        private set
+    var slidesSeen = 0
+        private set
+    var throwsSeen = 0
+        private set
+
     // ------------------------------------------------------------------ lifecycle
 
     /** Back (a controller's B, a keyboard's Escape; iOS has no back button). False on the title. */
@@ -639,6 +724,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         if (s is Screen.Playing && !s.paused) menu.press("pause")
         menu.cancelConfirms()
         resetTouch()
+        keys.releaseAll()
         fingerCount = 0
     }
 
@@ -647,6 +733,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         val s = menu.screen
         if (s is Screen.Playing && !s.paused) menu.press("pause")
         resetTouch()
+        keys.releaseAll()
         fingerCount = 0
     }
 
@@ -723,6 +810,10 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         if (gameSpeed < 100) game.markSlowed()
         game.step(input)
         ticks++
+        val ev = game.events
+        if (GameEvent.JUMP in ev || GameEvent.DOUBLE_JUMP in ev) jumpsSeen++
+        if (GameEvent.SLIDE in ev) slidesSeen++
+        if (GameEvent.THROW in ev) throwsSeen++
         tut?.check(game)
         renderer.onTick(game, null)
         steppedLastTick = true
@@ -753,6 +844,17 @@ class GameHost(images: ImageLoader, val menu: Menu) {
 
     companion object {
         private const val NO_FINGER = Long.MIN_VALUE
+
+        /** [KeyInput]'s source for the hardware keyboard (GCKeyboard and UIKit's presses alike). */
+        const val KEYBOARD = 0
+
+        /** Controllers the host tells apart (slots 0 until this; the app gives each connected pad one). */
+        const val CONTROLLER_SLOTS = (KeyInput.MAX_SOURCES - 1) / 2
+
+        /** Controller [slot]'s buttons and D-pad as one source; its left stick is [stickSource]. */
+        fun buttonsSource(slot: Int): Int = 1 + 2 * slot.coerceIn(0, CONTROLLER_SLOTS - 1)
+
+        fun stickSource(slot: Int): Int = 2 + 2 * slot.coerceIn(0, CONTROLLER_SLOTS - 1)
 
         /** The bars' colour on the menus (the title's dusk). */
         private val TITLE_BAR = Color.rgb(60, 52, 90)

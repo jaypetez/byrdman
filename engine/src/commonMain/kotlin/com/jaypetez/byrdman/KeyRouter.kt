@@ -1,9 +1,9 @@
 package com.jaypetez.byrdman
 
 /**
- * Where a keyboard or gamepad key goes (#171), and whether the game uses it. [GameView] is a thin
- * adapter over it: it says where play is ([Host.where]) and does back. No Android types, so it is
- * unit-tested on the JVM.
+ * Where a keyboard or gamepad key goes (#171), and whether the game uses it. Android's `GameView` and
+ * iOS's [com.jaypetez.byrdman.host.GameHost] (through [KeyInput], #37) are thin adapters over it: they
+ * say where play is ([Host.where]) and do back. No platform types, so it is tested in commonTest.
  *
  * - Jump, slide and throw feed [touch] only while a run is on ([Where.PLAYING]). During the resume
  *   countdown they are taken but do nothing, so gamepad B there can't fall back to back and pause
@@ -15,16 +15,15 @@ package com.jaypetez.byrdman
  *   #134); on the title it is left to the system.
  * - Auto-repeat (repeatCount > 0) does nothing new.
  *
- * Which key does what is the platform's ([actionFor]: `GameKeys` on Android, from its key codes);
- * what each does is decided here, the same on every platform (#29).
+ * Which platform key is which [GameKey] is the platform's (`AndroidKeys` from its key codes, [HidKeys] and
+ * the GameController handlers on iOS); what each key does is [GameKeys]' and decided here, the same on every
+ * platform (#29, #37).
  *
  * UI thread only (keys arrive there).
  */
 class KeyRouter(
     private val touch: TouchInput,
     private val host: Host,
-    /** The game action a platform key code stands for, or null for a key the game doesn't use. */
-    private val actionFor: (keyCode: Int) -> Action?,
 ) {
     /** What a gameplay key does (#171). */
     enum class Action { JUMP, SLIDE, THROW, PAUSE, BACK }
@@ -57,9 +56,12 @@ class KeyRouter(
     /** The game took the last Esc down (as back), so it takes its up too. */
     private var escTaken = false
 
-    /** Handles one key; true when the game used it (the activity then doesn't pass it on). */
-    fun key(keyCode: Int, down: Boolean, repeatCount: Int = 0): Boolean {
-        val action = actionFor(keyCode) ?: return false
+    /**
+     * Handles one key ([key] null: one the game doesn't use); true when the game used it (the platform
+     * then doesn't pass it on).
+     */
+    fun key(key: GameKey?, down: Boolean, repeatCount: Int = 0): Boolean {
+        val action = GameKeys.actionFor(key ?: return false)
         val fresh = down && repeatCount == 0
         when (action) {
             Action.BACK -> {

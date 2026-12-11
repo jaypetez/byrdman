@@ -1,0 +1,104 @@
+import XCTest
+import GameController
+import ByrdmanEngine
+@testable import Byrdman
+
+/// The GameController wiring (#37) with a software controller (`GCController.withExtendedGamepad()`, whose
+/// buttons a test can set): its buttons and stick reach the shared key routing, the touch buttons hide, and a
+/// disconnect mid-run pauses the run. Plus the app's Info.plist promises for trackpads and controllers.
+final class ControllerTests: XCTestCase {
+    private var game: IosGame!
+    private var nanos: Int64 = 1_000_000_000
+
+    override func setUp() {
+        game = IosGame(clock: MachClock())
+    }
+
+    /// [n] display refreshes at 60 Hz in an iPhone-sized landscape window, then the main queue's handlers.
+    private func frames(_ n: Int) {
+        for _ in 0..<n {
+            nanos += 16_666_667
+            game.step(nanos: nanos, width: 2556, height: 1179, scale: 3, safeLeft: 0, safeTop: 0, safeRight: 0, safeBottom: 0)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+
+    private func value(_ key: String) -> Int {
+        let s = game.status()
+        guard let r = s.range(of: key + "=") else { return -1 }
+        return Int(s[r.upperBound...].prefix { $0.isNumber }) ?? -1
+    }
+
+    func testAPadPlaysAndItsDisconnectPausesTheRun() throws {
+        let controllers = Controllers(game: game)
+        game.startStage(id: "1-1", toBoss: false)
+        frames(5)
+        let pad = GCController.withExtendedGamepad()
+        controllers.connect(pad)
+        let gp = try XCTUnwrap(pad.extendedGamepad)
+        XCTAssertEqual(value("hidden"), 0, game.status())
+        // A: the first tap starts the run.
+        gp.buttonA.setValue(1)
+        frames(3)
+        gp.buttonA.setValue(0)
+        frames(90)
+        XCTAssertEqual(value("hidden"), 1, "a pad in use hides the touch buttons: \(game.status())")
+        XCTAssertEqual(value("drawn"), 0, game.status())
+        let jumps = value("jumps")
+        gp.buttonA.setValue(1)
+        frames(3)
+        gp.buttonA.setValue(0)
+        frames(60)
+        XCTAssertGreaterThan(value("jumps"), jumps, "pad A jumped: \(game.status())")
+        // The stick pushed up is a jump too.
+        let jumps2 = value("jumps")
+        gp.leftThumbstick.setValueForXAxis(0, yAxis: 1)
+        frames(3)
+        gp.leftThumbstick.setValueForXAxis(0, yAxis: 0)
+        frames(60)
+        XCTAssertGreaterThan(value("jumps"), jumps2, "the stick jumped: \(game.status())")
+        XCTAssertEqual(value("paused"), 0)
+        // Disconnected mid-run (the system's notification, as the app gets it): the run waits on its pause menu.
+        NotificationCenter.default.post(name: .GCControllerDidDisconnect, object: pad)
+        frames(2)
+        XCTAssertEqual(value("paused"), 1, "a disconnect mid-run pauses: \(game.status())")
+        XCTAssertEqual(value("hidden"), 0, game.status())
+        XCTAssertEqual(controllers.count, 0)
+        // Menu on a second pad resumes.
+        let pad2 = GCController.withExtendedGamepad()
+        controllers.connect(pad2)
+        pad2.extendedGamepad?.buttonMenu.setValue(1)
+        frames(2)
+        pad2.extendedGamepad?.buttonMenu.setValue(0)
+        frames(2)
+        XCTAssertEqual(value("paused"), 0, game.status())
+    }
+
+    func testAKeyboardKeyCountsOnceWhenGCKeyboardAndUIKitBothReportIt() {
+        game.startStage(id: "1-1", toBoss: false)
+        frames(5)
+        let space = Int32(GCKeyCode.spacebar.rawValue)
+        XCTAssertTrue(game.isGameKey(usage: space))
+        XCTAssertFalse(game.isGameKey(usage: Int32(GCKeyCode.keyQ.rawValue)))
+        XCTAssertEqual(Int32(UIKeyboardHIDUsage.keyboardSpacebar.rawValue), space, "UIKit and GameController share HID usages")
+        _ = game.keyboardKey(usage: space, down: true)
+        frames(3)
+        _ = game.keyboardKey(usage: space, down: false)
+        frames(90)
+        let jumps = value("jumps")
+        XCTAssertTrue(game.keyboardKey(usage: space, down: true))
+        XCTAssertTrue(game.keyboardKey(usage: space, down: true) == false, "the second report of the same press is not a press")
+        frames(3)
+        _ = game.keyboardKey(usage: space, down: false)
+        _ = game.keyboardKey(usage: space, down: false)
+        frames(60)
+        XCTAssertEqual(value("jumps"), jumps + 1, game.status())
+    }
+
+    func testInfoPlistTakesTrackpadClicksAsTouchesAndListsControllers() throws {
+        let info = Bundle.main.infoDictionary ?? [:]
+        XCTAssertEqual(info["UIApplicationSupportsIndirectInputEvents"] as? Bool, true)
+        let profiles = try XCTUnwrap(info["GCSupportedGameControllers"] as? [[String: Any]])
+        XCTAssertTrue(profiles.contains { $0["ProfileName"] as? String == "ExtendedGamepad" })
+    }
+}

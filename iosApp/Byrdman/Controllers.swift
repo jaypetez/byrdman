@@ -1,0 +1,85 @@
+import Foundation
+import GameController
+import ByrdmanEngine
+
+/// Game controllers and hardware keyboards (#37), through Apple's GameController framework, fed into the
+/// same shared key routing as Android (`GameKeys` and `KeyRouter` in :engine, through `GameHost`'s `KeyInput`).
+///
+/// - Controllers (Xbox, PlayStation, MFi: any with the extended gamepad profile): A, B, X, Menu, the D-pad and
+///   the left stick. Each connected pad gets a slot; its buttons and D-pad are one source and its stick another,
+///   so the D-pad's up and the stick's up never let go of each other's jump.
+/// - Keyboards: `GCKeyboard.coalesced`, by HID usage (the game's map of usages is shared: `HidKeys`). UIKit's
+///   presses report the same keys (`GameViewController.pressesBegan`); the shared code counts a key once.
+/// - Connect and disconnect: a pad or keyboard disconnecting mid-run pauses the run.
+///
+/// The handlers run on the main queue (GameController's default), where the game is called.
+final class Controllers {
+    private let game: IosGame
+    private var slots: [ObjectIdentifier: Int32] = [:]
+    private var observers: [NSObjectProtocol] = []
+
+    init(game: IosGame) {
+        self.game = game
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] n in
+            if let c = n.object as? GCController { self?.connect(c) }
+        })
+        observers.append(center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] n in
+            if let c = n.object as? GCController { self?.disconnect(c) }
+        })
+        observers.append(center.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { [weak self] n in
+            if let k = n.object as? GCKeyboard { self?.connectKeyboard(k) }
+        })
+        observers.append(center.addObserver(forName: .GCKeyboardDidDisconnect, object: nil, queue: .main) { [weak self] _ in
+            self?.game.keyboardLost()
+        })
+        // Already connected before the app started.
+        for c in GCController.controllers() { connect(c) }
+        if let k = GCKeyboard.coalesced { connectKeyboard(k) }
+    }
+
+    deinit {
+        for o in observers { NotificationCenter.default.removeObserver(o) }
+    }
+
+    /// The number of pads connected now (tests and the readout).
+    var count: Int { slots.count }
+
+    private func freeSlot() -> Int32? {
+        let used = Set(slots.values)
+        return (0..<game.controllerSlots).first { !used.contains($0) }
+    }
+
+    func connect(_ c: GCController) {
+        let key = ObjectIdentifier(c)
+        guard slots[key] == nil, let pad = c.extendedGamepad, let slot = freeSlot() else { return }
+        slots[key] = slot
+        c.handlerQueue = .main
+        let game = self.game
+        func button(_ input: GCControllerButtonInput, _ k: GameKey) {
+            input.pressedChangedHandler = { _, _, pressed in _ = game.controllerKey(slot: slot, key: k, down: pressed) }
+        }
+        button(pad.buttonA, .padA)
+        button(pad.buttonB, .padB)
+        button(pad.buttonX, .padX)
+        button(pad.buttonMenu, .padMenu)
+        button(pad.dpad.up, .up)
+        button(pad.dpad.down, .down)
+        button(pad.dpad.right, .right)
+        pad.leftThumbstick.valueChangedHandler = { _, x, y in game.controllerStick(slot: slot, x: x, y: y) }
+    }
+
+    func disconnect(_ c: GCController) {
+        let key = ObjectIdentifier(c)
+        guard let slot = slots.removeValue(forKey: key) else { return }
+        game.controllerLost(slot: slot)
+    }
+
+    private func connectKeyboard(_ k: GCKeyboard) {
+        k.handlerQueue = .main
+        let game = self.game
+        k.keyboardInput?.keyChangedHandler = { _, _, code, pressed in
+            _ = game.keyboardKey(usage: Int32(truncatingIfNeeded: code.rawValue), down: pressed)
+        }
+    }
+}
