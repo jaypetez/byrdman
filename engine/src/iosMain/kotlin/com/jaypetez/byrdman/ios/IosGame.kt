@@ -1,0 +1,276 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
+package com.jaypetez.byrdman.ios
+
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.DrawPlatform
+import com.jaypetez.byrdman.draw.FixedTextMeasurer
+import com.jaypetez.byrdman.draw.GoldenScenes
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.gpu.GoldenDiff
+import com.jaypetez.byrdman.draw.gpu.GpuAtlas
+import com.jaypetez.byrdman.draw.gpu.GpuBuilder
+import com.jaypetez.byrdman.host.GameHost
+import com.jaypetez.byrdman.host.HostSaves
+import com.jaypetez.byrdman.host.HostSetup
+import com.jaypetez.byrdman.ui.Button
+import com.jaypetez.byrdman.ui.Licences
+import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.Viewport
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.FloatVar
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.usePinned
+import platform.Foundation.NSURL
+import platform.UIKit.UIApplication
+import platform.posix.memcpy
+
+/**
+ * One frame's GPU work for the Swift Metal backend (#33): the triangles, commands and parameter blocks
+ * [GpuBuilder] made, and the atlas's uploads, copied into the app's Metal buffers through pointers in one
+ * call each (no per-command bridging). The layout of each is in [com.jaypetez.byrdman.draw.gpu.GpuFrame].
+ */
+class IosFrame internal constructor(internal val builder: GpuBuilder) {
+    private val f get() = builder.frame
+    private val atlas get() = builder.atlas
+    private var scratch = IntArray(0)
+
+    val width: Int get() = f.width
+    val height: Int get() = f.height
+    val vertexFloats: Int get() = f.vertFloats
+    val commandInts: Int get() = f.cmdCount
+    val paramFloats: Int get() = f.paramFloats
+
+    fun fillVertices(dst: CPointer<FloatVar>) {
+        val n = f.vertFloats
+        if (n > 0) f.verts.usePinned { memcpy(dst, it.addressOf(0), (n * 4).convert()) }
+    }
+
+    fun fillCommands(dst: CPointer<IntVar>) {
+        val n = f.cmdCount
+        if (n > 0) f.cmds.usePinned { memcpy(dst, it.addressOf(0), (n * 4).convert()) }
+    }
+
+    fun fillParams(dst: CPointer<FloatVar>) {
+        val n = f.paramFloats
+        if (n > 0) f.params.usePinned { memcpy(dst, it.addressOf(0), (n * 4).convert()) }
+    }
+
+    val uploadCount: Int get() = atlas.uploadCount
+    fun uploadPage(i: Int): Int = atlas.uploadPage(i)
+    fun uploadX(i: Int): Int = atlas.uploadX(i)
+    fun uploadY(i: Int): Int = atlas.uploadY(i)
+    fun uploadWidth(i: Int): Int = atlas.uploadWidth(i)
+    fun uploadHeight(i: Int): Int = atlas.uploadHeight(i)
+    fun pageWidth(page: Int): Int = atlas.pageWidth(page)
+    fun pageHeight(page: Int): Int = atlas.pageHeight(page)
+
+    /** Whether the uploads may overwrite texels frames still on the GPU sample ([GpuAtlas.uploadsReuseRoom]). */
+    val uploadsReuseRoom: Boolean get() = atlas.uploadsReuseRoom
+
+    /** Every upload is in the page textures: they stop being queued ([GpuAtlas.acknowledgeUploads]). */
+    fun acknowledgeUploads() = atlas.acknowledgeUploads()
+
+    /** Upload [i]'s pixels (premultiplied RGBA bytes, row by row, [uploadWidth] a row) into [dst]. */
+    fun fillUpload(i: Int, dst: CPointer<IntVar>) {
+        val n = atlas.uploadWidth(i) * atlas.uploadHeight(i)
+        if (scratch.size < n) scratch = IntArray(n)
+        atlas.writeUpload(i, scratch)
+        scratch.usePinned { memcpy(dst, it.addressOf(0), (n * 4).convert()) }
+    }
+}
+
+/**
+ * The game for the iOS app (#33): a [GameHost] with the app's saves, pictures and clock, and the frame
+ * it draws turned into GPU work ([gpu], by [step]). Called from the main thread only.
+ */
+class IosGame(private val clock: BootClock) {
+    private val atlas = GpuAtlas()
+    private val builder = GpuBuilder(atlas)
+    val gpu = IosFrame(builder)
+    private val host: GameHost
+
+    init {
+        DrawPlatform.text = FixedTextMeasurer
+        DrawPlatform.release = { atlas.release(it) }
+        if (Testing.resetRequested) Testing.resetSaves()
+        host = HostSetup.create(
+            IosImages,
+            HostSaves(DefaultsKeyValue(), BackupExcludedFiles.open(GATE_FILE), BackupExcludedFiles.open(UNLOCK_FILE)) { clock.nanos() / 1_000_000L },
+            nanoTime = { clock.nanos() },
+            licences = { IosImages.text(Licences.ASSET) },
+        )
+        host.onLink = { url -> NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null) } }
+    }
+
+    /** The smallest window the app allows, in points (the scene's sizeRestrictions). */
+    val minWidthPoints: Float get() = Viewport.MIN_WIDTH_PT
+    val minHeightPoints: Float get() = Viewport.MIN_HEIGHT_PT
+
+    /**
+     * One display refresh at [nanos] (monotonic) in a [width] × [height] pixel drawable at [scale] pixels
+     * a point, with the safe insets in pixels: plays the frame's ticks, records it, and builds [gpu].
+     */
+    fun step(nanos: Long, width: Int, height: Int, scale: Float, safeLeft: Float, safeTop: Float, safeRight: Float, safeBottom: Float) {
+        host.layout(width, height, scale, safeLeft, safeTop, safeRight, safeBottom)
+        host.frame(nanos)
+        builder.build(host.canvas.list, host.bandOriginX, host.bandOriginY, width, height, host.bandScale)
+    }
+
+    // Touches, in drawable pixels; ids are the app's for each UITouch.
+    fun touchDown(id: Long, x: Float, y: Float, timeMs: Long) = host.touchDown(id, x, y, timeMs)
+    fun touchMove(id: Long, x: Float, y: Float, timeMs: Long) = host.touchMove(id, x, y, timeMs)
+    fun touchUp(id: Long, x: Float, y: Float) = host.touchUp(id, x, y)
+    fun touchCancel(id: Long) = host.touchCancel(id)
+
+    /** The scene lost focus (a system sheet, Control Centre, another window): the run waits on its pause menu. */
+    fun resignedActive() = host.pauseOnFocusLoss()
+
+    /** The scene went to the background: pause, close the grown-up check's panel, keep the run on hold, save. */
+    fun enteredBackground() {
+        host.pauseIfPlaying()
+        host.leftApp()
+        host.bankRunSoFar()
+        host.keepRunOnHold()
+        host.onProgress()
+        DefaultsKeyValue().flush()
+    }
+
+    /** A keyboard's Escape or a controller's B. False on the title. */
+    fun back(): Boolean = host.back()
+
+    /** Monotonic nanoseconds since boot (the frame clock's time base). */
+    fun nowNanos(): Long = clock.nanos()
+
+    // ------------------------------------------------------------------ tests (the app's TEST_HOOKS builds use these)
+
+    var autopilot: Boolean
+        get() = host.autopilotEnabled
+        set(v) { host.autopilotEnabled = v }
+
+    var speed: Int
+        get() = host.speed
+        set(v) { host.speed = v.coerceIn(1, 8) }
+
+    fun startStage(id: String, toBoss: Boolean) = host.startStage(id, toBoss)
+
+    /**
+     * The stage with the autopilot's inputs worked out first and played back ([GameHost.startStageReplayed]).
+     * The working out leaves the autopilot's look-ahead garbage behind; it is collected here, before the
+     * measured frames, so their collections are the run's own.
+     */
+    @OptIn(kotlin.native.runtime.NativeRuntimeApi::class)
+    fun startStageReplayed(id: String, toBoss: Boolean, ticks: Int) {
+        host.startStageReplayed(id, toBoss, ticks)
+        kotlin.native.runtime.GC.collect()
+    }
+
+    /** How many collections Kotlin/Native's GC has made (its last one's epoch; -1 before any, and with the noop GC). */
+    @OptIn(kotlin.native.runtime.NativeRuntimeApi::class, ExperimentalStdlibApi::class)
+    val gcEpoch: Long get() = kotlin.native.runtime.GC.lastGCInfo?.epoch ?: -1L
+
+    fun press(id: String) = host.pressId(id)
+
+    /** "screen=… runs=… ticks=… paused=… band=l,t,w,h": what the UI tests read. */
+    fun status(): String {
+        val s = host.menu.screen
+        val name = s::class.simpleName ?: "?"
+        val paused = (s as? Screen.Playing)?.paused == true
+        val stage = (s as? Screen.Playing)?.stageId ?: (s as? Screen.Results)?.result?.stageId ?: "-"
+        return "screen=$name stage=$stage paused=${if (paused) 1 else 0} runs=${host.runsStarted} ticks=${host.ticks} " +
+            "window=${host.windowWidth}x${host.windowHeight} band=${host.bandLeft.toInt()},${host.bandTop.toInt()},${host.bandWidth.toInt()},${host.bandHeight.toInt()} scale=${host.bandScale}"
+    }
+
+    private var buttons: List<Button> = emptyList()
+
+    /** The buttons on screen now (in window pixels); read them with [buttonId] and the rest. */
+    fun buttonCount(): Int {
+        buttons = host.menu.buttons(host.bandWidth, host.bandHeight)
+        return buttons.size
+    }
+
+    fun buttonId(i: Int): String = buttons[i].id
+    fun buttonLeft(i: Int): Float = (buttons[i].left + host.bandLeft) * host.bandScale
+    fun buttonTop(i: Int): Float = (buttons[i].top + host.bandTop) * host.bandScale
+    fun buttonRight(i: Int): Float = (buttons[i].right + host.bandLeft) * host.bandScale
+    fun buttonBottom(i: Int): Float = (buttons[i].bottom + host.bandTop) * host.bandScale
+
+    companion object {
+        const val GATE_FILE = "grown_up_check"
+        const val UNLOCK_FILE = "full_flight"
+    }
+}
+
+/** Test switches read from the launch arguments (the app's TEST_HOOKS builds pass them on). */
+object Testing {
+    var resetRequested = false
+
+    internal fun resetSaves() {
+        val d = platform.Foundation.NSUserDefaults.standardUserDefaults
+        for (k in listOf(HostSetup.KEY_PROGRESS, HostSetup.KEY_SETTINGS, HostSetup.KEY_BOSS_PAYWALL)) d.removeObjectForKey(k)
+        BackupExcludedFiles.delete(IosGame.GATE_FILE)
+        BackupExcludedFiles.delete(IosGame.UNLOCK_FILE)
+    }
+}
+
+/**
+ * The golden frames on iOS (#33): each of [GoldenScenes] recorded and built into GPU work for the app's
+ * Metal renderer to draw offscreen; the pixels it read back are compared with the reference backend's PNG
+ * by [GoldenDiff], the tolerance the JVM's software check uses too.
+ */
+class IosGoldens {
+    private val atlas = GpuAtlas()
+    private val builder = GpuBuilder(atlas)
+    val gpu = IosFrame(builder)
+    private var last = ""
+
+    init {
+        DrawPlatform.text = FixedTextMeasurer
+    }
+
+    val count: Int get() = GoldenScenes.all.size
+    fun name(i: Int): String = GoldenScenes.all[i].name
+    fun width(i: Int): Int = GoldenScenes.all[i].width
+    fun height(i: Int): Int = GoldenScenes.all[i].height
+
+    /** Builds scene [i]; with [extraRect], one 10 × 10 magenta square more (the comparison must catch it). */
+    fun build(i: Int, extraRect: Boolean) {
+        val s = GoldenScenes.all[i]
+        val canvas: Canvas = GoldenScenes.record(s, IosImages)
+        if (extraRect) canvas.drawRect(100f, 100f, 110f, 110f, Paint().apply { color = Color.MAGENTA })
+        builder.build(canvas.list)
+    }
+
+    /**
+     * Compares [pixels] (premultiplied BGRA bytes as read back, [width] × [height]) with the golden PNG at
+     * [goldenFile]. True when it is within tolerance; [lastResult] says how it went.
+     */
+    fun compare(pixels: CPointer<IntVar>, width: Int, height: Int, goldenFile: String): Boolean {
+        val got = IntArray(width * height)
+        got.usePinned { memcpy(it.addressOf(0), pixels, (width * height * 4).convert()) }
+        for (k in got.indices) got[k] = IosImages.unpremultiply(got[k])
+        val want = IosImages.readPng(goldenFile)
+        if (want == null || want.second != width || want.third != height) {
+            last = "no golden at $goldenFile of ${width}x$height"
+            lastDiff = null
+            return false
+        }
+        val r = GoldenDiff.compare(want.first, got, width, height)
+        last = r.toString()
+        lastDiff = r
+        return r.passes
+    }
+
+    val lastResult: String get() = last
+    private var lastDiff: GoldenDiff.Result? = null
+
+    /** Whether the last comparison found solid patches, all inside [left], [top] to [right], [bottom]. */
+    fun lastSolidWithin(left: Int, top: Int, right: Int, bottom: Int): Boolean {
+        val r = lastDiff ?: return false
+        return r.solid > 0 && r.solidLeft >= left && r.solidTop >= top && r.solidRight <= right && r.solidBottom <= bottom
+    }
+}

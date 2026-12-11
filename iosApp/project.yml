@@ -1,0 +1,101 @@
+# The iOS app (#33), generated into Byrdman.xcodeproj by XcodeGen (`xcodegen generate` in iosApp/).
+# The project file itself is not committed: this is its source. The Kotlin side is :engine's static
+# framework ByrdmanEngine, built by Gradle before Xcode runs: `./gradlew :engine:linkReleaseFrameworkIosSimulatorArm64`
+# (CI's ios-app job in .github/workflows/ci.yml does it all).
+name: Byrdman
+options:
+  bundleIdPrefix: com.jaypetez
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    # Debug builds carry the test hooks (UI tests, the frame-time readout); a Release build gets them
+    # only when CI asks (SWIFT_ACTIVE_COMPILATION_CONDITIONS=TEST_HOOKS) for the timing runs.
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG TEST_HOOKS"
+targets:
+  Byrdman:
+    type: application
+    platform: iOS
+    supportedDestinations: [iOS]
+    sources:
+      - path: Byrdman
+      # The pictures and the licences: Android's assets folder, as it is.
+      - path: ../androidApp/src/main/assets
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jaypetez.byrdman
+        PRODUCT_NAME: Byrdman
+        INFOPLIST_FILE: Byrdman/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        COMPRESS_PNG_FILES: "NO"
+        STRIP_PNG_TEXT: "NO"
+        ENABLE_TESTABILITY: "YES"
+        MTL_FAST_MATH: "NO"
+        FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]: "$(SRCROOT)/../engine/build/bin/iosSimulatorArm64/releaseFramework"
+        FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]: "$(SRCROOT)/../engine/build/bin/iosArm64/releaseFramework"
+        OTHER_LDFLAGS: ["-framework", "ByrdmanEngine", "-lc++"]
+        ARCHS[sdk=iphonesimulator*]: arm64
+  ByrdmanTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ByrdmanTests
+      # The reference backend's golden frames (#30), compared with what Metal draws.
+      - path: ../engine/src/jvmTest/resources/golden
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: Byrdman
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.jaypetez.byrdman.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Byrdman.app/Byrdman"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]: "$(SRCROOT)/../engine/build/bin/iosSimulatorArm64/releaseFramework"
+        FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]: "$(SRCROOT)/../engine/build/bin/iosArm64/releaseFramework"
+        ARCHS[sdk=iphonesimulator*]: arm64
+  ByrdmanUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ByrdmanUITests
+    dependencies:
+      - target: Byrdman
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.jaypetez.byrdman.uitests
+        TEST_TARGET_NAME: Byrdman
+        ARCHS[sdk=iphonesimulator*]: arm64
+schemes:
+  Byrdman:
+    build:
+      targets:
+        Byrdman: all
+        ByrdmanTests: [test]
+        ByrdmanUITests: [test]
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - ByrdmanTests
+        - ByrdmanUITests
+    run:
+      config: Debug
+    archive:
+      config: Release
