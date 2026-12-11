@@ -15,8 +15,8 @@ class SpringBoostSlideFallTest {
     fun `a spring that ends a slide does not widen the strip scan on the same tick`() {
         val w = 60
         fun row(vararg at: Pair<Int, Char>, ledge: Boolean) = StringBuilder(".".repeat(w)).apply {
-            if (ledge) for (c in 0 until 20) setCharAt(c, '#')
-            for ((c, ch) in at) setCharAt(c, ch)
+            if (ledge) for (c in 0 until 20) this[c] = '#'
+            for ((c, ch) in at) this[c] = ch
         }.toString()
         val g = Game.fromRows(
             row(ledge = false), row(ledge = false),

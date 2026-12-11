@@ -26,8 +26,8 @@ class BreakAllocationTest {
     private fun level(): Game {
         val width = 200
         fun row() = StringBuilder(".".repeat(width)).apply {
-            setCharAt(15, 'B')
-            for (c in 120..122) setCharAt(c, 'B')
+            this[15] = 'B'
+            for (c in 120..122) this[c] = 'B'
         }.toString()
         val rows = Array(6) { row() } + "#".repeat(width) + "#".repeat(width)
         return Game.fromRows(*rows)
