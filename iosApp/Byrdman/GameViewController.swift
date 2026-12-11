@@ -289,6 +289,10 @@ final class GameViewController: UIViewController {
             if let s = argument("-seconds"), let v = Double(s) { timingSeconds = v }
             game.autopilot = true
             timingReplay = args.contains("-replay")
+            // The last run's result goes first: the script must never read a stale one.
+            if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                try? FileManager.default.removeItem(at: docs.appendingPathComponent("frametimes.json"))
+            }
             if timingReplay {
                 game.startStageReplayed(id: stage, toBoss: boss, ticks: Int32((timingSeconds + 10) * 60 * Double(game.speed)))
             } else {
@@ -311,9 +315,15 @@ final class GameViewController: UIViewController {
             let gc = argument("-gc") ?? "default"
             let gcs = max(0, game.gcEpoch - max(0, timingGcStart))
             let extra = ",\"mode\":\"\(timingReplay ? "replay" : "live")\",\"collections\":\(gcs)"
-            print("FRAMETIMES " + stats.json(stage: stage, gc: gc, extra: extra) + " status=\"" + game.status() + "\"")
+            let json = stats.json(stage: stage, gc: gc, extra: extra)
+            print("FRAMETIMES " + json + " status=\"" + game.status() + "\"")
             fflush(stdout)
-            exit(0)
+            // Also in a file (the script reads it if the console lost the line), then exit a moment later.
+            if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                try? (json + "\n").write(to: docs.appendingPathComponent("frametimes.json"), atomically: true, encoding: .utf8)
+            }
+            timingStage = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { exit(0) }
         }
     }
 

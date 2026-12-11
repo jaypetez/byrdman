@@ -25,11 +25,13 @@ xcrun simctl boot "$udid" 2>/dev/null || true
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" "$app"
 
-for s in $stages; do
+# One run of stage $1: prints its JSON line, or nothing (the log goes to stderr).
+run_stage() {
+  local log line
   log=$(mktemp)
   xcrun simctl launch --console --terminate-running-process "$udid" com.jaypetez.byrdman \
-    -timing "$s" -seconds "$seconds" -gc "$gc" ${replay[@]+"${replay[@]}"} > "$log" 2>&1 &
-  pid=$!
+    -timing "$1" -seconds "$seconds" -gc "$gc" ${replay[@]+"${replay[@]}"} > "$log" 2>&1 &
+  local pid=$!
   # The run takes $seconds after a second of warm-up (and the boss fast-forward): allow plenty.
   for _ in $(seq 1 $((seconds * 4 + 120))); do
     kill -0 "$pid" 2>/dev/null || break
@@ -37,16 +39,34 @@ for s in $stages; do
   done
   kill "$pid" 2>/dev/null || true
   line=$(grep -o 'FRAMETIMES .*' "$log" | head -1 | sed 's/^FRAMETIMES //; s/} status=.*/}/')
+  # The console can lose the app's last line as it exits: the app writes it to a file too.
+  if [ -z "$line" ]; then
+    local data
+    data=$(xcrun simctl get_app_container "$udid" com.jaypetez.byrdman data 2>/dev/null || true)
+    [ -n "$data" ] && [ -f "$data/Documents/frametimes.json" ] && line=$(head -1 "$data/Documents/frametimes.json")
+  fi
+  if [ -z "$line" ]; then
+    echo "$1 ($gc, $mode): no frame times; log:" >&2
+    tail -20 "$log" >&2
+  fi
+  rm -f "$log"
+  echo "$line"
+}
+
+for s in $stages; do
+  line=$(run_stage "$s")
+  # One retry, logged: a simulator launch sometimes fails on a busy runner.
+  if [ -z "$line" ]; then
+    echo "$s ($gc, $mode): retrying once" >&2
+    line=$(run_stage "$s")
+  fi
   if [ -n "$line" ]; then
     echo "$line" >> "$out"
     echo "$s ($gc, $mode): $line"
   else
-    echo "$s ($gc, $mode): no frame times; log:" >&2
-    tail -20 "$log" >&2
     echo "{\"stage\":\"$s\",\"gc\":\"$gc\",\"mode\":\"$mode\",\"error\":\"no result\"}" >> "$out"
     missing=$((missing + 1))
   fi
-  rm -f "$log"
 done
 
 if [ "$missing" -gt 0 ]; then
