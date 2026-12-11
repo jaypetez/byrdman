@@ -94,13 +94,17 @@ final class PlayThroughUITests: XCTestCase {
         XCTAssertGreaterThan(ticks(), before, status)
     }
 
-    func testWindowShapesLayOut() {
-        // 21:9 at launch (a band of the window), and on iPad the tall window, on the title and the map.
+    func testA21x9WindowLaysOutTheTitle() {
+        // 21:9 at launch: a band of the window, the rest black.
         launch(["-aspect", "2.3333"])
         waitFor("screen=Title", timeout: 30)
         sleep(1)
         shot("title-21x9")
-        app.terminate()
+        XCTAssertTrue(status.contains("band=0,0,"), status)
+    }
+
+    func testFullAndTallWindowsLayOutTheMap() {
+        // The whole window, and on iPad the tall one (turned upright: a 4:3 band, bars above and below).
         launch()
         waitFor("screen=Title", timeout: 30)
         tap("play")
@@ -111,6 +115,7 @@ final class PlayThroughUITests: XCTestCase {
             sleep(3)
             shot("map-portrait")
             XCTAssertTrue(status.contains("screen=WorldMap"), status)
+            XCTAssertFalse(status.contains("band=0,0,"), "a tall window has bars: \(status)")
         }
     }
 
