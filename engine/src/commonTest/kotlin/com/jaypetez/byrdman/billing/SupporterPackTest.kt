@@ -19,11 +19,14 @@ class SupporterPackTest {
     /** A fake "Play" that unlocks nothing by itself (like a release build). */
     private val play = FakeStore(playKv).also { it.unlockAll = false }
 
+    /** The test's wall clock (ms): it stands still unless a test moves it. */
+    private var clock = 1_800_000_000_000L
+
     /** Both products on one store, as the activity builds them. */
     private inner class App(store: Store = play) {
         val router = StoreRouter(store)
-        val ff = FullFlight(router.forProduct(FullFlight.PRODUCT_ID), ffKv).also { it.start() }
-        val sp = SupporterPack(router.forProduct(SupporterPack.PRODUCT_ID), spKv, onSale = true).also { it.start() }
+        val ff = FullFlight(router.forProduct(FullFlight.PRODUCT_ID), ffKv, { clock }).also { it.start() }
+        val sp = SupporterPack(router.forProduct(SupporterPack.PRODUCT_ID), spKv, onSale = true, now = { clock }).also { it.start() }
 
         fun resume() {
             ff.refresh()
@@ -149,23 +152,37 @@ class SupporterPackTest {
     }
 
     @Test
-    fun `a refunded pack is cleared after three sessions that find nothing and Full Flight is kept`() {
+    fun `a refunded pack is cleared after three checks half a day apart find nothing and Full Flight is kept`() {
         val first = App()
         first.resume()
         first.ff.buy()
         first.sp.buy()
         play.refund(SupporterPack.PRODUCT_ID)
         repeat(OneTimeProduct.MISSES_TO_CLEAR - 1) {
+            clock += OneTimeProduct.MISS_GAP_MS
             val app = App()
             app.resume()
             assertTrue("kept for now", app.sp.owned)
         }
+        clock += OneTimeProduct.MISS_GAP_MS
         val last = App()
         last.resume()
         assertFalse(last.sp.owned)
         assertFalse(spKv.getBoolean(OneTimeProduct.KEY_OWNED, false))
         assertTrue("Full Flight untouched", last.ff.unlocked)
         assertEquals(0, last.ff.misses)
+    }
+
+    @Test
+    fun `an owned pack survives the activity being re-made minutes apart while Play answers empty - 22`() {
+        spKv.putBoolean(OneTimeProduct.KEY_OWNED, true)
+        // Back then reopen (Android 8-11), again and again, while Play's answer is empty.
+        repeat(OneTimeProduct.MISSES_TO_CLEAR + 2) { App().resume() }
+        val app = App()
+        app.resume()
+        assertTrue("a paid pack is never cleared by quick reopenings", app.sp.owned)
+        assertTrue(spKv.getBoolean(OneTimeProduct.KEY_OWNED, false))
+        assertEquals("counted once, not once per screen", 1, app.sp.misses)
     }
 
     @Test

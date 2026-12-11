@@ -10,9 +10,11 @@ package com.jaypetez.byrdman.billing
 class FullFlight(
     private val store: Store,
     saved: KeyValue,
+    /** The wall clock in milliseconds (see [OneTimeProduct]): spaces out counted misses (#22). */
+    now: () -> Long = OneTimeProduct.DEFAULT_NOW,
     /** Called (main thread) whenever [state], [price], [note] or [unlocked] may have changed. */
     private val onChange: (FullFlight) -> Unit = {},
-) : OneTimeProduct(INFO, store, saved) {
+) : OneTimeProduct(INFO, store, saved, now = now) {
     /** Everything Full Flight opens is open: owned, or a debug build's unlock-everything switch. */
     val unlocked get() = state == Entitlement.OWNED || store.unlocksEverything
 

@@ -25,6 +25,7 @@ class BillingPrefsGoldenTest {
         assertEquals("pending", OneTimeProduct.KEY_PENDING)
         assertEquals("misses", OneTimeProduct.KEY_MISSES)
         assertEquals("lapsed", OneTimeProduct.KEY_LAPSED)
+        assertEquals("added by #22", "missAt", OneTimeProduct.KEY_MISS_AT)
         assertEquals("installId", FullFlight.KEY_STALE_INSTALL_ID)
     }
 
@@ -76,5 +77,41 @@ class BillingPrefsGoldenTest {
         val stale = MemoryKeyValue().apply { map += mapOf("owned" to true, "installId" to "0f1e2d3c") }
         assertEquals(Entitlement.OWNED, FullFlight(play, stale).state)
         assertEquals(mapOf<String, Any>("owned" to true), stale.map)
+    }
+
+    @Test
+    fun `a Play build's file with misses and no miss time saves the time first and counts nothing then - 22`() {
+        var now = 1_800_000_000_000L
+        // Written by 1.0.x: one miss counted, no "missAt" (it did not exist).
+        val kv = MemoryKeyValue().apply { map += mapOf("owned" to true, "pending" to false, "misses" to "1") }
+        FullFlight(play, kv, { now }).also { it.start() }.refresh()
+        assertEquals("the first empty answer after the update only saves the time", 1, FullFlight(play, kv).misses)
+        assertEquals(mapOf<String, Any>("owned" to true, "pending" to false, "misses" to "1", "missAt" to now.toString()), kv.map)
+        // A re-made activity a minute later: not counted.
+        now += 60_000
+        FullFlight(play, kv, { now }).also { it.start() }.refresh()
+        assertEquals(1, FullFlight(play, kv).misses)
+        // Twelve hours after the update's first check: counted.
+        now += OneTimeProduct.MISS_GAP_MS - 60_000
+        val later = FullFlight(play, kv, { now }).also { it.start() }
+        later.refresh()
+        assertEquals(Entitlement.OWNED, later.state)
+        assertEquals(mapOf<String, Any>("owned" to true, "pending" to false, "misses" to "2", "missAt" to now.toString()), kv.map)
+    }
+
+    @Test
+    fun `an owner the per-screen bug left two misses from keeps the unlock right after the update - 22 review`() {
+        var now = 1_800_000_000_000L
+        // Back-and-reopen on 1.0.x (Android 8-11) left two misses; Play still answers empty.
+        val kv = MemoryKeyValue().apply { map += mapOf("owned" to true, "pending" to false, "misses" to "2") }
+        repeat(OneTimeProduct.MISSES_TO_CLEAR) {
+            FullFlight(play, kv, { now }).also { it.start() }.refresh()
+            now += 60_000
+        }
+        val ff = FullFlight(play, kv, { now })
+        assertEquals("never cleared on the first launches after updating", Entitlement.OWNED, ff.state)
+        assertTrue(ff.unlocked)
+        assertEquals(2, ff.misses)
+        assertFalse(ff.lapsed)
     }
 }

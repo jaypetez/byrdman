@@ -116,6 +116,7 @@ class Progress(stars: Map<String, Int> = emptyMap(), var endlessBest: Int = 0) {
         var improved = false
         if (result.stars > starsFor(id)) {
             _stars[id] = result.stars
+            starsTotal = -1
             improved = true
         }
         if (ironUnlocked(id)) {
@@ -157,11 +158,21 @@ class Progress(stars: Map<String, Int> = emptyMap(), var endlessBest: Int = 0) {
         return if (world1.isNotEmpty()) finished(world1.last().id) else _stars.isNotEmpty()
     }
 
-    fun totalStars() = _stars.values.sum()
+    /**
+     * [totalStars] as last summed, or -1 when the stars changed since: the "30 stars" badge reads it
+     * every tick of a run (#58), and summing a map's values makes an iterator each time.
+     */
+    private var starsTotal = -1
+
+    fun totalStars(): Int {
+        if (starsTotal < 0) starsTotal = _stars.values.sum()
+        return starsTotal
+    }
 
     /** Forgets everything: no stars, no Endless best, no coins, missions, badges, stats, shop items or daily record (Settings, "reset progress"). */
     fun clear() {
         _stars.clear()
+        starsTotal = -1
         _iron.clear()
         _timeStars.clear()
         endlessBest = 0
@@ -337,7 +348,10 @@ class Progress(stars: Map<String, Int> = emptyMap(), var endlessBest: Int = 0) {
                     // The credits flight's coins paid (version 13): only 1 means paid.
                     key == CREDITS_KEY -> p.creditsPaid = value == 1
                     // Only stage ids ("1-3") hold stars: a key from a newer save is skipped, not miscounted.
-                    STAGE_ID.matches(key) && value in 1..3 -> p._stars[key] = value
+                    STAGE_ID.matches(key) && value in 1..3 -> {
+                        p._stars[key] = value
+                        p.starsTotal = -1
+                    }
                 }
             }
             // A badge or time star needs 3 stars: one without them (an edited save) is dropped.

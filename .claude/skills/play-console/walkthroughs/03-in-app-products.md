@@ -71,7 +71,7 @@ identity and phone verification done.
    and 2 play; the paywall shows the local price; BUY asks the grown-up question; a test purchase
    unlocks and says thank you; RESTORE (on the paywall and in Settings → Data) finds it after a
    reinstall; Settings has no SUPPORT BYRDMAN row; a refund in Order management clears it after
-   three sessions. The owner reports pass/fail per line.
+   three checks at least 12 hours apart (a day or more). The owner reports pass/fail per line.
 
 Record: `full_flight` Active at 4.99 USD (date), `supporter_pack` absent or inactive, licence
 testers set, licence key in place (yes/no only).

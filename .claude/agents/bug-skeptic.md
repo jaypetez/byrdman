@@ -34,7 +34,7 @@ owner's afternoon. A bug you can't kill survives.
    and the ROADMAP / DESIGN notes that mark something as deliberate.
 4. **Deliberate?** `docs/DESIGN.md` records many rules that look like bugs (a replay
    refusing power-ups in the daily, the standard bird forced in ranked runs, a refund clearing
-   the Supporter Pack only after three sessions). A documented decision kills the claim.
+   the Supporter Pack only after three empty checks at least 12 hours apart). A documented decision kills the claim.
 5. **Reachability.** Can the scenario's input reach the line? Look upstream for what stops it:
    level validation in `Level.kt`/`Content.kt`, `require` in `Replay`, the menu never offering
    the action, `ParentGate` in front of the purchase, Kotlin non-null types.

@@ -15,7 +15,22 @@ class FullFlightTest {
     /** A fake "Play" that unlocks nothing by itself (like a release build). */
     private val play = FakeStore(playKv).also { it.unlockAll = false }
     private var changes = 0
-    private fun fullFlight(store: Store = play, kv: KeyValue = unlockKv) = FullFlight(store, kv) { changes++ }.also { it.start() }
+
+    /** The test's wall clock (ms): it stands still unless a test moves it ([nextDay]). */
+    private var clock = 1_800_000_000_000L
+
+    /** Half a day or more later: the next empty answer may count (#22). */
+    private fun nextDay() {
+        clock += OneTimeProduct.MISS_GAP_MS
+    }
+
+    private fun fullFlight(store: Store = play, kv: KeyValue = unlockKv) = FullFlight(store, kv, { clock }) { changes++ }.also { it.start() }
+
+    /** A new launch, a day after the last one. */
+    private fun nextLaunch(): FullFlight {
+        nextDay()
+        return fullFlight()
+    }
 
     @Test
     fun `none to pending to owned to refunded to none stored only while owned`() {
@@ -41,8 +56,8 @@ class FullFlightTest {
         assertEquals("Play doesn't tell the app; the next check does", Entitlement.OWNED, ff.state)
         ff.refresh()
         assertEquals("one empty answer proves little", Entitlement.OWNED, ff.state)
-        // Two more app sessions, each with an empty answer: cleared.
-        repeat(FullFlight.MISSES_TO_CLEAR - 1) { fullFlight().refresh() }
+        // Two more app launches, each a day later with an empty answer: cleared.
+        repeat(FullFlight.MISSES_TO_CLEAR - 1) { nextLaunch().refresh() }
         val last = fullFlight()
         assertEquals(Entitlement.NONE, last.state)
         assertFalse(last.unlocked)
@@ -103,16 +118,16 @@ class FullFlightTest {
     }
 
     @Test
-    fun `an owned unlock survives empty answers until three sessions in a row find nothing with neutral words`() {
+    fun `an owned unlock survives empty answers until three checks half a day apart find nothing with neutral words`() {
         unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
         val first = fullFlight()
         repeat(5) { first.refresh() }
         assertEquals("many checks in one session count once", 1, first.misses)
         assertEquals(Entitlement.OWNED, first.state)
-        val second = fullFlight()
+        val second = nextLaunch()
         second.refresh()
         assertEquals(Entitlement.OWNED, second.state)
-        val third = fullFlight()
+        val third = nextLaunch()
         third.refresh()
         assertEquals(Entitlement.NONE, third.state)
         assertFalse(unlockKv.getBoolean(FullFlight.KEY_OWNED, false))
@@ -121,17 +136,120 @@ class FullFlightTest {
     }
 
     @Test
+    fun `screens re-made minutes apart while Play answers empty never clear an owned unlock - 22`() {
+        unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
+        // Android 8-11: Back finishes the activity and reopening makes a new FullFlight, in the
+        // same launch or a quick relaunch. Play answers empty each time (updating, flaky network).
+        repeat(FullFlight.MISSES_TO_CLEAR + 2) { fullFlight().refresh() }
+        val again = fullFlight()
+        again.refresh()
+        assertEquals("a paid unlock is never cleared by quick reopenings", Entitlement.OWNED, again.state)
+        assertTrue(again.unlocked)
+        assertTrue(unlockKv.getBoolean(FullFlight.KEY_OWNED, false))
+        assertEquals("counted once, not once per screen", 1, again.misses)
+        assertFalse(again.lapsed)
+    }
+
+    @Test
+    fun `empty answers count at most one per twelve hours so a clear spans a day - 22`() {
+        unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
+        fullFlight().refresh()
+        assertEquals(1, fullFlight().misses)
+        assertEquals(clock.toString(), unlockKv.getString(OneTimeProduct.KEY_MISS_AT))
+        // Just under twelve hours later, in a new launch: nothing more counted.
+        clock += OneTimeProduct.MISS_GAP_MS - 1
+        fullFlight().refresh()
+        assertEquals(1, fullFlight().misses)
+        // Twelve hours after the first: the second counts.
+        clock += 1
+        fullFlight().refresh()
+        assertEquals(2, fullFlight().misses)
+        // A long-running session that resumes the next morning counts too (it is a new day).
+        val open = fullFlight()
+        nextDay()
+        open.refresh()
+        assertEquals(Entitlement.NONE, open.state)
+        assertEquals(FullFlight.NOT_FOUND, open.note)
+        assertNull("cleared: the count and its time are forgotten", unlockKv.getString(OneTimeProduct.KEY_MISS_AT))
+    }
+
+    @Test
+    fun `a clock set back counts nothing and keeps the unlock - 22`() {
+        unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
+        fullFlight().refresh()
+        val counted = clock
+        // The phone's clock goes back two days: no miss counts, and the saved time is kept.
+        clock -= 4 * OneTimeProduct.MISS_GAP_MS
+        repeat(FullFlight.MISSES_TO_CLEAR + 1) { fullFlight().refresh() }
+        assertEquals(1, fullFlight().misses)
+        assertEquals(Entitlement.OWNED, fullFlight().state)
+        assertEquals(counted.toString(), unlockKv.getString(OneTimeProduct.KEY_MISS_AT))
+        // Counting goes on only twelve hours after the saved time.
+        clock = counted + OneTimeProduct.MISS_GAP_MS - 1
+        fullFlight().refresh()
+        assertEquals(1, fullFlight().misses)
+        clock += 1
+        fullFlight().refresh()
+        assertEquals(2, fullFlight().misses)
+    }
+
+    @Test
+    fun `moving the clock back then forward again never fakes the twelve hours - 22 review`() {
+        unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
+        val start = clock
+        fullFlight().refresh()
+        // Back a day, then forward to a few minutes after the first miss, over and over.
+        repeat(FullFlight.MISSES_TO_CLEAR + 1) { i ->
+            clock = start - 2 * OneTimeProduct.MISS_GAP_MS
+            fullFlight().refresh()
+            clock = start + (i + 1) * 60_000L
+            fullFlight().refresh()
+        }
+        assertEquals("only the first counted", 1, fullFlight().misses)
+        assertEquals(Entitlement.OWNED, fullFlight().state)
+        assertTrue(unlockKv.getBoolean(FullFlight.KEY_OWNED, false))
+    }
+
+    @Test
+    fun `a miss time saved by a clock far ahead is brought back so a refund still clears - 22 review`() {
+        unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
+        // Counted while the clock was a year ahead, then the clock is put right.
+        val right = clock
+        clock += 365L * 24 * 60 * 60 * 1000
+        fullFlight().refresh()
+        clock = right
+        fullFlight().refresh()
+        assertEquals("brought back to now, nothing counted", right.toString(), unlockKv.getString(OneTimeProduct.KEY_MISS_AT))
+        assertEquals(1, fullFlight().misses)
+        // A week ahead or less is kept as it is (a set-back clock may come forward again).
+        clock += OneTimeProduct.MAX_CLOCK_SKEW_MS
+        fullFlight().refresh()
+        assertEquals(2, fullFlight().misses)
+        val saved = clock
+        clock -= OneTimeProduct.MAX_CLOCK_SKEW_MS
+        fullFlight().refresh()
+        assertEquals(saved.toString(), unlockKv.getString(OneTimeProduct.KEY_MISS_AT))
+        // The refund clears twelve hours after the saved time, as usual.
+        clock = saved + OneTimeProduct.MISS_GAP_MS
+        fullFlight().refresh()
+        assertEquals(Entitlement.NONE, fullFlight().state)
+    }
+
+    @Test
     fun `an answer that finds it again resets the count`() {
         unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
         fullFlight().refresh()
-        fullFlight().refresh()
+        nextLaunch().refresh()
         assertEquals(2, fullFlight().misses)
         FakeStore(playKv).launchPurchase(FullFlight.PRODUCT_ID)
         fullFlight().refresh()
         assertEquals(0, fullFlight().misses)
+        assertNull("the time of the last miss is forgotten too", unlockKv.getString(OneTimeProduct.KEY_MISS_AT))
         play.refund()
+        // Found an hour ago, missing now: the first miss of a new count counts at once.
         fullFlight().refresh()
-        fullFlight().refresh()
+        assertEquals(1, fullFlight().misses)
+        nextLaunch().refresh()
         assertEquals(Entitlement.OWNED, fullFlight().state)
     }
 
@@ -413,8 +531,8 @@ class FullFlightTest {
     fun `a lapsed unlock is remembered across restarts and says so until it is owned again - issue 218`() {
         unlockKv.putBoolean(FullFlight.KEY_OWNED, true)
         play.online = true
-        // Three sessions in a row find nothing: cleared.
-        repeat(FullFlight.MISSES_TO_CLEAR) { fullFlight().refresh() }
+        // Three launches, a day apart, find nothing: cleared.
+        repeat(FullFlight.MISSES_TO_CLEAR) { nextLaunch().refresh() }
         assertTrue("remembered", unlockKv.getBoolean(FullFlight.KEY_LAPSED, false))
         // The next launch (a new session): still says it wasn't found, before Play even answers.
         val later = fullFlight()

@@ -1045,7 +1045,9 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
 - **Billing:** `billing/Store` with `PlayStore` (Play Billing 8) in release and `FakeStore` in
   debug builds (`src/debug` / `src/release` pick it). `billing/FullFlight` is the entitlement:
   stored in `full_flight.xml` (excluded from backup and device transfer), trusted offline,
-  re-checked on every resume, cleared on refund or revoke, purchases acknowledged, pending ones
+  re-checked on every resume, cleared on refund or revoke (after `MISSES_TO_CLEAR` = 3 empty
+  answers in a row, at most one counted per 12 hours by a saved time, so a clear spans a day:
+  re-made activities and quick relaunches never add up, #22), purchases acknowledged, pending ones
   unlock nothing until paid. Settings → Data has the Full Flight line and RESTORE PURCHASE. An unlock the checks clear is remembered (`lapsed` in `full_flight.xml`): a toast says so in that session, and later sessions keep "The extra worlds weren't found on this Google account." on the paywall and in Settings next to RESTORE (#218; it names the worlds, not the product, since Settings shows it before any grown-up check, #32).
 - **Debug builds:** everything open by default; Settings → Debug switches the fake store
   (unlock-all off, purchase completes / stays pending / is cancelled, settle, refund, offline).
