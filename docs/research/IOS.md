@@ -366,6 +366,43 @@ layout tests at 1280x800, 2560x1600 and 2208x1840, the title narrowed on near-sq
 Category has one band, picked once. 9–11 fits the later worlds; 6–8 would undersell them; a
 general Games listing would lose the Kids section and any "for kids" wording.
 
+### 5.1 StoreKit 2 as built (#35, 2026-12-11)
+
+How each Play Billing step maps onto StoreKit 2, behind the shared `Store` interface
+(`iosApp/Byrdman/StoreKitStore.swift`). The entitlement rules stay the engine's `OneTimeProduct`, so
+both phones follow one set of tested rules.
+
+| Play Billing (Android) | StoreKit 2 (iOS) | Why |
+|---|---|---|
+| `queryProductDetailsAsync`, `formattedPrice` | `Product.products(for:)`, `displayPrice` | the price is the store's, never ours |
+| `launchBillingFlow`; `PENDING` purchase | `product.purchase()`; `.pending` (Ask to Buy, or a payment step) | maps to the existing PENDING state: nothing unlocks |
+| `PurchasesUpdatedListener` | `Transaction.updates`, listened to from launch | approvals, other devices, refunds arrive while open ([Transaction.updates](https://developer.apple.com/documentation/storekit/transaction/updates)) |
+| `queryPurchasesAsync` on every resume | `Transaction.currentEntitlements` on launch and every foreground | local, signed by the App Store, works offline |
+| refund: an empty answer, cleared after 3 misses a day apart (#22) | a revocation date on `Transaction.latest(for:)` or an update: **REVOKED**, cleared at once | StoreKit says "taken back" outright; an empty answer still waits for misses (another Apple Account, signed out) |
+| RESTORE = the same check | RESTORE = `AppStore.sync()`, then the check; a failed sync with nothing found answers "couldn't reach" | Apple: call `sync()` only from an explicit restore, it may ask for a password ([AppStore.sync](https://developer.apple.com/documentation/storekit/appstore/sync())) |
+| `acknowledgePurchase` after the grant is flushed | `transaction.finish()`, same place | unfinished transactions are handed over again at every launch |
+| signature check with the licence key | only `.verified` transactions grant | StoreKit verifies the JWS on the device |
+| Play lists PENDING purchases in a check | StoreKit lists none: the store remembers a pending purchase for 24 hours, in a file left out of backup | an Ask to Buy request lapses if not approved within 24 hours, and a decline sends the app nothing ([Apple, Ask to Buy](https://support.apple.com/105055)) |
+
+**The store's name.** Every line about buying names the store through `StoreBrand`: Google Play
+on Android (unchanged), the App Store and the Apple Account on iOS. App Review 2.3.10 rejects apps
+that name another platform ([guidelines](https://developer.apple.com/app-store/review/guidelines/)).
+
+**Testing without App Store Connect.** `iosApp/StoreKit/Byrdman.storekit` (one non-consumable,
+`full_flight`, $4.99) drives StoreKitTest's `SKTestSession` in the unit tests on the simulator: buy,
+cancel (`setSimulatedError(.generic(.userCancelled))`), Ask to Buy approved and declined
+(`askToBuyEnabled`, `approveAskToBuyTransaction`, `declineAskToBuyTransaction`), refund
+(`refundTransaction`) while open and on the next launch, and RESTORE on a fresh install
+([SKTestSession](https://developer.apple.com/documentation/storekittest/sktestsession)). The file is
+in the test bundle only; the Run scheme uses it too, for a local run from Xcode. Known risk: another
+public project found `SKTestSession` failing on some iOS 26.3–26.5 simulators on GitHub's runners
+(Acode-Foundation/Acode, `.github/workflows/native-tests.yml`, read 2026-12-11).
+
+**Left to the owner** (no Apple account in this repo): the Paid Apps agreement, the `full_flight`
+product at $4.99 in App Store Connect, the Small Business Program, a sandbox tester, and the
+TestFlight checks (buy, reinstall and RESTORE, a second device, a revoke re-locking on the next
+launch).
+
 ---
 
 ## 6. Building and shipping without a Mac (decision 6)
@@ -485,6 +522,13 @@ closed test.
 ---
 
 ## Sources
+
+New on 2026-12-11 (#35, each fetched that day):
+- Apple, SKTestSession (StoreKitTest: Ask to Buy, refunds, simulated errors): https://developer.apple.com/documentation/storekittest/sktestsession
+- Apple, `Product.purchase(options:)` and `purchase(confirmIn:options:)`: https://developer.apple.com/documentation/storekit/product/purchase(options:)
+- Apple, `Transaction.unfinished`, `latest(for:)`, `finish()`: https://developer.apple.com/documentation/storekit/transaction/unfinished
+- Apple Support, Ask to Buy (requests not approved within 24 hours must be made again): https://support.apple.com/105055
+- A public project's StoreKitTest suite and its CI notes on iOS 26 simulators: https://github.com/Acode-Foundation/Acode
 
 New on 2026-12-09 (each fetched that day):
 - Flutter Impeller FAQ (Skia's runtime shader compilation jank as the reason Impeller exists): https://github.com/flutter/flutter/blob/master/docs/engine/impeller/docs/faq.md

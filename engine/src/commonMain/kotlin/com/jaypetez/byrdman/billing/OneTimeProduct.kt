@@ -29,19 +29,25 @@ class ProductInfo(
     val thanks: String,
     /** Shown while its payment is pending. */
     val pending: String,
-    /** Shown when a restore can't reach Google Play. */
-    val offline: String,
+    /** Shown when a restore can't reach the store, for the store the app sells through ([StoreBrand]). */
+    private val offlineLine: (StoreBrand) -> String,
     /**
-     * Shown when the store's answer doesn't have it (a lapse, or a restore that found nothing).
-     * Neutral: an empty answer may only mean another account, or Play signed out. It names what
-     * it unlocks, never the product: Settings shows it to a lapsed player before any grown-up
-     * check (#32).
+     * Shown when the store's answer doesn't have it (a lapse, or a restore that found nothing), for
+     * the store's account ([StoreBrand]). Neutral: an empty answer may only mean another account, or
+     * the store signed out. It names what it unlocks, never the product: Settings shows it to a
+     * lapsed player before any grown-up check (#32).
      */
-    val notFound: String,
+    private val notFoundLine: (StoreBrand) -> String,
     /** Opens a restore's answer while an owned unlock is kept despite an empty answer. Names no product (#32). */
     val kept: String,
 ) {
     val restored = "$name restored."
+
+    /** [offlineLine] for the store this app sells through ([StoreBrand.current]). */
+    val offline get() = offlineLine(StoreBrand.current)
+
+    /** [notFoundLine] for the store this app sells through ([StoreBrand.current]). */
+    val notFound get() = notFoundLine(StoreBrand.current)
 }
 
 /**
@@ -167,12 +173,23 @@ open class OneTimeProduct(
     fun restore() {
         note = CHECKING
         changed()
+        // The store's record brought up to date first where it can be (StoreKit's sync, #35): only here,
+        // as the player asked for it, and once a restore.
+        store.syncPurchases { synced -> restoreCheck(synced) }
+        loadPrice()
+    }
+
+    /** The check a restore makes, after the store's sync ([synced]: whether it worked). */
+    private fun restoreCheck(synced: Boolean) {
         val sentAt = updates
-        store.queryPurchases { purchases ->
+        store.queryPurchases { found ->
+            // After a sync that failed (offline, the sign-in cancelled), an answer without the product
+            // proves nothing: it is taken as no answer ("couldn't reach"), and what was known is kept.
+            val purchases = found?.takeIf { synced || it.any { p -> p.productId == info.id && p.state == PurchaseState.PURCHASED } }
             if (sentAt != updates) {
                 // Overtaken by a purchase update: still "Checking Google Play...", so ask again
                 // rather than leave the note stuck there (#261's sibling).
-                if (note == CHECKING) restore() else changed()
+                if (note == CHECKING) restoreCheck(synced) else changed()
             } else if (purchases == null) {
                 // "Kept" only for what the player has; a non-owner is just told to try again.
                 note = if (state == Entitlement.OWNED) info.offline else OFFLINE
@@ -188,7 +205,6 @@ open class OneTimeProduct(
                 changed()
             }
         }
-        loadPrice()
     }
 
     /** Loads the price if it isn't known yet (the purchase screen asks again each time it opens). Never off sale. */
@@ -248,6 +264,9 @@ open class OneTimeProduct(
         val next = when {
             paid != null -> Entitlement.OWNED
             mine.any { it.state == PurchaseState.PENDING } -> Entitlement.PENDING
+            // The store says it was taken back (refunded or revoked, #35): cleared at once, from a check
+            // or an update alike, with no misses to wait for.
+            mine.any { it.state == PurchaseState.REVOKED } -> Entitlement.NONE
             fromCheck && state == Entitlement.OWNED -> {
                 countMiss()
                 if (misses >= MISSES_TO_CLEAR) Entitlement.NONE else Entitlement.OWNED
@@ -355,11 +374,14 @@ open class OneTimeProduct(
         /** The purchase sheet was closed without buying. */
         const val CANCELLED = "Purchase cancelled. Nothing was charged."
 
+        // The lines below name the store the app sells through ([StoreBrand.current]): Google Play on
+        // Android, the App Store on iOS (#35).
+
         /** The purchase sheet couldn't open. */
-        const val UNAVAILABLE = "Google Play isn't available right now."
+        val UNAVAILABLE get() = "${StoreBrand.current.storeStart} isn't available right now."
 
         /** An error from the purchase flow: the purchases are checked again. */
-        const val CONFIRMING = "Couldn't confirm with Google Play. Checking again..."
+        val CONFIRMING get() = "Couldn't confirm with ${StoreBrand.current.store}. Checking again..."
 
         /**
          * A failed purchase whose check found nothing (#261): back to the buy button. It claims
@@ -371,20 +393,20 @@ open class OneTimeProduct(
          * A pending payment that is gone (declined, or cancelled in Play): it granted nothing. It says
          * only what the app knows: the check sees only the signed-in account, never "nothing was charged".
          */
-        const val DROPPED = "The payment didn't go through, so nothing was unlocked. Google Play has the details."
+        val DROPPED get() = "The payment didn't go through, so nothing was unlocked. ${StoreBrand.current.storeStart} has the details."
 
         /**
          * Notes about one try at buying, that mean nothing once the purchase screen is left: the
          * menus show them only on the screen they happened on, never in Settings (issue #213).
          */
-        val TRANSIENT = setOf(CANCELLED, UNAVAILABLE, CONFIRMING, NOT_THROUGH)
+        val TRANSIENT get() = setOf(CANCELLED, UNAVAILABLE, CONFIRMING, NOT_THROUGH)
 
         fun isTransient(note: String?) = note in TRANSIENT
 
         /** An offline restore for a product the player doesn't own: nothing claimed. */
-        const val OFFLINE = "Couldn't reach Google Play. Try again online."
+        val OFFLINE get() = "Couldn't reach ${StoreBrand.current.store}. Try again online."
 
-        /** What a restore says while it waits for Google Play. */
-        const val CHECKING = "Checking Google Play..."
+        /** What a restore says while it waits for the store. */
+        val CHECKING get() = "Checking ${StoreBrand.current.store}..."
     }
 }

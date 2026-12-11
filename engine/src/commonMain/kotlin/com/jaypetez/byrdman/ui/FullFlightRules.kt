@@ -1,6 +1,7 @@
 package com.jaypetez.byrdman.ui
 
 import com.jaypetez.byrdman.billing.Entitlement
+import com.jaypetez.byrdman.billing.StoreBrand
 import com.jaypetez.byrdman.core.Daily
 import com.jaypetez.byrdman.core.StageDef
 import com.jaypetez.byrdman.core.StageResult
@@ -186,17 +187,20 @@ object FullFlightRules {
     /** The paywall's fine print (what it holds, what stays free), units of h/100. */
     const val FINE_PRINT_SIZE = 3.4f
 
-    /** Shown in place of the price when the store hasn't given one (offline, or Play unavailable). */
-    const val PRICE_FALLBACK = "Real money. Google Play shows the price when you're online."
+    /**
+     * Shown in place of the price when the store hasn't given one (offline, or the store unavailable).
+     * The store is the one the app sells through ([StoreBrand]): Google Play, or the App Store (#35).
+     */
+    val PRICE_FALLBACK get() = "Real money. ${StoreBrand.current.storeStart} shows the price when you're online."
 
-    /** The paywall's price line: the local price from the store, or [PRICE_FALLBACK]. */
-    fun priceLine(price: String?) = if (price.isNullOrBlank()) PRICE_FALLBACK else "$price, one time. Real money, through Google Play."
+    /** The paywall's price line: the local price from the store (never one of ours), or [PRICE_FALLBACK]. */
+    fun priceLine(price: String?) = if (price.isNullOrBlank()) PRICE_FALLBACK else "$price, one time. Real money, through ${StoreBrand.current.store}."
 
     /** The paywall's buy button: its label, and whether it can be tapped. */
     fun buyButton(price: String?, state: Entitlement): Pair<String, Boolean> = when {
         state == Entitlement.OWNED -> "UNLOCKED" to false
         state == Entitlement.PENDING -> "PAYMENT PENDING" to false
-        price.isNullOrBlank() -> "GOOGLE PLAY UNAVAILABLE" to false
+        price.isNullOrBlank() -> "${StoreBrand.current.storeCaps} UNAVAILABLE" to false
         else -> "BUY FOR $price" to true
     }
 
