@@ -995,6 +995,10 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   `SEASONAL_EVENT` is free since #155.
 - **Paywall:** "N more worlds" (counted from the content) with the world names over two lines, what stays free ("Worlds 1 and 2, ...", from the same constant), that worlds still open in order, the local price from Play (or "Real money. Google
   Play shows the price when you're online"), "real money" said once (on the price line), BUY / NOT NOW at equal size, and RESTORE ("Already bought?") at the top right (#209, #218).
+  **All three fine-print lines show at every TEXT SIZE (owner, 2026-12-10, #31):** what you get, what stays
+  free and that worlds open in order are never dropped to make room; the layout closes up and steps text down
+  to the floor instead. The price line keeps its own size, wrapped onto two lines rather than shrunk, and is
+  never smaller than the fine print; the ASK line is tinted apart and breaks only at a sentence's end.
   **The grown-up check comes before any price, and the paywall never opens by itself (2026-12-10,
   #32; owner decision 2026-12-09, iOS section decision 8; both platforms).** Every way in opens the
   check (`ui/ParentGate`) first, and only its right answer opens the panel: a locked card (stage,
