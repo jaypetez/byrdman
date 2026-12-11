@@ -1,5 +1,7 @@
 package com.jaypetez.byrdman.billing
 
+import kotlin.time.Clock
+
 /** Whether the player owns a one-time product (Full Flight, the Supporter Pack). */
 enum class Entitlement {
     /** Not bought (or refunded, or revoked). */
@@ -55,8 +57,10 @@ class ProductInfo(
  *   answer comes from its cache for the signed-in account, so one empty answer proves little (Play
  *   signed out, its data cleared, another account on a family phone). An owned product is cleared
  *   (refunded or revoked) only after [MISSES_TO_CLEAR] empty answers in a row, counted at most once
- *   per app session; any answer with it resets the count. A check sent before the latest purchase
- *   update is ignored (Play's cache may not hold the new purchase yet).
+ *   per [MISS_GAP_MS] by the saved time of the last one counted ([KEY_MISS_AT]), so the misses span
+ *   a day at least (#22: not once per object, which the activity re-makes on every Back-and-reopen);
+ *   any answer with it resets the count. A check sent before the latest purchase update is ignored
+ *   (Play's cache may not hold the new purchase yet).
  * - **Acknowledged:** every paid purchase the store reports unacknowledged is acknowledged (Play
  *   refunds it after three days otherwise). It is granted first, as Play advises, and the grant is
  *   flushed to storage ([KeyValue.flush]) before the acknowledge goes out (#52), so an app killed in
@@ -79,6 +83,11 @@ open class OneTimeProduct(
     private val saved: KeyValue,
     /** Sold now: false keeps the product dormant (no price query, no purchase sheet). */
     val onSale: Boolean = true,
+    /**
+     * The wall clock, in milliseconds since 1970: only spaces out counted misses ([MISS_GAP_MS]).
+     * Tests pass their own.
+     */
+    private val now: () -> Long = DEFAULT_NOW,
 ) : Store.Listener {
     var state: Entitlement = when {
         saved.getBoolean(KEY_OWNED, false) -> Entitlement.OWNED
@@ -87,11 +96,8 @@ open class OneTimeProduct(
     }
         private set
 
-    /** Empty answers in a row while owned (saved: they count across sessions). */
+    /** Empty answers in a row while owned, at most one per [MISS_GAP_MS] (saved: they count across launches). */
     val misses get() = saved.getString(KEY_MISSES)?.toIntOrNull() ?: 0
-
-    /** This session already counted an empty answer (one per session at most). */
-    private var missCounted = false
 
     /** Bumped by every purchase update: a check sent before the latest one is ignored. */
     private var updates = 0
@@ -232,7 +238,7 @@ open class OneTimeProduct(
 
     /**
      * Applies what the store reported. A full check ([fromCheck]) without this product counts a
-     * miss (once per session); [MISSES_TO_CLEAR] in a row clear an owned one (refunded, revoked, or
+     * miss ([countMiss]); [MISSES_TO_CLEAR] in a row clear an owned one (refunded, revoked, or
      * not on this account), and a pending payment that is gone is dropped at once (it granted
      * nothing). An update from the purchase flow without it changes nothing.
      */
@@ -243,24 +249,21 @@ open class OneTimeProduct(
             paid != null -> Entitlement.OWNED
             mine.any { it.state == PurchaseState.PENDING } -> Entitlement.PENDING
             fromCheck && state == Entitlement.OWNED -> {
-                if (!missCounted) {
-                    missCounted = true
-                    saved.putString(KEY_MISSES, (misses + 1).toString())
-                }
+                countMiss()
                 if (misses >= MISSES_TO_CLEAR) Entitlement.NONE else Entitlement.OWNED
             }
             fromCheck -> Entitlement.NONE
             else -> state
         }
         // Found (paid or pending): the count starts again.
-        if (mine.any { it.state == PurchaseState.PURCHASED || it.state == PurchaseState.PENDING }) saved.putString(KEY_MISSES, null)
+        if (mine.any { it.state == PurchaseState.PURCHASED || it.state == PurchaseState.PENDING }) forgetMisses()
         if (next == Entitlement.PENDING && state != Entitlement.PENDING) note = info.pending
         if (next == Entitlement.OWNED && state != Entitlement.OWNED) note = info.thanks
         // A pending payment that is gone (declined, cancelled in Play): say so, never "pending" (#213).
         if (next == Entitlement.NONE && state == Entitlement.PENDING) note = DROPPED
         if (next == Entitlement.NONE && state == Entitlement.OWNED) {
             note = info.notFound
-            saved.putString(KEY_MISSES, null)
+            forgetMisses()
             // Remembered: later sessions still point to RESTORE (#218).
             saved.putBoolean(KEY_LAPSED, true)
         }
@@ -274,6 +277,38 @@ open class OneTimeProduct(
             store.acknowledge(paid.token) {}
         }
         changed()
+    }
+
+    /**
+     * Counts an empty answer for an owned product, unless one was counted less than [MISS_GAP_MS]
+     * ago (#22). The time is saved, so a re-made activity, a relaunch or a killed process can't
+     * count again early.
+     *
+     * - **Older files** (misses but no saved time, written before #22, perhaps by the very bug it
+     *   fixes): the time is saved and nothing counts, so the old misses need a fresh one at least
+     *   [MISS_GAP_MS] later before they can clear anything.
+     * - **A clock set back** counts nothing and keeps the saved time, so moving the clock back and
+     *   then forward again can't fake the gap. Only a saved time more than [MAX_CLOCK_SKEW_MS]
+     *   ahead (written by a clock that was badly wrong) is brought back to now, so a real refund
+     *   still clears in the end.
+     */
+    private fun countMiss() {
+        val at = now()
+        val last = saved.getString(KEY_MISS_AT)?.toLongOrNull()
+        when {
+            last == null && misses > 0 -> saved.putString(KEY_MISS_AT, at.toString())
+            last != null && at < last -> if (last - at > MAX_CLOCK_SKEW_MS) saved.putString(KEY_MISS_AT, at.toString())
+            last != null && at - last < MISS_GAP_MS -> {}
+            else -> {
+                saved.putString(KEY_MISSES, (misses + 1).toString())
+                saved.putString(KEY_MISS_AT, at.toString())
+            }
+        }
+    }
+
+    private fun forgetMisses() {
+        saved.putString(KEY_MISSES, null)
+        saved.putString(KEY_MISS_AT, null)
     }
 
     private fun set(next: Entitlement) {
@@ -291,8 +326,31 @@ open class OneTimeProduct(
         /** It was owned here and the checks cleared it ([lapsed]). */
         const val KEY_LAPSED = "lapsed"
 
-        /** Empty answers in a row, in separate sessions, before an owned product is cleared. */
+        /**
+         * When the last miss was counted ([now], milliseconds as a string, like [KEY_MISSES]). Added
+         * by #22: a file with misses but without it (older builds) saves it on its next miss and
+         * counts nothing then ([countMiss]).
+         */
+        const val KEY_MISS_AT = "missAt"
+
+        /** Empty answers in a row, at least [MISS_GAP_MS] apart, before an owned product is cleared. */
         const val MISSES_TO_CLEAR = 3
+
+        /**
+         * The least time between two counted misses: 12 hours, so the [MISSES_TO_CLEAR] misses that
+         * clear an owned product span a day at least (#22). Emptier answers in between count nothing.
+         */
+        const val MISS_GAP_MS = 12L * 60 * 60 * 1000
+
+        /**
+         * How far ahead of the clock a saved miss time may be and still be kept (7 days): a clock set
+         * back by less counts nothing until it passes the saved time again. A saved time further
+         * ahead came from a clock that was badly wrong; it is brought back to now (#22 review).
+         */
+        const val MAX_CLOCK_SKEW_MS = 7L * 24 * 60 * 60 * 1000
+
+        /** The phone's wall clock, in milliseconds since 1970. */
+        val DEFAULT_NOW: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 
         /** The purchase sheet was closed without buying. */
         const val CANCELLED = "Purchase cancelled. Nothing was charged."

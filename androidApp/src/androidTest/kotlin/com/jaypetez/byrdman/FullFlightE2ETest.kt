@@ -14,6 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.jaypetez.byrdman.billing.Entitlement
 import com.jaypetez.byrdman.billing.FakeStore
 import com.jaypetez.byrdman.billing.FullFlight
+import com.jaypetez.byrdman.billing.OneTimeProduct
 import com.jaypetez.byrdman.ui.Screen
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -155,6 +156,28 @@ class FullFlightE2ETest {
         tap("buy")
     }
 
+    /** The store answered the last check (each refresh, on create and on resume, clears it first). */
+    private fun verified(): Boolean {
+        var v = false
+        scenario.onActivity { v = it.fullFlight.verified }
+        return v
+    }
+
+    private fun misses(): Int {
+        var n = 0
+        scenario.onActivity { n = it.fullFlight.misses }
+        return n
+    }
+
+    /**
+     * Moves the last counted miss's time half a day back, so the next launch's empty answer counts
+     * as it would a day later (#22: misses are at least [OneTimeProduct.MISS_GAP_MS] apart).
+     */
+    private fun halfADayLater() {
+        val at = unlockPrefs().getString(OneTimeProduct.KEY_MISS_AT, null)!!.toLong()
+        assertTrue(unlockPrefs().edit().putString(OneTimeProduct.KEY_MISS_AT, (at - OneTimeProduct.MISS_GAP_MS).toString()).commit())
+    }
+
     /** The store's re-check on resume: pause and resume the activity. */
     private fun resume() {
         scenario.moveToState(Lifecycle.State.STARTED)
@@ -266,7 +289,29 @@ class FullFlightE2ETest {
     }
 
     @Test
-    fun refund_clearsTheUnlockAfterThreeSessionsFindNothing() {
+    fun emptyAnswers_quickRelaunchesNeverClearAPaidUnlock() {
+        // Owned here, but Play's answer is empty (updating, signed out, a flaky network), and the
+        // player backs out and reopens again and again within minutes (#22).
+        unlockPrefs().edit().putBoolean(FullFlight.KEY_OWNED, true).commit()
+        launch()
+        waitFor("title", 3_000) { screen() == Screen.Title }
+        waitFor("one miss counted", 3_000) { misses() == 1 }
+        repeat(FullFlight.MISSES_TO_CLEAR + 1) { i ->
+            relaunch()
+            waitFor("title", 3_000) { screen() == Screen.Title }
+            waitFor("the relaunch's check answered", 3_000) { verified() }
+            resume()
+            waitFor("the resume's check answered", 3_000) { verified() }
+            assertTrue("kept after quick relaunch ${i + 1}", unlocked())
+            assertEquals("nothing more counted after quick relaunch ${i + 1}", 1, misses())
+        }
+        assertEquals("counted once, not once per launch", 1, misses())
+        assertEquals(Entitlement.OWNED, state())
+        assertTrue(storedOwned())
+    }
+
+    @Test
+    fun refund_clearsTheUnlockAfterThreeChecksHalfADayApartFindNothing() {
         unlockPrefs().edit().putBoolean(FullFlight.KEY_OWNED, true).commit()
         fakePrefs().edit().putString("held", "PURCHASED").putBoolean("ack", true).commit()
         launch()
@@ -274,13 +319,15 @@ class FullFlightE2ETest {
         assertTrue(unlocked())
         fake().refund()
         resume()
-        Thread.sleep(300)
+        waitFor("one miss counted", 3_000) { misses() == 1 }
         assertTrue("one empty answer keeps it", unlocked())
-        // Two more sessions that find nothing: cleared.
+        // Two more launches that find nothing, each half a day or more after the last (#22): cleared.
+        halfADayLater()
         relaunch()
         waitFor("title", 3_000) { screen() == Screen.Title }
-        Thread.sleep(300)
+        waitFor("two misses counted", 3_000) { misses() == 2 }
         assertTrue(unlocked())
+        halfADayLater()
         relaunch()
         waitFor("refund seen", 3_000) { !unlocked() }
         assertEquals(Entitlement.NONE, state())

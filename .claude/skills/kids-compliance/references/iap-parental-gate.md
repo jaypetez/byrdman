@@ -51,7 +51,8 @@ and up plus the ending; #130, #131). The **Supporter Pack** ($2.99) is off sale 
 
 ### Refunds and restore
 - **Check:** [ ] A refunded Full Flight or Supporter Pack is cleared after three (`MISSES_TO_CLEAR`)
-  sessions without it (`PUBLISHING.md`). [ ] Restore purchase works after reinstall. [ ] RESTORE on
+  checks without it, at least 12 hours apart (`MISS_GAP_MS`, #22; `PUBLISHING.md`), and never by
+  quick reopenings while Play answers empty. [ ] Restore purchase works after reinstall. [ ] RESTORE on
   the paywall (#218) only queries purchases; it never opens the purchase sheet. [ ] A pending
   purchase is never treated as owned.
 
