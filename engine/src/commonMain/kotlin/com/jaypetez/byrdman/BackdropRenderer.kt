@@ -1,12 +1,13 @@
 package com.jaypetez.byrdman
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Shader
+import kotlin.concurrent.Volatile
+import com.jaypetez.byrdman.draw.Bitmap
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.LinearGradient
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.RectF
+import com.jaypetez.byrdman.draw.Shader
 import com.jaypetez.byrdman.art.BackdropArt
 import com.jaypetez.byrdman.art.BackdropCache
 import com.jaypetez.byrdman.art.StageLooks

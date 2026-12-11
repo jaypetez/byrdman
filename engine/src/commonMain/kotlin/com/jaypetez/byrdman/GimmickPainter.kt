@@ -1,14 +1,15 @@
 package com.jaypetez.byrdman
 
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
+import kotlin.concurrent.Volatile
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.Matrix
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.PorterDuff
+import com.jaypetez.byrdman.draw.PorterDuffXfermode
+import com.jaypetez.byrdman.draw.RadialGradient
+import com.jaypetez.byrdman.draw.RectF
+import com.jaypetez.byrdman.draw.Shader
 import com.jaypetez.byrdman.art.FloodLook
 import com.jaypetez.byrdman.core.Config
 import com.jaypetez.byrdman.core.EntityKind
@@ -30,6 +31,9 @@ import kotlin.math.sin
  * the same as the renderer's (camera and shake folded into [left] and [lift]).
  */
 class GimmickPainter {
+    /** The boss's box for its glow, filled in each frame (nothing allocated, #30). */
+    private val bossScratch = com.jaypetez.byrdman.core.MutableBox()
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val dark = Paint()
@@ -89,7 +93,7 @@ class GimmickPainter {
                 }
                 stroke.color = Color.argb(200, 255, 255, 255)
                 stroke.strokeWidth = scale
-                val k = Math.floorMod(col * 7 + row * 3, 3) * 4f
+                val k = floorMod(col * 7 + row * 3, 3) * 4f
                 c.drawLine(sx(x + 3f + k), sy(y + 12f), sx(x + 7f + k), sy(y + 8f), stroke)
             }
             Tile.WIND_BACK, Tile.WIND_FORWARD -> {
@@ -98,8 +102,8 @@ class GimmickPainter {
                 fill.color = Color.argb(28, 220, 240, 255)
                 c.drawRect(sx(x), sy(y + t), sx(x + t), sy(y), fill)
                 val phase = if (still) 0 else g.tick * 3
-                val off = Math.floorMod((phase * dir).toInt() + col * 11 + row * 5, 36).toFloat() - 9f
-                val sy0 = y + 4f + Math.floorMod(col * 5 + row * 7, 10)
+                val off = floorMod((phase * dir).toInt() + col * 11 + row * 5, 36).toFloat() - 9f
+                val sy0 = y + 4f + floorMod(col * 5 + row * 7, 10)
                 stroke.color = Color.argb(170, 255, 255, 255)
                 stroke.strokeWidth = 1.2f * scale
                 c.drawLine(sx(x + off), sy(sy0), sx(x + off + 9f * dir), sy(sy0), stroke)
@@ -239,7 +243,7 @@ class GimmickPainter {
             fill.color = faded(70, 255, 140, 50, fade)
             c.drawRect(l, sy(top + 8f), r, sy(top), fill)
             fill.color = faded(255, 255, 200, 70, fade)
-            var k = Math.floorMod(((l + left * scale) / (8f * scale)).toInt(), 1 shl 16)
+            var k = floorMod(((l + left * scale) / (8f * scale)).toInt(), 1 shl 16)
             var bx = l
             while (bx < r) {
                 val bob = if (still) 0f else sin(g.tick * 0.12f + k * 1.3f) * 1.2f * scale
@@ -257,7 +261,7 @@ class GimmickPainter {
         fill.color = faded(200, 150, 210, 250, fade)
         val wave = 3f * scale
         var x = l
-        var i = Math.floorMod(((l + left * scale) / (9f * scale)).toInt(), 1 shl 16)
+        var i = floorMod(((l + left * scale) / (9f * scale)).toInt(), 1 shl 16)
         while (x < r) {
             val bob = if (still) 0f else sin((g.tick * 0.15f) + i * 0.9f) * 1.2f * scale
             c.drawRect(x, sy(top) - wave / 2 + bob, minOf(x + 6f * scale, r), sy(top) + wave / 2 + bob, fill)
@@ -431,7 +435,7 @@ class GimmickPainter {
                 EntityKind.SQUIRREL, EntityKind.CANNON -> if (!g.isDefeated(e)) glow(c, e.x + t / 2, e.y + (t - 4f) / 2, 12f)
                 EntityKind.SCORPION -> if (!g.isDefeated(e)) glow(c, Motion.scorpionX(e, g.hazardTick) + Config.SCORPION_W / 2, e.y + Config.SCORPION_H / 2, 11f)
                 EntityKind.TUMBLEWEED -> if (!g.tumbleGone(e)) {
-                    val start = g.rollStart(e)
+                    val start = g.rollStartTick(e)
                     glow(c, Motion.tumbleX(e, g.hazardTick, start) + Config.TUMBLE_SIZE / 2, Motion.tumbleY(e, g.hazardTick, start) + Config.TUMBLE_SIZE / 2, 11f)
                 }
                 EntityKind.FIRE_BAT -> if (!g.isDefeated(e)) glow(c, g.enemyCenterX(e), g.enemyCenterY(e), 12f)
@@ -458,7 +462,7 @@ class GimmickPainter {
         // The boss being fought keeps ahead of you, away from its spot.
         val boss = g.boss
         if (boss != null && !g.isDefeated(boss)) {
-            val b = g.bossBox(boss) // one small box a frame, only in a boss fight
+            val b = g.bossBox(boss, bossScratch) // filled in, not made: nothing a frame (#30)
             glow(c, b.x + b.w / 2, b.y + b.h / 2, 24f)
         }
         val shots = g.enemyShots

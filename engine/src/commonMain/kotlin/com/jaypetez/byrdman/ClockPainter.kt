@@ -1,10 +1,11 @@
 package com.jaypetez.byrdman
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
+import kotlin.concurrent.Volatile
+import com.jaypetez.byrdman.draw.Bitmap
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.RectF
 import com.jaypetez.byrdman.art.BossLooks
 import com.jaypetez.byrdman.art.ClockSprites
 import com.jaypetez.byrdman.core.Box
@@ -184,7 +185,7 @@ class ClockPainter {
                     val a0 = if (still) 0.0 else Motion.gearAngle(e, t, 0)
                     stroke.strokeWidth = 1.2f * scale
                     for (k in 0 until 3) {
-                        val a = a0 + k * Math.PI / 3
+                        val a = a0 + k * kotlin.math.PI / 3
                         val dx = (cos(a) * r).toFloat()
                         val dy = (sin(a) * r).toFloat()
                         c.drawLine(sx(hx - dx), sy(hy - dy), sx(hx + dx), sy(hy + dy), stroke)
@@ -221,12 +222,12 @@ class ClockPainter {
         fill.color = Color.rgb(30, 26, 24)
         c.drawRect(sx(x), sy(top), sx(x + Config.TILE), sy(top - 6f), fill)
         val dir = if (tile == Tile.CONVEYOR_FORWARD) 1f else -1f
-        val drift = if (still) 0f else Math.floorMod((g.tick * dir).toInt(), 9).toFloat()
+        val drift = if (still) 0f else floorMod((g.tick * dir).toInt(), 9).toFloat()
         stroke.color = Color.rgb(255, 200, 70)
         stroke.strokeWidth = 1.1f * scale
         var k = 0f
         while (k < Config.TILE) {
-            val cx = x + Math.floorMod((k + drift).toInt(), Config.TILE.toInt()).toFloat()
+            val cx = x + floorMod((k + drift).toInt(), Config.TILE.toInt()).toFloat()
             c.drawLine(sx(cx - 2f * dir), sy(top - 1f), sx(cx + 1f * dir), sy(top - 3f), stroke)
             c.drawLine(sx(cx + 1f * dir), sy(top - 3f), sx(cx - 2f * dir), sy(top - 5f), stroke)
             k += 9f
@@ -390,7 +391,7 @@ class ClockPainter {
      * motion), faded to [alpha] while he flashes from a hit; while he staggers between phases, a
      * steady amber glow round him and sparks that hold still (nothing flashes); his hearts above.
      */
-    fun king(c: Canvas, g: Game, e: Entity, box: Box, alpha: Int, still: Boolean) {
+    fun king(c: Canvas, g: Game, e: Entity, box: com.jaypetez.byrdman.core.MutableBox, alpha: Int, still: Boolean) {
         // Waiting at his spot after a death in phase 2 or 3, he wears the suit of the phase reached,
         // the one he wakes in (#298, DESIGN.md). In phase 3 the final track plays on through the
         // respawn too; after a phase-2 death the stage's track plays while he waits.
@@ -402,7 +403,7 @@ class ClockPainter {
             stroke.color = Color.rgb(255, 230, 120)
             stroke.strokeWidth = 1.2f * scale
             for (k in 0 until 6) {
-                val a = k * Math.PI / 3 + 0.3
+                val a = k * kotlin.math.PI / 3 + 0.3
                 val r0 = BossLooks.of(EntityKind.CROW_KING).width * 0.55f
                 val r1 = BossLooks.of(EntityKind.CROW_KING).width * 0.72f
                 val cx = box.x + box.w / 2
@@ -464,7 +465,7 @@ class ClockPainter {
             stroke.strokeWidth = 2.4f * scale
             c.drawCircle(sx(wreckX), sy(wreckY), r * scale, stroke)
             for (n in 0 until 8) {
-                val a = n * Math.PI / 4
+                val a = n * kotlin.math.PI / 4
                 val ca = cos(a).toFloat()
                 val sa = sin(a).toFloat()
                 c.drawLine(sx(wreckX + ca * (r + 4f)), sy(wreckY + sa * (r + 4f)), sx(wreckX + ca * (r + 10f)), sy(wreckY + sa * (r + 10f)), stroke)

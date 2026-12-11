@@ -93,6 +93,20 @@ data class Box(val x: Float, val y: Float, val w: Float, val h: Float) {
     fun overlaps(o: Box) = x < o.right && right > o.x && y < o.top && top > o.y
 }
 
+/** A [Box] that is set again instead of made anew: what drawing fills every frame, so a frame allocates nothing (#30). */
+class MutableBox(var x: Float = 0f, var y: Float = 0f, var w: Float = 0f, var h: Float = 0f) {
+    val right get() = x + w
+    val top get() = y + h
+
+    fun set(x: Float, y: Float, w: Float, h: Float): MutableBox {
+        this.x = x
+        this.y = y
+        this.w = w
+        this.h = h
+        return this
+    }
+}
+
 class Player {
     var x = 0f
     var y = 0f

@@ -55,7 +55,24 @@ class PlatformLayoutTest {
         Triple(1280f, 800f, SafeArea(top = 32f, bottom = 64f)),
         Triple(2560f, 1600f, SafeArea(top = 48f, bottom = 96f)),
         Triple(2208f, 1840f, SafeArea(left = 80f, top = 48f, bottom = 96f)),
+        // iPads (#30): full screen with the home indicator's inset (20 pt at 2x), and the tall window's
+        // 4:3 band as the screen the game is given (#33): the bars, and the indicator in the bottom one, lie outside it.
+        Triple(2048f, 1536f, SafeArea(bottom = 40f)),
+        Triple(2732f, 2048f, SafeArea(bottom = 40f)),
+        Triple(TALL_WINDOW.first, Viewport.gameHeight(TALL_WINDOW.first, TALL_WINDOW.second), SafeArea()),
     )
+
+    @Test
+    fun `a window taller than 4 to 3 shows the game in a 4 to 3 band and the rest fill - 30`() {
+        // A tall resizable iPad window (decision 14 of #25): 1536 wide, so a 1152 band and 448 above and below.
+        assertEquals(1152f, Viewport.gameHeight(TALL_WINDOW.first, TALL_WINDOW.second))
+        assertEquals(SafeArea(top = 448f, bottom = 448f), Viewport.bars(TALL_WINDOW.first, TALL_WINDOW.second))
+        // Exactly 4:3, and wider (20:9, 16:10): the whole window.
+        for ((w, h) in listOf(2048f to 1536f, 2732f to 2048f, 2400f to 1080f, 2560f to 1600f)) {
+            assertEquals("${w}x$h", h, Viewport.gameHeight(w, h))
+            assertTrue("${w}x$h has no bars", Viewport.bars(w, h).none)
+        }
+    }
 
     @Test
     fun `every button on every screen lies inside the safe area - 135`() {
@@ -83,7 +100,7 @@ class PlatformLayoutTest {
         // A 420 dpi phone (2.625 px a dp) and a 320 dpi tablet (2.0).
         for ((w, h, safe) in cases) {
             // Phones and the foldable at 420 dpi, the 7" tablet at 213 dpi, the 10" one at 320 dpi.
-            val density = when (h) { 800f -> 1.33f; 1600f -> 2.0f; else -> 2.625f }
+            val density = when (h) { 800f -> 1.33f; 1600f, 1536f, 2048f, 1152f -> 2.0f; else -> 2.625f } // iPads are 2x
             val m = menu()
             m.safe = safe
             m.hudMinUnit = HudLayout.minUnit(density)
@@ -95,7 +112,7 @@ class PlatformLayoutTest {
             val unit = m.hudUnit(ih)
             val hud = listOf(HudLayout.leftColumn(iw, ih, unit), HudLayout.rightColumn(iw, ih, unit)).map(safe::toScreen)
             for (c in hud) assertTrue("${w}x$h $safe: ${c.id} $c outside the safe area", safe.holds(c, w, h))
-            assertFalse("the columns apart", overlaps(hud[0], hud[1]))
+            assertFalse("${w}x$h $safe: the columns apart, ${hud[0]} and ${hud[1]}", overlaps(hud[0], hud[1]))
             val u = ih / 100
             for (b in m.buttons(w, h)) for (c in hud) {
                 val near = b.left < c.right + 2 * u && c.left - 2 * u < b.right && b.top < c.bottom + 2 * u && c.top - 2 * u < b.bottom
@@ -197,7 +214,20 @@ class PlatformLayoutTest {
     }
 
     companion object {
-        /** sw600dp (a 7" tablet at mdpi), sw720dp-class 16:10 (the 10" AVD), and a foldable's near-square inner screen. */
-        val TABLETS = listOf(1280f to 800f, 2560f to 1600f, 2208f to 1840f)
+        /**
+         * A tall resizable iPad window, narrower than 4:3 (decision 14 of #25: the game shows in a 4:3 band):
+         * an iPad held upright, in pixels. A 1024 px wide one (512 pt) is too narrow for the HUD's columns at
+         * their minimum size: #33's minimum window size keeps windows above that.
+         */
+        val TALL_WINDOW = 1536f to 2048f
+
+        /**
+         * iPad sizes (#30): a 10.2"-class iPad and the 12.9" Pro full screen (both 4:3), and the tall
+         * window's game area, from [Viewport] as #33 lays it out.
+         */
+        val IPADS = listOf(2048f to 1536f, 2732f to 2048f, TALL_WINDOW.first to Viewport.gameHeight(TALL_WINDOW.first, TALL_WINDOW.second))
+
+        /** sw600dp (a 7" tablet at mdpi), sw720dp-class 16:10 (the 10" AVD), a foldable's near-square inner screen, and the iPads. */
+        val TABLETS = listOf(1280f to 800f, 2560f to 1600f, 2208f to 1840f) + IPADS
     }
 }

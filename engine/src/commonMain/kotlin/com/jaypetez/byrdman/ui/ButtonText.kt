@@ -43,7 +43,7 @@ object ButtonText {
     }
 
     /** [b]'s label [label] alone: [labelSize], shrunk to keep [PAD] clear each side (and a value row's arrows). */
-    fun fitSize(b: Button, u: Float, label: String, measure: (String, Float) -> Float, scale: Float = 1f): Float {
+    fun fitSize(b: Button, u: Float, label: String, measure: TextMeasure, scale: Float = 1f): Float {
         val arrows = if (b.stepper) 2 * STEPPER_INSET * u else 0f
         val room = (b.right - b.left) - 2 * PAD * u - arrows
         val size = labelSize(b, u, scale)
@@ -60,7 +60,7 @@ object ButtonText {
      * text size (CONTROLS no smaller than AUDIO), and every label keeps [PAD] clear of its sides.
      * [labelOf] is the text a button shows. Nothing is allocated (it runs every frame).
      */
-    fun rowSize(b: Button, all: List<Button>, u: Float, labelOf: (Button) -> String, measure: (String, Float) -> Float, scale: Float = 1f): Float {
+    fun rowSize(b: Button, all: List<Button>, u: Float, labelOf: (Button) -> String, measure: TextMeasure, scale: Float = 1f): Float {
         var size = fitSize(b, u, labelOf(b), measure, scale)
         for (i in all.indices) {
             val o = all[i]
@@ -84,7 +84,7 @@ object ButtonText {
      * the name, centred, at [labelSize], shrunk only when they don't fit the button less [PAD] each
      * side. [measure] gives a string's width at a text size.
      */
-    fun locked(b: Button, u: Float, label: String, measure: (String, Float) -> Float): Locked {
+    fun locked(b: Button, u: Float, label: String, measure: TextMeasure): Locked {
         val lock = (b.bottom - b.top) * 0.42f
         val gap = 1f * u
         val room = (b.right - b.left) - 2 * PAD * u

@@ -132,11 +132,24 @@ class EndingFadeRenderTest {
         }
     }
 
-    /** A canvas that notes every turn (Canvas.rotate(deg, px, py) goes through rotate(deg)). */
-    private class Turns(bmp: Bitmap, val pose: Pose) : Canvas(bmp) {
-        override fun rotate(degrees: Float) {
-            pose.turns += degrees
-            super.rotate(degrees)
+    /**
+     * A canvas that notes every turn: the panel is drawn into a draw list (#30), and each rotate in it
+     * (with or without a pivot, its degrees first) is a turn.
+     */
+    private class Turns(val pose: Pose) {
+        val canvas = com.jaypetez.byrdman.draw.Canvas()
+
+        fun begin(w: Int, h: Int) = canvas.begin(w, h)
+
+        /** Notes the turns of the frame just drawn. */
+        fun note() {
+            val list = canvas.list
+            var fi = 0
+            for (k in 0 until list.opCount) {
+                val op = list.ops[k]
+                if (op == com.jaypetez.byrdman.draw.DrawList.ROTATE || op == com.jaypetez.byrdman.draw.DrawList.ROTATE_AT) pose.turns += list.floats[fi]
+                fi += com.jaypetez.byrdman.draw.DrawList.floatsOf(op)
+            }
         }
     }
 
@@ -154,7 +167,7 @@ class EndingFadeRenderTest {
                 pose.turns += degrees
             },
         )
-        val c = Turns(bmp, pose)
+        val c = Turns(pose)
         val owned = BooleanArray(com.jaypetez.byrdman.core.Bird.entries.size) { true }
         // The last frame of a panel that goes on by itself is drawn at AUTO_TICKS - 1 (see the test above);
         // the last of one tapped on at once, at TAP_GUARD_TICKS - 1.
@@ -162,12 +175,16 @@ class EndingFadeRenderTest {
         for (leftAt in listOf(EndingRules.AUTO_TICKS - 1, EndingRules.TAP_GUARD_TICKS - 1)) {
             for (panel in 0 until EndingRules.PANELS.size - 1) {
                 pose.clear()
-                painter.draw(c, panel, -1, leftAt, w.toFloat(), h.toFloat(), false, owned)
+                c.begin(w, h)
+                painter.draw(c.canvas, panel, -1, leftAt, w.toFloat(), h.toFloat(), false, owned)
+                c.note()
                 val at = pose.at.toFloatArray()
                 val turns = pose.turns.toFloatArray()
                 pose.clear()
                 // The next frame: the first of the next panel, cross-fading in over this one.
-                painter.draw(c, panel + 1, panel, 0, w.toFloat(), h.toFloat(), false, owned)
+                c.begin(w, h)
+                painter.draw(c.canvas, panel + 1, panel, 0, w.toFloat(), h.toFloat(), false, owned)
+                c.note()
                 assertEquals("the fade frame draws panel $panel under the next", panel, painter.lastFrom)
                 assertTrue("panel $panel is drawn first, whole", pose.at.size >= at.size && pose.turns.size >= turns.size)
                 var moved = 0f

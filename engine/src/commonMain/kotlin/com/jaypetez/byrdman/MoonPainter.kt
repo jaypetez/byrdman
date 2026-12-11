@@ -1,11 +1,12 @@
 package com.jaypetez.byrdman
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
+import kotlin.concurrent.Volatile
+import com.jaypetez.byrdman.draw.Bitmap
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.Path
+import com.jaypetez.byrdman.draw.RectF
 import com.jaypetez.byrdman.art.BossLooks
 import com.jaypetez.byrdman.art.MoonSprites
 import com.jaypetez.byrdman.core.Box
@@ -132,7 +133,7 @@ class MoonPainter {
 
     /** A fuel can in its cell, bobbing gently unless [still]. */
     fun fuel(c: Canvas, g: Game, e: Entity, still: Boolean) {
-        val bob = if (still) 0f else sin((g.tick + e.id * 13) * (2 * Math.PI / 120.0)).toFloat() * 1.2f
+        val bob = if (still) 0f else sin((g.tick + e.id * 13) * (2 * kotlin.math.PI / 120.0)).toFloat() * 1.2f
         val s = Config.PICKUP_SIZE
         sprite(c, fuel, e.x + (Config.TILE - s) / 2, e.y + (Config.TILE - s) / 2 + bob, s, s)
     }
@@ -209,7 +210,7 @@ class MoonPainter {
      * [fightTick] is its fight's tick, or -1 when it is not being fought (a plain Int: a nullable one
      * would box every frame past tick 127, #299).
      */
-    fun ufo(c: Canvas, g: Game, box: Box, fightTick: Int, still: Boolean, alpha: Int = 255) {
+    fun ufo(c: Canvas, g: Game, box: com.jaypetez.byrdman.core.MutableBox, fightTick: Int, still: Boolean, alpha: Int = 255) {
         val p = Motion.UFO
         val frame = when {
             Motion.ufoTell(p, fightTick, Motion.BossShot.RAY) -> ufoEye

@@ -45,6 +45,14 @@ kotlin {
 // so a change there re-runs them instead of coming back UP-TO-DATE or FROM-CACHE (an edit only in the
 // app's sources must still re-run FinaleFilesTest's comment check).
 tasks.named<Test>("jvmTest") {
+    // RendererAllocationTest counts what the renderer allocates (#30). C1 only: it does no escape analysis,
+    // so an allocation C2 would have removed still counts (Android's runtime removes few), and
+    // C2's occasional deoptimisation garbage does not make the count flaky.
+    jvmArgs("-XX:TieredStopAtLevel=1")
+    // GoldenFramesTest rewrites its PNGs with -PupdateGoldens (#30).
+    if (project.hasProperty("updateGoldens")) systemProperty("updateGoldens", "1")
+    // ...in this directory, named here so a test never guesses it from the working directory.
+    systemProperty("goldenDir", file("src/jvmTest/resources/golden").absolutePath)
     inputs.dir("src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("docs")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("androidApp/src/main/kotlin")).withPathSensitivity(PathSensitivity.RELATIVE)

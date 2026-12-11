@@ -1,10 +1,11 @@
 package com.jaypetez.byrdman
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
+import kotlin.concurrent.Volatile
+import com.jaypetez.byrdman.draw.Bitmap
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.RectF
 import com.jaypetez.byrdman.art.Flashes
 import com.jaypetez.byrdman.art.SkySprites
 import com.jaypetez.byrdman.core.Config
@@ -115,7 +116,7 @@ class SkyPainter {
         val above = g.tileAt(col, row + 1)
         val i = when {
             !above.solid -> rampartTop
-            Math.floorMod(col * 7 + row * 3, 5) == 0 && g.tileAt(col, row - 1) == Tile.RAMPART -> rampartSlit
+            floorMod(col * 7 + row * 3, 5) == 0 && g.tileAt(col, row - 1) == Tile.RAMPART -> rampartSlit
             else -> rampartWall
         }
         sprite(c, i, col * t, row * t, t, t, paint)

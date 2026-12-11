@@ -23,7 +23,7 @@ class LockedTagTest {
         'F' to 0.57f, 'U' to 0.65f, 'L' to 0.54f, ' ' to 0.25f, 'I' to 0.28f, 'G' to 0.70f, 'H' to 0.70f, 'T' to 0.60f,
         'A' to 0.70f, 'S' to 0.64f, 'K' to 0.68f, 'R' to 0.68f, 'O' to 0.74f, 'W' to 0.92f, 'N' to 0.72f, '-' to 0.40f, 'P' to 0.66f,
     )
-    private val measure: (String, Float) -> Float = { s, size -> s.sumOf { (em[it] ?: 0.7f).toDouble() }.toFloat() * size }
+    private val measure: TextMeasure = TextMeasure { s, size -> s.sumOf { (em[it] ?: 0.7f).toDouble() }.toFloat() * size }
 
     /** Fake bold draws each glyph's outline stroked by up to 1/24 of the size (Skia), past what measureText says. */
     private val bold = 1f / 24f
@@ -120,7 +120,7 @@ class LockedTagTest {
      */
     @Test
     fun theOtherFullFlightTagsStayOnOneLineInsideTheirStrips_289() {
-        val inked: (String, Float) -> Float = { s, size -> measure(s, size) + bold * size }
+        val inked: TextMeasure = TextMeasure { s, size -> measure(s, size) + bold * size }
         val bad = ArrayList<String>()
         for ((w, h) in screens) {
             val u = h / 100f

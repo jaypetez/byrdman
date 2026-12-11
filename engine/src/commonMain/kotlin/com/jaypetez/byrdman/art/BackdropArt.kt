@@ -192,7 +192,8 @@ object BackdropArt {
         var n = 0
         for (row in PIT_TOP - CRITTER_ROWS until PIT_TOP) for (x in 0 until STRIP_W) {
             var c = sky
-            for (b in baked) {
+            for (bi in baked.indices) {
+                val b = baked[bi]
                 if (row >= b.top && row < b.top + b.height) {
                     val p = b.pixels[(row - b.top) * b.width + x % b.width]
                     val a = (p ushr 24) and 255

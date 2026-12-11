@@ -191,6 +191,43 @@ command set (#30). `:app`'s JVM tests: 91 files, only 2 import Android.
 - **Why this over a Swift rewrite:** the game is still drawn once, in Kotlin, so a new world or
   boss appears on both platforms. Only the ~6 primitive types are implemented twice.
 
+### 2.1a The draw list as built (#30)
+
+- **Where.** `engine/src/commonMain/.../draw/`: `DrawList` (the buffer), `Canvas` (what the
+  renderer draws on; each call writes a command), `Paint`, `Bitmap` and the small graphics
+  vocabulary (`Graphics.kt`: colours, rectangles, `Path`, gradients, colour filters, blend modes).
+  `GameRenderer`, `BackdropRenderer` and the nine painters moved into `engine/` with only their
+  imports changed, so the drawing logic, coordinates and colours are exactly what they were.
+- **The buffer.** An op code per command in an `IntArray`; its numbers in a `FloatArray` and an
+  `IntArray` (each op has a fixed count: `DrawList.floatsOf`/`intsOf`); text copied into a
+  `CharArray`; path verbs and points in their own arrays; paint state copied into a paint table
+  once per change, not per draw. Pictures, gradients, filters and paints are named by an index
+  into a refs table. `reset` rewinds the counts; the arrays only grow past the busiest frame yet.
+- **Sprites.** A `Bitmap` is a picture made once (art pixels, a shipped sheet, or a region of
+  either: a sheet cell keeps its parent and offset) with an atlas id; a sprite command is that
+  picture, a source rectangle, a destination rectangle (the transform) and a paint (its tint:
+  `LightingColorFilter`, `PorterDuffColorFilter` SRC_IN, `ColorMatrixColorFilter`).
+- **Paths.** Kept as verbs (move, line, close, circle, oval, arc, rect) rather than pre-rendered
+  or triangulated, because Android must draw them exactly as Skia did; nearly all are convex
+  polygons a backend can fan into triangles. The ring HUD's magnet icon is a boolean op
+  (`Path.op`), recorded as verbs too (`PATH_OP_BEGIN`/`END`): #33 renders it into the atlas.
+- **Text.** A command with the characters, measured through `DrawPlatform.text` (Android's own
+  fonts on Android); #31 replaces it with the pixel font.
+- **Android.** `AndroidCanvasBackend` replays each command as the very `Canvas` call the
+  renderer made before, with an `android.graphics.Paint` per renderer paint set to the same
+  state (flags the renderer never set keep Android's defaults). 92 of 92 screens (title, menus,
+  paywall, a stage of each world, two bosses, three ending panels at 16:9, 20:9, 16:10 and 4:3)
+  are pixel-identical on `byrdman_render` (`ParityShotsTest`).
+- **Zero allocation.** `RendererAllocationTest` (JVM, C1 only so escape analysis cannot hide a
+  per-frame allocation) plays six busy stages and counts 0 bytes a frame after warm-up; the first
+  draw-list version failed it at 336 B a frame. What it took: HUD numbers from a prebuilt table or
+  written into a reused `CharArray`, particles in parallel arrays, indexed loops instead of
+  iterators, the boss's box filled into a `MutableBox`, and the sim's rocks, dives and rolls keyed
+  by unboxed ids (#23).
+- **Reference backend.** `ReferenceBackend` (engine `jvmTest`) draws the list with Java2D into a
+  `BufferedImage`; its golden frames (`engine/src/jvmTest/resources/golden/`) are what #33's
+  simulator frames are compared against. It draws text as a box per character until #31.
+
 ### 2.2 Options considered and rejected
 
 - **Compose Multiplatform on iOS behind a `Gfx` interface** (the 2026-12-05 recommendation).

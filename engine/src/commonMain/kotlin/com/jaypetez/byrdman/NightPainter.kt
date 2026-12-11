@@ -1,10 +1,11 @@
 package com.jaypetez.byrdman
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
+import kotlin.concurrent.Volatile
+import com.jaypetez.byrdman.draw.Bitmap
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.RectF
 import com.jaypetez.byrdman.art.NightSprites
 import com.jaypetez.byrdman.core.Config
 import com.jaypetez.byrdman.core.EnemyShot
@@ -109,7 +110,7 @@ class NightPainter {
     fun roof(c: Canvas, col: Int, row: Int, above: Boolean, leftSolid: Boolean, rightSolid: Boolean, paint: Paint) {
         val t = Config.TILE
         val i = when {
-            above -> if (Math.floorMod(col * 7 + row * 3, 5) == 0) brick2 else brick1
+            above -> if (floorMod(col * 7 + row * 3, 5) == 0) brick2 else brick1
             leftSolid && rightSolid -> roofMiddle
             rightSolid -> roofLeft
             leftSolid -> roofRight
@@ -148,7 +149,7 @@ class NightPainter {
         val r = if (pink) 255 else 96
         val gr = if (pink) 96 else 232
         val bl = if (pink) 204 else 255
-        val glow = if (still) 230 else (230 + 25 * sin(g.tick * (2 * Math.PI / 120.0)).toFloat()).toInt()
+        val glow = if (still) 230 else (230 + 25 * sin(g.tick * (2 * kotlin.math.PI / 120.0)).toFloat()).toInt()
         neonGlow = glow
         val top = Motion.platformY(e, g.hazardTick) + Config.PLATFORM_THICKNESS
         val bottom = top - NEON_PANEL

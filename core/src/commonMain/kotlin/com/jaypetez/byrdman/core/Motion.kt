@@ -11,6 +11,9 @@ import kotlin.math.PI
 object Motion {
     private const val T = Config.TILE
 
+    /** No dive or roll has started (the unboxed form of a null start tick, #23). */
+    const val NO_START = Int.MIN_VALUE
+
     /** A phase offset in [0, period) that depends only on where the entity is. */
     private fun phase(e: Entity, period: Int) = ((e.x / T).toInt() * 37 + (e.y / T).toInt() * 11) % period
 
@@ -172,7 +175,10 @@ object Motion {
     }
 
     /** A flyer's or hoverer's box. Flyers weave a figure of eight; hoverers bob up and down. */
-    fun enemyBox(e: Entity, tick: Int, diveStart: Int?): Box = when (e.kind) {
+    fun enemyBox(e: Entity, tick: Int, diveStart: Int?): Box = enemyBox(e, tick, diveStart ?: NO_START)
+
+    /** [enemyBox] with [diveStart] [NO_START] for none: nothing boxed (#23). */
+    fun enemyBox(e: Entity, tick: Int, diveStart: Int): Box = when (e.kind) {
         EntityKind.SQUIRREL, EntityKind.CANNON -> Box(e.x + 2f, e.y, T - 4f, T - 4f)
         EntityKind.SCORPION -> Box(scorpionX(e, tick), e.y, Config.SCORPION_W, Config.SCORPION_H)
         EntityKind.ROVER -> Box(roverX(e, tick), e.y, Config.ROVER_W, Config.ROVER_H)
@@ -412,22 +418,32 @@ object Motion {
      * A tumbleweed's bottom-left, [rollStart] being the tick it began rolling (null: it still sits
      * in its cell). It rolls left at [Config.TUMBLE_SPEED], bouncing up to [Config.TUMBLE_HOP].
      */
-    fun tumbleX(e: Entity, tick: Int, rollStart: Int?): Float {
+    fun tumbleX(e: Entity, tick: Int, rollStart: Int?): Float = tumbleX(e, tick, rollStart ?: NO_START)
+
+    /** [tumbleX] with [rollStart] [NO_START] while it sits: nothing boxed (#23). */
+    fun tumbleX(e: Entity, tick: Int, rollStart: Int): Float {
         val x = e.x + (T - Config.TUMBLE_SIZE) / 2
-        return if (rollStart == null) x else x - Config.TUMBLE_SPEED * (tick - rollStart)
+        return if (rollStart == NO_START) x else x - Config.TUMBLE_SPEED * (tick - rollStart)
     }
 
-    fun tumbleY(e: Entity, tick: Int, rollStart: Int?): Float {
-        if (rollStart == null) return e.y
+    fun tumbleY(e: Entity, tick: Int, rollStart: Int?): Float = tumbleY(e, tick, rollStart ?: NO_START)
+
+    fun tumbleY(e: Entity, tick: Int, rollStart: Int): Float {
+        if (rollStart == NO_START) return e.y
         val b = Config.TUMBLE_BOUNCE
         return e.y + Config.TUMBLE_HOP * DetMath.sin(PI * ((tick - rollStart) % b) / b).toFloat()
     }
 
     /** Has a rolling tumbleweed blown away (rolled its whole range)? */
-    fun tumbleGone(tick: Int, rollStart: Int?): Boolean =
-        rollStart != null && Config.TUMBLE_SPEED * (tick - rollStart) > Config.TUMBLE_RANGE
+    fun tumbleGone(tick: Int, rollStart: Int?): Boolean = tumbleGone(tick, rollStart ?: NO_START)
 
-    fun enemyCenterY(e: Entity, tick: Int, diveStart: Int?): Float {
+    fun tumbleGone(tick: Int, rollStart: Int): Boolean =
+        rollStart != NO_START && Config.TUMBLE_SPEED * (tick - rollStart) > Config.TUMBLE_RANGE
+
+    fun enemyCenterY(e: Entity, tick: Int, diveStart: Int?): Float = enemyCenterY(e, tick, diveStart ?: NO_START)
+
+    /** [enemyCenterY] with [diveStart] [NO_START] for none: nothing boxed (#23). */
+    fun enemyCenterY(e: Entity, tick: Int, diveStart: Int): Float {
         var cy = e.y + T / 2
         when (e.kind) {
             EntityKind.FLYER -> cy += Config.FLYER_AMP_Y * wave(e, tick, Config.FLYER_PERIOD)
@@ -442,8 +458,10 @@ object Motion {
     }
 
     /** How far below its spot a diver is, [diveStart] being the tick it began its swoop. */
-    fun diveDrop(tick: Int, diveStart: Int?): Float {
-        if (diveStart == null) return 0f
+    fun diveDrop(tick: Int, diveStart: Int?): Float = diveDrop(tick, diveStart ?: NO_START)
+
+    fun diveDrop(tick: Int, diveStart: Int): Float {
+        if (diveStart == NO_START) return 0f
         val t = tick - diveStart
         val down = Config.DIVE_DOWN_TICKS
         val hold = Config.DIVE_HOLD_TICKS
@@ -1025,19 +1043,27 @@ object Motion {
      * [playerCenterX], so the chase is the same at any arrival.
      */
     fun bossBox(e: Entity, fightTick: Int?, playerCenterX: Float, phase: Int = 0, staggerAt: Int = -1): Box {
+        val m = bossBox(e, fightTick ?: NO_START, playerCenterX, phase, staggerAt, MutableBox())
+        return Box(m.x, m.y, m.w, m.h)
+    }
+
+    /**
+     * [bossBox] into [into], with [fightTick] [NO_START] when it is not in its fight: the same sums, but
+     * no box, pair or boxed tick made, so drawing a boss every frame allocates nothing (#30).
+     */
+    fun bossBox(e: Entity, fightTick: Int, playerCenterX: Float, phase: Int, staggerAt: Int, into: MutableBox): MutableBox {
         val p = pattern(e.kind)
-        // A boss on foot (the crab) stands on the ground: at its spot, then keeping ahead of you.
-        if (p.walks) return Box(
-            (if (fightTick == null) e.x + T / 2 else playerCenterX + Config.BOSS_LEAD) - Config.BOSS_W / 2, CRAB_Y, Config.BOSS_W, Config.BOSS_H,
+        val fighting = fightTick != NO_START
+        if (p.walks) return into.set(
+            (if (!fighting) e.x + T / 2 else playerCenterX + Config.BOSS_LEAD) - Config.BOSS_W / 2, CRAB_Y, Config.BOSS_W, Config.BOSS_H,
         )
-        // A fight in phases (batch 39) works its centre out a coordinate at a time, with no pair: every frame of it,
-        // its staggers too, costs no more than any other boss's.
-        if (fightTick != null && p.phases.isNotEmpty()) return Box(
+        if (fighting && p.phases.isNotEmpty()) return into.set(
             phasedCenterX(p, phase, staggerAt, fightTick, playerCenterX) - Config.BOSS_W / 2,
             phasedCenterY(p, phase, staggerAt, fightTick) - Config.BOSS_H / 2, Config.BOSS_W, Config.BOSS_H,
         )
-        val (cx, cy) = if (fightTick == null) e.x + T / 2 to Config.BOSS_HOVER_Y else bossCenter(p, fightTick, playerCenterX)
-        return Box(cx - Config.BOSS_W / 2, cy - Config.BOSS_H / 2, Config.BOSS_W, Config.BOSS_H)
+        val cx = if (!fighting) e.x + T / 2 else bossCenterX(p, fightTick, playerCenterX)
+        val cy = if (!fighting) Config.BOSS_HOVER_Y else bossCenterY(p, fightTick)
+        return into.set(cx - Config.BOSS_W / 2, cy - Config.BOSS_H / 2, Config.BOSS_W, Config.BOSS_H)
     }
 
     /**
@@ -1065,8 +1091,6 @@ object Motion {
         val f = (dt.toFloat() / Config.KING_STAGGER_EASE).coerceIn(0f, 1f)
         return f * f * (3 - 2 * f)
     }
-
-    private fun bossCenter(p: BossPattern, t: Int, px: Float): Pair<Float, Float> = bossCenterX(p, t, px) to bossCenterY(p, t)
 
     private fun lerp(a: Float, b: Float, f: Float) = a + (b - a) * f.coerceIn(0f, 1f)
 

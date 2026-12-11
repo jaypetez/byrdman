@@ -429,7 +429,7 @@ class Game private constructor(
     private var hazardPrev = 0
 
     /** Bells rung (entity id, or the Crow King's id for his phase-3 bell) and the tick each was rung, until each rings again. */
-    private val bellRung = HashMap<Int, Int>()
+    private val bellRung = IntIntMap()
 
     /**
      * The phase of the boss fight going on (batch 39, a fight in phases: the Mecha Crow King): 0 to
@@ -460,13 +460,13 @@ class Game private constructor(
     /** Crumbling tiles: key -> the tick they were first stood on. */
     private val crumbleStart = IntIntMap()
     /** Rocks that have started falling, by entity id. */
-    private val rocks = HashMap<Int, Rock>()
+    private val rocks = IntObjMap<Rock>()
     /** Enemies defeated with seeds, by entity id. */
     private val defeated = Bits()
     /** Divers that have started their swoop: entity id -> tick. */
-    private val diveStart = HashMap<Int, Int>()
+    private val diveStart = IntIntMap()
     /** Tumbleweeds that have started rolling: entity id -> tick. */
-    private val rollStart = HashMap<Int, Int>()
+    private val rollStart = IntIntMap()
     private val _enemyShots = ArrayList<EnemyShot>()
     val enemyShots: List<EnemyShot> get() = _enemyShots
     private val taken = Bits()
@@ -686,7 +686,7 @@ class Game private constructor(
     fun isDefeated(e: Entity) = defeated[e.id]
 
     /** An enemy's box now. */
-    fun enemyBox(e: Entity): Box = Motion.enemyBox(e, hazardTick, diveStart[e.id])
+    fun enemyBox(e: Entity): Box = Motion.enemyBox(e, hazardTick, diveStart.get(e.id, Motion.NO_START))
 
     /** Is enemy [e] there to hurt or be seeded now (a cuckoo only while out)? */
     fun enemyActive(e: Entity): Boolean = Motion.enemyActive(e, hazardTick)
@@ -694,11 +694,14 @@ class Game private constructor(
     fun isTaken(e: Entity) = taken[e.id]
 
     /** The tick a tumbleweed began rolling, or null while it still sits in its cell. */
-    fun rollStart(e: Entity): Int? = rollStart[e.id]
+    fun rollStart(e: Entity): Int? = rollStartTick(e).let { if (it == Motion.NO_START) null else it }
+
+    /** [rollStart] unboxed, [Motion.NO_START] while it still sits: what drawing asks every frame (#23). */
+    fun rollStartTick(e: Entity): Int = rollStart.get(e.id, Motion.NO_START)
 
     /** A tumbleweed's box now (its hurting box is [Config.HAZARD_INSET] smaller). */
     fun tumbleBox(e: Entity): Box {
-        val start = rollStart[e.id]
+        val start = rollStartTick(e)
         return Box(Motion.tumbleX(e, hazardTick, start), Motion.tumbleY(e, hazardTick, start), Config.TUMBLE_SIZE, Config.TUMBLE_SIZE)
     }
 
@@ -708,14 +711,15 @@ class Game private constructor(
      * the level and its roll, so copies agree.
      */
     fun tumbleGone(e: Entity): Boolean {
-        val start = rollStart[e.id] ?: return false
+        val start = rollStartTick(e)
+        if (start == Motion.NO_START) return false
         if (Motion.tumbleGone(hazardTick, start)) return true
         return tumbleBlocked(level, e, Motion.tumbleX(e, hazardTick, start))
     }
 
     /** The centre of a flyer's, hoverer's or diver's box now, without allocating (drawing). */
     fun enemyCenterX(e: Entity): Float = Motion.enemyCenterX(e, hazardTick)
-    fun enemyCenterY(e: Entity): Float = Motion.enemyCenterY(e, hazardTick, if (e.kind == EntityKind.DIVER) diveStart[e.id] else null)
+    fun enemyCenterY(e: Entity): Float = Motion.enemyCenterY(e, hazardTick, if (e.kind == EntityKind.DIVER) diveStart.get(e.id, Motion.NO_START) else Motion.NO_START)
 
     /** The boss being fought, or null. */
     val boss: Entity? get() = if (bossId >= 0) level.entities[bossId] else null
@@ -740,6 +744,10 @@ class Game private constructor(
     /** A boss's box now: waiting at its spot, or keeping ahead of the player in its fight. */
     fun bossBox(e: Entity): Box =
         Motion.bossBox(e, if (e.id == bossId) hazardTick - bossStart else null, player.centerX, if (e.id == bossId) bossPhase else 0, bossStaggerAt)
+
+    /** [bossBox] into [into]: nothing allocated, for drawing it every frame (#30). */
+    fun bossBox(e: Entity, into: MutableBox): MutableBox =
+        Motion.bossBox(e, if (e.id == bossId) hazardTick - bossStart else Motion.NO_START, player.centerX, if (e.id == bossId) bossPhase else 0, bossStaggerAt, into)
 
     /** The hearts the boss being fought has left in all: [bossHp], and every heart of its phases still to come. */
     val bossHeartsLeft: Int get() {
@@ -805,7 +813,8 @@ class Game private constructor(
 
     /** Is bell [e] (or, with the Crow King's id, his phase-3 bell) resting after a ring: it can't ring again yet? */
     fun bellResting(id: Int): Boolean {
-        val at = bellRung[id] ?: return false
+        val at = bellRung.get(id, Int.MIN_VALUE)
+        if (at == Int.MIN_VALUE) return false
         return tick - at < Config.BELL_REARM_TICKS
     }
 
@@ -2647,12 +2656,12 @@ class Game private constructor(
         g.broken.addAll(broken)
         g.taken.or(taken)
         g.crumbleStart.copyFrom(crumbleStart)
-        rocks.forEach { (k, v) -> g.rocks[k] = v.copy() }
+        g.rocks.copyFrom(rocks) { it.copy() }
         g.boostTicks = boostTicks
         g.shield = shield; g.magnetTicks = magnetTicks; g.rapidTicks = rapidTicks; g.enemiesDefeated = enemiesDefeated
         g.defeated.or(defeated)
-        g.diveStart.putAll(diveStart)
-        g.rollStart.putAll(rollStart)
+        g.diveStart.copyFrom(diveStart)
+        g.rollStart.copyFrom(rollStart)
         _enemyShots.mapTo(g._enemyShots) { it.copy() }
         g.bossId = bossId; g.bossStart = bossStart; g.bossHp = bossHp; g.bossHitTick = bossHitTick
         g.bossesDefeated = bossesDefeated; g.gateOpen = gateOpen
@@ -2663,7 +2672,7 @@ class Game private constructor(
         g.dashLeft = dashLeft; g.dashWait = dashWait; g.ownJump = ownJump
         g.swimming = swimming
         g.jetTicks = jetTicks; g.moon = moon
-        g.slowTicks = slowTicks; g.clockLag = clockLag; g.bellRung.putAll(bellRung)
+        g.slowTicks = slowTicks; g.clockLag = clockLag; g.bellRung.copyFrom(bellRung)
         g.bossPhase = bossPhase; g.phaseReached = phaseReached; g.bossStaggerAt = bossStaggerAt
         _seedsInFlight.mapTo(g._seedsInFlight) { it.copy() }
         return g
@@ -2677,9 +2686,9 @@ class Game private constructor(
         append("score=$score best=$best death=$deathCause held=$lastHeld cp=(${checkpointX.text},${checkpointY.text}) ")
         // Not the level's built width: look-ahead copies share the level and may build further.
         append("start=${startX.text} broken=${broken.sorted()} taken=$taken flying=$_seedsInFlight result=$result ")
-        append("boost=$boostTicks crumble=$crumbleStart rocks=${rocks.sortedText()} ")
+        append("boost=$boostTicks crumble=$crumbleStart rocks=$rocks ")
         append("shield=$shield magnet=$magnetTicks rapid=$rapidTicks defeated=$defeated/$enemiesDefeated ")
-        append("dives=${diveStart.sortedText()} shots=$_enemyShots ")
+        append("dives=$diveStart shots=$_enemyShots ")
         append("boss=$bossId@$bossStart hp=$bossHp hit=$bossHitTick bosses=$bossesDefeated gate=$gateOpen extraHearts=${assist.extraHearts} ")
         append("iron=$iron zen=$zen zenHits=$zenHits safe=(${safeX.text},${safeY.text})")
         // Written only while one runs (the spans and the wall mean nothing otherwise), so a run
@@ -2687,7 +2696,7 @@ class Game private constructor(
         if (floodTick >= 0) append(" flood=$floodTick (${floodFrom.text}..${floodTo.text})")
         if (chasing) append(" chase=${chaseX.text}..${chaseTo.text}")
         // Likewise only once a tumbleweed rolls (desert stages), so older runs keep their stamps.
-        if (rollStart.isNotEmpty()) append(" rolls=${rollStart.sortedText()}")
+        if (rollStart.size > 0) append(" rolls=$rollStart")
         // Likewise power-ups (batch 30): the option only when on, mega and a rocket only while they last.
         if (powerUps.on) append(" pu=${powerUps.code}")
         if (megaTicks > 0) append(" mega=$megaTicks")
@@ -2703,7 +2712,7 @@ class Game private constructor(
         if (jetTicks > 0) append(" jet=$jetTicks")
         // Likewise the Clockwork Tower's bells (batch 39): only once one has rung, so every run without one keeps its stamp.
         if (slowTicks > 0 || clockLag > 0) append(" slow=$slowTicks lag=$clockLag")
-        if (bellRung.isNotEmpty()) append(" bells=${bellRung.sortedText()}")
+        if (bellRung.size > 0) append(" bells=$bellRung")
         // And the phases of a fight in phases (the Crow King): only in such a fight, or once one has reached a later phase.
         if (phaseReached > 0 || (boss?.let { Motion.pattern(it.kind).phases.isNotEmpty() } == true)) append(" phase=$bossPhase/$phaseReached stagger=$bossStaggerAt")
         // Likewise only while riding, and once a flip has been landed (stages with rides), so older runs keep their stamps.

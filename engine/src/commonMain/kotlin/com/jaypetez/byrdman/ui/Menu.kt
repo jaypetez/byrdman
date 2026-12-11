@@ -1044,6 +1044,27 @@ class Menu(
      * renderer draws menus in the safe rectangle with this; everything else uses [buttons].
      */
     fun layout(w: Float, h: Float): List<Button> {
+        // A run's buttons are drawn every frame (#30: a frame allocates nothing): the same list while
+        // nothing they depend on (the screen, the size, the tutorial) has changed.
+        val now = screen
+        if (now !is Screen.Playing || now.paused) return layoutNow(w, h)
+        if (now != runLayoutScreen || w != runLayoutW || h != runLayoutH || tutorialOn != runLayoutTutorial) {
+            runLayout = layoutNow(w, h)
+            runLayoutScreen = now
+            runLayoutW = w
+            runLayoutH = h
+            runLayoutTutorial = tutorialOn
+        }
+        return runLayout
+    }
+
+    private var runLayout: List<Button> = emptyList()
+    private var runLayoutScreen: Screen? = null
+    private var runLayoutW = Float.NaN
+    private var runLayoutH = Float.NaN
+    private var runLayoutTutorial = false
+
+    private fun layoutNow(w: Float, h: Float): List<Button> {
         val u = h / 100f
         return when (val s = screen) {
             // PLAY, ENDLESS and ZEN narrow on near-square screens, clear of the side columns (#136).

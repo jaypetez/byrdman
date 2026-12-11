@@ -1000,10 +1000,13 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         if (pr != null && pr.flagged && game.practice) renderer.showPracticeFlag(pr.pointX, pr.pointY) else renderer.hidePracticeFlag()
         renderer.practiceNote = if (game.practice) practiceNote else null
         renderer.paused = (m?.screen as? Screen.Playing)?.paused == true
-        if (m == null || m.screen is Screen.Playing) renderer.draw(canvas, game, autopilotEnabled, ghost, fraction)
-        val prompt = activeTutorial()?.current
-        if (prompt != null && (m?.screen as? Screen.Playing)?.paused == false) renderer.drawTutorial(canvas, prompt, lastSettings.leftHanded)
-        if (m != null) renderer.drawMenu(canvas, m)
+        // One draw list a frame (#30): the game, a tutorial prompt and the menus are recorded, then replayed onto the canvas.
+        renderer.onAndroid(canvas) { c ->
+            if (m == null || m.screen is Screen.Playing) renderer.draw(c, game, autopilotEnabled, ghost, fraction)
+            val prompt = activeTutorial()?.current
+            if (prompt != null && (m?.screen as? Screen.Playing)?.paused == false) renderer.drawTutorial(c, prompt, lastSettings.leftHanded)
+            if (m != null) renderer.drawMenu(c, m)
+        }
     }
 
     /**
