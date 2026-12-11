@@ -42,7 +42,7 @@ class BonusTest {
     }
 
     @Test
-    fun `isBonus answers as the bonus id pattern did, without a regex (#58)`() {
+    fun `isBonus answers as the bonus id pattern did without a regex - 58`() {
         val pattern = Regex("""(\d+)-B""")
         val ids = listOf(
             "1-B", "10-B", "0-B", "007-B", "123456-B", "-B", "B", "1-b", "1-BB", "1B", "1--B", "a-B", "1a-B",
