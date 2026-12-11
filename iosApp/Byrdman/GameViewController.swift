@@ -197,7 +197,8 @@ final class GameViewController: UIViewController {
         if frames % 30 == 0 { readout.text = " " + stats.line }
         #endif
         #if TEST_HOOKS
-        if frames % 6 == 0 { updateAccessibility(scale: scale) }
+        // Not in a frame-time run: the accessibility tree is test work, not the game's.
+        if frames % 6 == 0 && timingStage == nil { updateAccessibility(scale: scale) }
         timingTick()
         #endif
     }

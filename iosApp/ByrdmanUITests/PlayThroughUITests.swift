@@ -1,6 +1,6 @@
 import XCTest
 
-/// The app on the simulator (#33), driven like a player: launched fresh, PLAY, World 1's first stage
+/// The app on the simulator (#33), driven like a player: launched fresh, PLAY, the first stage a new player gets (0-1)
 /// (the autopilot flies it), to its results; windows of every shape; a resize mid-run. Screenshots are
 /// attached to the results, for CI to upload.
 final class PlayThroughUITests: XCTestCase {
@@ -16,8 +16,8 @@ final class PlayThroughUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
     }
 
-    private func launch(_ extra: [String] = []) {
-        app.launchArguments = ["-resetSaves", "-autopilot", "-speed", "3"] + extra
+    private func launch(_ extra: [String] = [], speed: Int = 3) {
+        app.launchArguments = ["-resetSaves", "-autopilot", "-speed", String(speed)] + extra
         app.launch()
     }
 
@@ -55,17 +55,17 @@ final class PlayThroughUITests: XCTestCase {
         tap("play")
         waitFor("screen=WorldMap", timeout: 10)
         shot("map")
-        tap("stage:1-1")
-        waitFor("screen=Playing stage=1-1", timeout: 10)
+        tap("stage:0-1")
+        waitFor("screen=Playing stage=0-1", timeout: 10)
         sleep(3)
-        shot("stage-1-1")
-        waitFor("screen=Results stage=1-1", timeout: 240)
+        shot("stage-0-1")
+        waitFor("screen=Results stage=0-1", timeout: 240)
         shot("results")
         XCTAssertTrue(status.contains("runs=1"), status)
     }
 
     func testAResizeMidRunKeepsTheRun() {
-        launch(["-stage", "1-2"])
+        launch(["-stage", "1-2"], speed: 1)
         waitFor("screen=Playing stage=1-2", timeout: 30)
         sleep(2)
         shot("run-fill")
@@ -115,7 +115,7 @@ final class PlayThroughUITests: XCTestCase {
     }
 
     func testLosingFocusPausesTheRun() {
-        launch(["-stage", "1-2"])
+        launch(["-stage", "1-2"], speed: 1)
         waitFor("screen=Playing stage=1-2 paused=0", timeout: 30)
         sleep(2)
         XCUIDevice.shared.press(.home)
