@@ -71,6 +71,12 @@ enum class MissionKind(val stat: Stat? = null, val singleRun: Boolean = false, v
     companion object {
         /** The kind a [GameEvent] moves on its own (one each), for the event counters. */
         val BY_EVENT: Map<GameEvent, MissionKind> = entries.filter { it.event != null }.associateBy { it.event!! }
+
+        /** Per [Stat] (by ordinal), the first kind that counts it. */
+        private val BY_STAT: Array<MissionKind?> = Array(Stat.entries.size) { s -> entries.firstOrNull { it.stat?.ordinal == s } }
+
+        /** The kind that counts [stat] (the first, as `entries.firstOrNull`), looked up without an iterator (#58). */
+        fun byStat(stat: Stat): MissionKind? = BY_STAT[stat.ordinal]
     }
 }
 
@@ -96,11 +102,60 @@ data class ActiveMission(val seq: Int, val progress: Int) {
     val def get() = Goals.POOL[seq % Goals.POOL.size]
     /** Later laps of the pool ask for more: counters and scores double each lap (x2, x4, x8...). */
     val lap get() = seq / Goals.POOL.size
-    val goal get() = if (def.kind.yesNo) def.goal
-        else (def.goal.toLong() shl minOf(lap, 20)).coerceAtMost(1_000_000_000L).toInt()
+    val goal get() = goalOf(seq)
     /** The reward grows by 10 coins a lap. */
     val reward get() = def.reward + 10 * lap
     val text get() = def.text(goal)
+
+    companion object {
+        /** The goal of mission [seq] ([goal]), worked out without an [ActiveMission] (#58: [Goals.record] allocates nothing). */
+        internal fun goalOf(seq: Int): Int {
+            val def = Goals.POOL[seq % Goals.POOL.size]
+            return if (def.kind.yesNo) def.goal
+                else (def.goal.toLong() shl minOf(seq / Goals.POOL.size, 20)).coerceAtMost(1_000_000_000L).toInt()
+        }
+    }
+}
+
+/**
+ * The three mission slots (#58): each slot's mission number and progress live in arrays, so a
+ * mission moving on during a tick allocates nothing. [get] hands out an [ActiveMission] for a
+ * slot, made again only when the slot changed since the last one it handed out, so a list read
+ * earlier ([Goals.missions]`.toList()`) keeps what it saw.
+ */
+private class MissionSlots : AbstractList<ActiveMission>() {
+    val seq = IntArray(SLOTS) { it }
+    val progress = IntArray(SLOTS)
+    private val shown = arrayOfNulls<ActiveMission>(SLOTS)
+
+    override val size: Int get() = SLOTS
+
+    override fun get(index: Int): ActiveMission {
+        if (index !in 0 until SLOTS) throw IndexOutOfBoundsException("slot $index")
+        val s = shown[index]
+        if (s != null && s.seq == seq[index] && s.progress == progress[index]) return s
+        return ActiveMission(seq[index], progress[index]).also { shown[index] = it }
+    }
+
+    operator fun set(index: Int, m: ActiveMission) {
+        if (index !in 0 until SLOTS) throw IndexOutOfBoundsException("slot $index")
+        seq[index] = m.seq
+        progress[index] = m.progress
+        shown[index] = m
+    }
+
+    /** Slot [i]'s mission in the pool, and its goal: as its [ActiveMission]'s, without making one. */
+    fun def(i: Int): MissionDef = Goals.POOL[seq[i] % Goals.POOL.size]
+    fun goal(i: Int): Int = ActiveMission.goalOf(seq[i])
+
+    /** A new player's slots: pool missions 0, 1 and 2, from nothing. */
+    fun reset() {
+        for (i in 0 until SLOTS) this[i] = ActiveMission(i, 0)
+    }
+
+    companion object {
+        const val SLOTS = 3
+    }
 }
 
 /** What happened in the run that just ended or is on: shown on the results screen. */
@@ -178,7 +233,7 @@ class Goals(
     var wallet = 0
         private set
     private val stats = LongArray(Stat.entries.size)
-    private val _missions = arrayListOf(ActiveMission(0, 0), ActiveMission(1, 0), ActiveMission(2, 0))
+    private val _missions = MissionSlots()
     val missions: List<ActiveMission> get() = _missions
     /** The next pool number to hand out. */
     private var nextSeq = 3
@@ -311,7 +366,9 @@ class Goals(
                 bump(MissionKind.DISTANCE, metres)
             }
         }
-        for (e in events) {
+        // By index, as everything here each tick (#58): an iterator would be garbage every tick.
+        for (j in 0 until events.size) {
+            val e = events[j]
             // The counters of one event (shields, springs, boss hits...): no lifetime stat of their own.
             MissionKind.BY_EVENT[e]?.let { bump(it, 1) }
             val stat = when (e) {
@@ -334,7 +391,7 @@ class Goals(
                 else -> null
             } ?: continue
             add(stat)
-            MissionKind.entries.firstOrNull { it.stat == stat }?.let { bump(it, 1) }
+            MissionKind.byStat(stat)?.let { bump(it, 1) }
         }
         // Landed flips pay coins straight into the run's coins (batch 31; there is no COIN event for
         // them), so they count as coins collected too: the stat and the coin missions match the wallet.
@@ -422,9 +479,8 @@ class Goals(
             val metres = (zenUnits / Config.TILE).toInt()
             if (metres > 0) {
                 zenUnits -= metres * Config.TILE
-                for (i in _missions.indices) {
-                    val m = _missions[i]
-                    if (m.def.kind == MissionKind.ZEN_DISTANCE) _missions[i] = m.copy(progress = (m.progress.toLong() + metres).coerceAtMost(m.goal.toLong()).toInt())
+                for (i in 0 until MissionSlots.SLOTS) {
+                    if (_missions.def(i).kind == MissionKind.ZEN_DISTANCE) moveOn(i, metres)
                 }
             }
         }
@@ -558,10 +614,15 @@ class Goals(
             }
             eventSaveDue = true
         }
-        for (i in _missions.indices) {
-            val m = _missions[i]
-            if (m.def.kind == kind && (m.def.world == 0 || m.def.world == world)) _missions[i] = m.copy(progress = (m.progress.toLong() + n).coerceAtMost(m.goal.toLong()).toInt())
+        for (i in 0 until MissionSlots.SLOTS) {
+            val def = _missions.def(i)
+            if (def.kind == kind && (def.world == 0 || def.world == world)) moveOn(i, n)
         }
+    }
+
+    /** Moves slot [i]'s mission on by [n], up to its goal. */
+    private fun moveOn(i: Int, n: Int) {
+        _missions.progress[i] = (_missions.progress[i].toLong() + n).coerceAtMost(_missions.goal(i).toLong()).toInt()
     }
 
     /**
@@ -573,20 +634,19 @@ class Goals(
     /** A one-run mission's progress is the best single run, counting only runs that began after it was handed out. */
     private fun best(kind: MissionKind, value: Int, game: Game) {
         if (!missionsOn) return
-        for (i in _missions.indices) {
-            val m = _missions[i]
+        for (i in 0 until MissionSlots.SLOTS) {
             val from = handedOutIn[i]
             if (from != null && from.first === game && from.second == game.runIndex) continue
-            if (m.def.kind == kind && value > m.progress) _missions[i] = m.copy(progress = minOf(value, m.goal))
+            if (_missions.def(i).kind == kind && value > _missions.progress[i]) _missions.progress[i] = minOf(value, _missions.goal(i))
         }
     }
 
     /** Pays and replaces every finished mission. The new one starts from nothing (one-run ones from the next run). */
     private fun completeMissions(game: Game): Boolean {
         var any = false
-        for (i in _missions.indices) {
+        for (i in 0 until MissionSlots.SLOTS) {
+            if (_missions.progress[i] < _missions.goal(i)) continue
             val m = _missions[i]
-            if (m.progress < m.goal) continue
             any = true
             pay(m.reward)
             add(Stat.MISSIONS)
@@ -744,9 +804,12 @@ class Goals(
     private fun checkAchievements(events: List<GameEvent>, game: Game, progress: Progress): Boolean {
         // A finished stage (not the daily) for the badges about clearing one.
         val result = if (GameEvent.FINISHED in events && game.mode == Mode.STAGE) game.result else null
-        val bossStage = game.level.entities.any { it.kind.boss }
+        val bossDefeated = GameEvent.BOSS_DEFEATED in events
         var any = false
-        for ((i, a) in ACHIEVEMENTS.withIndex()) {
+        // Every tick of a run: by index and with no lambda over a list (#58), so it allocates nothing
+        // until a badge is earned.
+        for (i in 0 until ACHIEVEMENTS.size) {
+            val a = ACHIEVEMENTS[i]
             if (unlocked(i)) continue
             val earned = when (a.id) {
                 // Old saves have stars but no stage count yet.
@@ -755,24 +818,24 @@ class Goals(
                 "meadow3" -> threeStars(progress, 1)
                 "forest3" -> threeStars(progress, 2)
                 "peak3" -> threeStars(progress, 3)
-                "crow" -> GameEvent.BOSS_DEFEATED in events && game.level.entities.any { it.kind == EntityKind.CROW && game.isDefeated(it) }
-                "owl" -> GameEvent.BOSS_DEFEATED in events && game.level.entities.any { it.kind == EntityKind.OWL && game.isDefeated(it) }
-                "hawk" -> GameEvent.BOSS_DEFEATED in events && game.level.entities.any { it.kind == EntityKind.HAWK && game.isDefeated(it) }
+                "crow" -> bossDefeated && defeated(game, EntityKind.CROW)
+                "owl" -> bossDefeated && defeated(game, EntityKind.OWL)
+                "hawk" -> bossDefeated && defeated(game, EntityKind.HAWK)
                 "dune4" -> threeStars(progress, 4)
-                "vulture" -> GameEvent.BOSS_DEFEATED in events && game.level.entities.any { it.kind == EntityKind.VULTURE && game.isDefeated(it) }
+                "vulture" -> bossDefeated && defeated(game, EntityKind.VULTURE)
                 "volcano5" -> threeStars(progress, 5)
-                "phoenix" -> GameEvent.BOSS_DEFEATED in events && game.level.entities.any { it.kind == EntityKind.PHOENIX && game.isDefeated(it) }
+                "phoenix" -> bossDefeated && defeated(game, EntityKind.PHOENIX)
                 "sky6" -> threeStars(progress, 6)
-                "eagle" -> GameEvent.BOSS_DEFEATED in events && game.level.entities.any { it.kind == EntityKind.STORM_EAGLE && game.isDefeated(it) }
+                "eagle" -> bossDefeated && defeated(game, EntityKind.STORM_EAGLE)
                 "night7" -> threeStars(progress, 7)
-                "bat" -> GameEvent.BOSS_DEFEATED in events && game.level.entities.any { it.kind == EntityKind.BAT && game.isDefeated(it) }
+                "bat" -> bossDefeated && defeated(game, EntityKind.BAT)
                 "reef8" -> threeStars(progress, 8)
-                "crab" -> GameEvent.BOSS_DEFEATED in events && game.level.entities.any { it.kind == EntityKind.CRAB && game.isDefeated(it) }
+                "crab" -> bossDefeated && defeated(game, EntityKind.CRAB)
                 "moon9" -> threeStars(progress, 9)
-                "ufo" -> GameEvent.BOSS_DEFEATED in events && game.level.entities.any { it.kind == EntityKind.UFO && game.isDefeated(it) }
+                "ufo" -> bossDefeated && defeated(game, EntityKind.UFO)
                 "clock10" -> threeStars(progress, 10)
-                "crowking" -> GameEvent.BOSS_DEFEATED in events && game.level.entities.any { it.kind == EntityKind.CROW_KING && game.isDefeated(it) }
-                "bossFlawless" -> result != null && bossStage && result.flawless
+                "crowking" -> bossDefeated && defeated(game, EntityKind.CROW_KING)
+                "bossFlawless" -> result != null && result.flawless && bossStage(game)
                 "coins1000" -> this[Stat.COINS_EARNED] >= 1000
                 "jumps500" -> this[Stat.JUMPS] >= 500
                 "endless2000" -> game.mode == Mode.ENDLESS && !game.assist.any && game.score >= 2000
@@ -802,9 +865,29 @@ class Goals(
         return any
     }
 
+    /** Every stage of [world] has 3 stars (false for a world with no stages). */
     private fun threeStars(progress: Progress, world: Int): Boolean {
-        val ids = stageIds.filter { Progress.worldOf(it) == world }
-        return ids.isNotEmpty() && ids.all { progress.starsFor(it) == 3 }
+        val ids = stageIdsByWorld.getOrNull(world) ?: return false
+        if (ids.isEmpty()) return false
+        for (i in 0 until ids.size) if (progress.starsFor(ids[i]) != 3) return false
+        return true
+    }
+
+    /** A boss of [kind] in [game]'s stage is defeated. */
+    private fun defeated(game: Game, kind: EntityKind): Boolean {
+        val entities = game.level.entities
+        for (i in 0 until entities.size) {
+            val e = entities[i]
+            if (e.kind == kind && game.isDefeated(e)) return true
+        }
+        return false
+    }
+
+    /** [game]'s stage has a boss in it. */
+    private fun bossStage(game: Game): Boolean {
+        val entities = game.level.entities
+        for (i in 0 until entities.size) if (entities[i].kind.boss) return true
+        return false
     }
 
     /** Something earned outside the goals (a feather hat): shown with the run's goals and as a toast. */
@@ -873,8 +956,7 @@ class Goals(
         distanceUnits = 0f
         wallet = 0
         stats.fill(0)
-        _missions.clear()
-        _missions += listOf(ActiveMission(0, 0), ActiveMission(1, 0), ActiveMission(2, 0))
+        _missions.reset()
         nextSeq = 3
         rerollDay = NO_DAY
         zenUnits = 0f
@@ -973,6 +1055,12 @@ class Goals(
 
         /** Every world with a stage, so a new world counts for the badges about "a whole world" without a list to update. */
         private val worlds: List<Int> by lazy { stageIds.map(Progress::worldOf).distinct() }
+
+        /** Per world (by number), its stage ids in order: the 3-star badges read it every tick without filtering (#58). */
+        private val stageIdsByWorld: List<List<String>> by lazy {
+            val top = worlds.maxOrNull() ?: -1
+            List(top + 1) { w -> stageIds.filter { Progress.worldOf(it) == w } }
+        }
 
         /**
          * The missions (#156: about 60, across every world, power-ups, bosses, feathers, Zen,
