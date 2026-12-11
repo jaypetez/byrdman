@@ -334,22 +334,41 @@ class FullFlightE2ETest {
         val m = com.jaypetez.byrdman.ui.Menu(com.jaypetez.byrdman.core.Content.default, com.jaypetez.byrdman.ui.Progress())
         val names = m.worlds.filter(com.jaypetez.byrdman.ui.FullFlightRules::needsFullFlight).map(m::worldName)
         assertEquals(2, com.jaypetez.byrdman.ui.FullFlightRules.worldListLines(names).size)
-        // The pixel font (#31), measured as the game draws it. Its sizes are whole steps: 4 units rounds to
-        // the nearest (on a 1080-pixel screen the floor's step), and a 4:3 phone's 1354 pixels hold four
-        // names a line at no step, so there the list takes three lines, broken only between two names.
-        val paint = com.jaypetez.byrdman.draw.Paint(com.jaypetez.byrdman.draw.Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true }
-        for ((w, h) in listOf(1920 to 1080, 2400 to 1080, 1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) {
-            val u = h / 100f
-            val room = w - 8 * u
-            val size = com.jaypetez.byrdman.draw.PixelFont.atLeast(com.jaypetez.byrdman.ui.TextFit.MIN_UNITS * u)
-            paint.textSize = size
-            val lines = com.jaypetez.byrdman.ui.FullFlightRules.worldListLines(names, room) { paint.measureText(it) }
-            assertTrue("${w}x$h: $lines", lines.size == 2 || (lines.size == 3 && w.toFloat() / h < 1.5f))
-            assertEquals("${w}x$h: every name whole, in order", names, lines.flatMap { it.split("  •  ") })
-            for (line in lines) {
-                val wide = paint.measureText(line)
-                assertTrue("${w}x$h: '$line' is $wide px, room $room", wide <= room)
+        // The pixel font (#31): drawn by the game's renderer, as it draws the paywall. Its sizes are whole steps:
+        // 4 units rounds to the nearest (on a 1080-pixel screen the floor's step), and a 4:3 phone's 1354 pixels
+        // hold four names a line at no step, so there the list takes three lines, broken only between two names.
+        // Review of #31: judged by what the renderer recorded drawing ([GameRenderer.fits]), not by re-measuring
+        // worldListLines' own split (which can't fail): every list line is drawn whole, at the list's own step.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val renderer = GameRenderer(context.assets)
+        renderer.recordFits = true
+        try {
+            for ((w, h) in listOf(1920 to 1080, 2400 to 1080, 1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) {
+                val u = h / 100f
+                val paywall = com.jaypetez.byrdman.ui.Menu(com.jaypetez.byrdman.core.Content.default, com.jaypetez.byrdman.ui.Progress(), com.jaypetez.byrdman.ui.Settings(tutorialDone = true))
+                for (s in com.jaypetez.byrdman.core.Content.default.stages.filter { com.jaypetez.byrdman.ui.Progress.worldOf(it.id) <= 2 }) {
+                    paywall.progress.record(com.jaypetez.byrdman.core.StageResult(s.id, 100, 0, 3, 3, 0, 0, 0))
+                }
+                paywall.setFullFlight(false)
+                for (id in listOf("settings", "tab:data", "set:fullFlight")) paywall.press(id)
+                val q = (paywall.screen as Screen.ParentGate).question
+                for (c in q.answer.toString()) paywall.press("gate:$c")
+                paywall.press("gate:ok")
+                assertTrue("${w}x$h: ${paywall.screen}", paywall.screen is Screen.Paywall)
+                renderer.fits.clear()
+                renderer.drawMenu(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)), paywall)
+                val list = renderer.fits.filter { l -> l.text.split("  •  ").all { it in names } }
+                assertEquals("${w}x$h: every name whole, in order: ${list.map { it.text }}", names, list.flatMap { it.text.split("  •  ") })
+                assertTrue("${w}x$h: ${list.map { it.text }}", list.size == 2 || (list.size == 3 && w.toFloat() / h < 1.5f))
+                val own = com.jaypetez.byrdman.draw.PixelFont.scaleOf(com.jaypetez.byrdman.ui.TextFit.scaled(com.jaypetez.byrdman.ui.FullFlightRules.WORLD_LIST_SIZE * u, 1f, u))
+                for (l in list) {
+                    val step = com.jaypetez.byrdman.draw.PixelFont.scaleOf(l.units * u)
+                    assertEquals("${w}x$h: '${l.text}' drawn at x$step, the list's own step is x$own", own, step)
+                    assertTrue("${w}x$h: '${l.text}' is ${l.width} px, room ${l.room}", l.width <= l.room)
+                }
             }
+        } finally {
+            renderer.recordFits = false
         }
     }
 

@@ -126,9 +126,11 @@ class AccessibilityRenderTest {
                 draw(menu(1, false, "play", "stage:1-2").apply { finished(StageResult("1-2", 1800, 24, 1, 3, 0, 0, 500)) }, 1920, 1080, null)
                 return renderer.fits.map { it.units }
             }
-            // #31: text is drawn in whole pixel-font steps, so two sizes a step apart can draw a line the
-            // same: each line is as big or bigger at each size up, and at LARGEST some line is bigger than
-            // at NORMAL. Compared as drawn (the whole step), not as asked.
+            // #31: text is drawn in whole pixel-font steps, compared as drawn (the whole step), not as asked.
+            // Each line is as big or bigger at each size up. Review of #31: every body line (drawn at NORMAL
+            // no bigger than a 3.6-unit line's step) is at least a whole step bigger at LARGE, and LARGEST
+            // draws the screen's lines at least 10% bigger in steps than NORMAL (rounding after the 1.15x
+            // once left LARGE drawing body text at NORMAL's step, and the old bound didn't notice).
             fun drawn(units: List<Float>) = units.map { com.jaypetez.byrdman.draw.PixelFont.scaleOf(it * 1080 / 100f) }
             val normal = drawn(sizes(TextSize.NORMAL))
             val large = drawn(sizes(TextSize.LARGE))
@@ -137,7 +139,11 @@ class AccessibilityRenderTest {
             assertEquals(normal.size, largest.size)
             assertTrue("$normal vs $large", normal.indices.all { large[it] >= normal[it] })
             assertTrue("$large vs $largest", normal.indices.all { largest[it] >= large[it] })
-            assertTrue("$normal vs $largest", largest.sum() > normal.sum())
+            val body = com.jaypetez.byrdman.draw.PixelFont.scaleOf(3.6f * 1080 / 100f)
+            val bodyLines = normal.indices.filter { normal[it] <= body }
+            assertTrue("body lines: $normal", bodyLines.size >= 3)
+            assertTrue("LARGE grows every body line a step: $normal vs $large", bodyLines.all { large[it] > normal[it] })
+            assertTrue("LARGEST 10% bigger in steps: $normal vs $largest", largest.sum() >= normal.sum() * 1.1f)
         } finally {
             renderer.recordFits = false
             renderer.textScale = 1f
