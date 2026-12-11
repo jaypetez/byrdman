@@ -162,7 +162,7 @@ class IosGame(private val clock: BootClock) {
     fun startStageReplayed(id: String, toBoss: Boolean, ticks: Int) = host.startStageReplayed(id, toBoss, ticks)
 
     /** How many collections Kotlin/Native's GC has made (its last one's epoch; -1 before any, and with the noop GC). */
-    @OptIn(kotlin.native.runtime.NativeRuntimeApi::class)
+    @OptIn(kotlin.native.runtime.NativeRuntimeApi::class, ExperimentalStdlibApi::class)
     val gcEpoch: Long get() = kotlin.native.runtime.GC.lastGCInfo?.epoch ?: -1L
 
     fun press(id: String) = host.pressId(id)
