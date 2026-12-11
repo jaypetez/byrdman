@@ -1534,10 +1534,15 @@ class Game private constructor(
     /** Springs and speed strips under or around the player. */
     private fun triggerSurfaces() {
         val p = player
-        for (c in Level.col(p.x + EPS)..Level.col(p.x + Config.PLAYER_W - EPS)) {
-            for (r in Level.row(p.y + EPS)..Level.row(p.y + p.height - EPS)) {
+        // The bird's box as the scan starts, kept for the whole scan: a spring ends a slide (his height
+        // changes), and the columns after it are still judged by the box he had (PR #67 review).
+        val bx = p.x
+        val by = p.y
+        val bh = p.height
+        for (c in Level.col(bx + EPS)..Level.col(bx + Config.PLAYER_W - EPS)) {
+            for (r in Level.row(by + EPS)..Level.row(by + bh - EPS)) {
                 when (tileAt(c, r)) {
-                    Tile.SPRING -> if (p.vy <= 0f && playerOverlaps(c * Config.TILE + 1f, r * Config.TILE, Config.TILE - 2f, Config.TILE / 2f)) {
+                    Tile.SPRING -> if (p.vy <= 0f && Box.overlaps(bx, by, Config.PLAYER_W, bh, c * Config.TILE + 1f, r * Config.TILE, Config.TILE - 2f, Config.TILE / 2f)) {
                         p.vy = Config.SPRING_VELOCITY
                         ownJump = false
                         p.onGround = false
