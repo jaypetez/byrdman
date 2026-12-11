@@ -355,6 +355,34 @@ class TextLayoutTest {
     }
 
     /**
+     * Delta review of #31: what the renderer records drawing a line ([GameRenderer.fits], the device tests'
+     * overlap check) has the same top and bottom as the ink the canvas logs for it, the dark rim of a rimmed
+     * line included (it was measured with the fill paint, a font pixel short all round). The paywall's lines
+     * are rimmed; a locked badge's tag is not.
+     */
+    @Test
+    fun aRecordedLineHasTheDrawnInkBox() {
+        val bad = ArrayList<String>()
+        var checked = 0
+        for ((w, h) in sizes) {
+            var fits: List<GameRenderer.DrawnLine> = emptyList()
+            val s = shoot("paywall", TextSize.NORMAL, w, h, emptyList()) { r, c ->
+                r.recordFits = true
+                r.drawMenu(c, paywall(TextSize.NORMAL))
+                fits = r.fits.toList()
+            }
+            val drawn = lines(s.boxes)
+            for (f in fits) {
+                val b = drawn.firstOrNull { it.text == f.text } ?: continue
+                checked++
+                if (f.top != b.top || f.bottom != b.bottom) bad += "${s.name}: '${f.text}' recorded ${f.top}..${f.bottom}, drawn ${b.top}..${b.bottom}"
+            }
+        }
+        assertTrue(checked >= 20, "lines checked: $checked")
+        assertEquals(emptyList(), bad)
+    }
+
+    /**
      * #209 and the #31 review: the world list is never shrunk to make room. At every size and TEXT SIZE, with
      * the price and offline, each list line is drawn at least at the list's NORMAL step (a bigger TEXT SIZE may
      * give back only what it added, so the fine print can grow), on 16:10 and 4:3 tablets too.
@@ -377,7 +405,8 @@ class TextLayoutTest {
     /**
      * #31 review (legal): the price line is never drawn smaller than the fine print. It wraps onto two lines
      * rather than shrink (at 1440x1080 it shrank from x4 to x3 to stay on one line); only a 540-pixel screen,
-     * with no room for two lines, may step it down, and then the fine print steps with it. With the usual
+     * with no room for two lines, may step it down (checked on every taller one), and then the fine print steps
+     * with it. With the usual
      * price, a long local one and the offline text, at every size and TEXT SIZE, it is drawn whole, at least
      * the fine print's step, above the buttons, and the ASK line breaks only at a sentence's end.
      */
@@ -398,7 +427,7 @@ class TextLayoutTest {
             val fineStep = fine.maxOfOrNull { PixelFont.scaleOf(it.size) } ?: 0
             if (priceStep < fineStep) bad += "${s.name}: price line x$priceStep under the fine print's x$fineStep"
             val asked = PixelFont.scaleOf(TextFit.scaled(4.2f * h / 100f, t.scale, h / 100f))
-            if (h >= 1080 && priceStep < asked) bad += "${s.name}: price line shrunk to x$priceStep from x$asked (it wraps instead)"
+            if (h > 540 && priceStep < asked) bad += "${s.name}: price line shrunk to x$priceStep from x$asked (it wraps instead)"
             for (b in priceLines) if (b.bottom > 80 * h / 100f) bad += "${s.name}: '${b.text}' runs into the buttons"
             val askLines = drawn.filter { it.text.length > 3 && it.text in ask && it.text !in fineText }
             if (askLines.joinToString(" ") { it.text } != ask) bad += "${s.name}: ASK line not drawn whole: ${askLines.map { it.text }}"

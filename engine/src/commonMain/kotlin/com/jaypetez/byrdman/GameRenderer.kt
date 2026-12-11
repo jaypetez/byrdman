@@ -3670,7 +3670,7 @@ class GameRenderer(images: ImageLoader) {
         text.isFakeBoldText = tag.bold
         for (i in tag.lines.indices) {
             val line = tag.lines[i]
-            if (recordFits) recordFit(line, TextFit.inked(text.measureText(line), tag.size), tag.room, tag.size, tag.textX, tag.baselines[i])
+            if (recordFits) recordFit(line, TextFit.inked(text.measureText(line), tag.size), tag.room, tag.size, tag.textX, tag.baselines[i], rimmed = false)
             c.drawText(line, tag.textX, tag.baselines[i], text)
         }
         text.isFakeBoldText = true
@@ -4652,7 +4652,7 @@ class GameRenderer(images: ImageLoader) {
         text.textSize = asked
         val wide = TextFit.inked(text.measureText(label), asked)
         if (wide <= room || room <= 0f) {
-            if (recordFits) recordFit(label, wide, room, asked, x, y)
+            if (recordFits) recordFit(label, wide, room, asked, x, y, rimmed)
             if (rimmed) outlined(c, label, x, y) else c.drawText(label, x, y, text)
             return
         }
@@ -4668,7 +4668,7 @@ class GameRenderer(images: ImageLoader) {
         }
         // Above the floor a shrunk line always stays one line; only at the floor does it wrap.
         if (one > min || oneWide <= room * 1.001f) {
-            if (recordFits) recordFit(label, oneWide, room, one, x, y)
+            if (recordFits) recordFit(label, oneWide, room, one, x, y, rimmed)
             if (rimmed) outlined(c, label, x, y) else c.drawText(label, x, y, text)
             return
         }
@@ -4685,7 +4685,7 @@ class GameRenderer(images: ImageLoader) {
         for (i in 0 until fit.lines) {
             val line = if (i == 0) fit.first else fit.second!!
             val ly = y - gap + i * 2 * gap
-            if (recordFits) recordFit(line, TextFit.inked(text.measureText(line), fit.size), room, fit.size, x, ly)
+            if (recordFits) recordFit(line, TextFit.inked(text.measureText(line), fit.size), room, fit.size, x, ly, rimmed)
             if (rimmed) outlined(c, line, x, ly) else c.drawText(line, x, ly, text)
         }
     }
@@ -4777,7 +4777,7 @@ class GameRenderer(images: ImageLoader) {
     )
     val fits = ArrayList<DrawnLine>()
 
-    private fun recordFit(label: String, wide: Float, room: Float, size: Float, x: Float, y: Float) {
+    private fun recordFit(label: String, wide: Float, room: Float, size: Float, x: Float, y: Float, rimmed: Boolean = true) {
         if (fits.size >= 400) return
         val left = when (text.textAlign) {
             Paint.Align.LEFT -> x
@@ -4785,20 +4785,29 @@ class GameRenderer(images: ImageLoader) {
             else -> x - wide / 2
         }
         // Top and bottom from the pixel font's ink box (#31), as the JVM's text log has them: capitals with no
-        // descenders end at their rim, not a fifth of the size below the baseline.
+        // descenders end at their rim, not a fifth of the size below the baseline. A [rimmed] line ([outlined])
+        // is measured with the rim's paint, so its box takes in the dark rim's font pixel all round.
         var top = y - size * 0.72f
         var bottom = y + size * 0.2f
-        val was = text.textSize
-        text.textSize = size
-        if (PixelFont.box(label.toCharArray(), 0, label.length, x, y, text, fitBox)) {
+        val paint = if (rimmed) rim else text
+        val was = paint.textSize
+        paint.textSize = size
+        if (rimmed) {
+            rim.textAlign = text.textAlign
+            rim.isFakeBoldText = text.isFakeBoldText
+        }
+        if (fitChars.size < label.length) fitChars = CharArray(label.length * 2)
+        label.toCharArray(fitChars, 0, 0, label.length)
+        if (PixelFont.box(fitChars, 0, label.length, x, y, paint, fitBox)) {
             top = fitBox[1]
             bottom = fitBox[3]
         }
-        text.textSize = was
+        paint.textSize = was
         fits += DrawnLine(label, wide, room, size / (height / 100f), left, top, left + wide, bottom, text.isFakeBoldText)
     }
 
     private val fitBox = FloatArray(4)
+    private var fitChars = CharArray(128)
 
     private fun card(c: Canvas, b: Button, u: Float, color: Int) {
         dst.set(b.left, b.top, b.right, b.bottom)
