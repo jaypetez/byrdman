@@ -3878,15 +3878,15 @@ class GameRenderer(images: ImageLoader) {
     private var paywallWorldLinesRoom = 0f
 
     /**
-     * The world list's lines in [room] ([FullFlightRules.worldListLines]), as many as they take at the floor
-     * size [floor] (a line wider at its own size steps down to fit, [TextFit.fit]); made again only when
-     * either changes.
+     * The world list's lines in [room] ([FullFlightRules.worldListLines]), as many as they take at [size]: the
+     * list's NORMAL size (#209, #31 review: on 16:10 four names a line only fit a step under it, so there the
+     * list takes three lines rather than shrink; a bigger TEXT SIZE's line wider than that steps down to fit,
+     * [TextFit.fit]); made again only when either changes.
      */
-    private fun paywallWorldLines(floor: Float, room: Float): List<String> {
-        if (floor != paywallWorldLinesSize || room != paywallWorldLinesRoom || paywallWorldLinesFit.isEmpty()) {
-            val size = floor
+    private fun paywallWorldLines(size: Float, room: Float): List<String> {
+        if (size != paywallWorldLinesSize || room != paywallWorldLinesRoom || paywallWorldLinesFit.isEmpty()) {
             paywallWorldLinesFit = FullFlightRules.worldListLines(paywallWorldNames, room) { measureInked(it, size) }
-            paywallWorldLinesSize = floor
+            paywallWorldLinesSize = size
             paywallWorldLinesRoom = room
         }
         return paywallWorldLinesFit
@@ -3940,7 +3940,7 @@ class GameRenderer(images: ImageLoader) {
         }
         priceAt(priceSize)
         val worldSize = menuSize(FullFlightRules.WORLD_LIST_SIZE * u)
-        val worldLines = paywallWorldLines(floor, room)
+        val worldLines = paywallWorldLines(maxOf(floor, TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u)), room)
         var listTop = worldSize
         for (line in worldLines) listTop = minOf(listTop, TextFit.fit(line, worldSize, room, floor, measureInked).size)
         val separate = listOf(FullFlightRules.WHAT_LINE, paywallFreeLine, FullFlightRules.ORDER_LINE)
@@ -4040,13 +4040,15 @@ class GameRenderer(images: ImageLoader) {
         }
         // The list as big as it fits, but given back a step at a time when that lets the fine print be bigger
         // (at LARGEST on 20:9 a list a step bigger than at LARGE took the fine print a step under LARGE's), never
-        // under the fine print's own step.
+        // under the fine print's own step, nor under the list's NORMAL step (#209: the list is never shrunk; a
+        // bigger TEXT SIZE may only give back what it added).
         // The price steps down (the fine print with it, never over it) only when nothing fits at its own size.
+        val listLeast = minOf(PixelFont.scaleOf(listTop), maxOf(PixelFont.scaleOf(floor), PixelFont.scaleOf(TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u))))
         while (true) {
             var best = -1
             var bestFine = -1
             var step = PixelFont.scaleOf(listTop)
-            while (step >= PixelFont.scaleOf(floor)) {
+            while (step >= listLeast) {
                 val size = if (step == PixelFont.scaleOf(listTop)) listTop else PixelFont.sizeOf(step)
                 if (place(size)) {
                     val fine = PixelFont.scaleOf(l.fineSize)
@@ -4765,7 +4767,7 @@ class GameRenderer(images: ImageLoader) {
 
     /**
      * A drawn line: its text, width and room in pixels, its size in units of the height, and its
-     * box on the canvas (left, top, right, bottom in pixels: the letters' height above the baseline, a fifth below).
+     * box on the canvas (left, top, right, bottom in pixels: its ink's top and bottom in the pixel font, with the rim).
      */
     data class DrawnLine(
         val text: String, val width: Float, val room: Float, val units: Float,
@@ -4782,8 +4784,21 @@ class GameRenderer(images: ImageLoader) {
             Paint.Align.RIGHT -> x - wide
             else -> x - wide / 2
         }
-        fits += DrawnLine(label, wide, room, size / (height / 100f), left, y - size * 0.72f, left + wide, y + size * 0.2f, text.isFakeBoldText)
+        // Top and bottom from the pixel font's ink box (#31), as the JVM's text log has them: capitals with no
+        // descenders end at their rim, not a fifth of the size below the baseline.
+        var top = y - size * 0.72f
+        var bottom = y + size * 0.2f
+        val was = text.textSize
+        text.textSize = size
+        if (PixelFont.box(label.toCharArray(), 0, label.length, x, y, text, fitBox)) {
+            top = fitBox[1]
+            bottom = fitBox[3]
+        }
+        text.textSize = was
+        fits += DrawnLine(label, wide, room, size / (height / 100f), left, top, left + wide, bottom, text.isFakeBoldText)
     }
+
+    private val fitBox = FloatArray(4)
 
     private fun card(c: Canvas, b: Button, u: Float, color: Int) {
         dst.set(b.left, b.top, b.right, b.bottom)
@@ -5159,10 +5174,17 @@ class GameRenderer(images: ImageLoader) {
             if (selected) selectedCard(c, b, u)
             val bw = b.right - b.left
             val bcx = (b.left + b.right) / 2
+            // The name sits clear of the tag under it, and the bird clear of the name (#31 review: at a bigger
+            // TEXT SIZE the whole-step text is taller than the card's fixed gaps): capitals, so the name ends at its
+            // rim. Both move up only when they must.
+            val labelSize = menuSize(ShopLayout.LABEL_SIZE * u)
+            val tagTop = b.bottom - 1.6f * u - PixelFont.lineHeight(menuSize(3f * u)) * 10 / 14
+            val labelY = minOf(ShopLayout.labelBaseline(b, height, power = false), tagTop - PixelFont.scaleOf(labelSize))
+            val artBottom = minOf(ShopLayout.artBottom(b, height, power = false), labelY - PixelFont.lineHeight(labelSize) * 10 / 14)
             // Shorter cards (a third row, when the Supporter Pack adds its items) get a smaller bird.
-            val birdW = minOf(bw * 0.42f, 9.5f * u, b.bottom - b.top - 11 * u)
-            drawBird(c, tryOn(menu, it), "run1", bcx, ShopLayout.artBottom(b, height, power = false), birdW)
-            fitText(c, it.name.uppercase(), bcx, ShopLayout.labelBaseline(b, height, power = false), bw - 2 * u, ShopLayout.LABEL_SIZE * u)
+            val birdW = minOf(bw * 0.42f, 9.5f * u, artBottom - b.top - 1 * u)
+            drawBird(c, tryOn(menu, it), "run1", bcx, artBottom, birdW)
+            fitText(c, it.name.uppercase(), bcx, labelY, bw - 2 * u, ShopLayout.LABEL_SIZE * u)
             when {
                 wardrobe.isEquipped(it) -> {
                     text.color = Color.rgb(99, 199, 77)

@@ -336,7 +336,8 @@ class FullFlightE2ETest {
         assertEquals(2, com.jaypetez.byrdman.ui.FullFlightRules.worldListLines(names).size)
         // The pixel font (#31): drawn by the game's renderer, as it draws the paywall. Its sizes are whole steps:
         // 4 units rounds to the nearest (on a 1080-pixel screen the floor's step), and a 4:3 phone's 1354 pixels
-        // hold four names a line at no step, so there the list takes three lines, broken only between two names.
+        // hold four names a line at no step (nor does 16:10 at 1200 pixels, at its x4), so there the list takes three
+        // lines, broken only between two names.
         // Review of #31: judged by what the renderer recorded drawing ([GameRenderer.fits]), not by re-measuring
         // worldListLines' own split (which can't fail): every list line is drawn whole, at the list's own step.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -359,8 +360,11 @@ class FullFlightE2ETest {
                 renderer.drawMenu(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)), paywall)
                 val list = renderer.fits.filter { l -> l.text.split("  •  ").all { it in names } }
                 assertEquals("${w}x$h: every name whole, in order: ${list.map { it.text }}", names, list.flatMap { it.text.split("  •  ") })
-                assertTrue("${w}x$h: ${list.map { it.text }}", list.size == 2 || (list.size == 3 && w.toFloat() / h < 1.5f))
                 val own = com.jaypetez.byrdman.draw.PixelFont.scaleOf(com.jaypetez.byrdman.ui.TextFit.scaled(com.jaypetez.byrdman.ui.FullFlightRules.WORLD_LIST_SIZE * u, 1f, u))
+                // Three lines only where two don't fit at the list's own step (a 4:3 phone, and 16:10 at 1200 pixels).
+                val px = com.jaypetez.byrdman.draw.PixelFont.sizeOf(own)
+                val twoFit = com.jaypetez.byrdman.ui.FullFlightRules.worldListLines(names).all { com.jaypetez.byrdman.ui.TextFit.inked(renderer.menuTextWidth(it, px, true), px) <= w - 8 * u }
+                assertTrue("${w}x$h: ${list.map { it.text }}", list.size == 2 || (list.size == 3 && !twoFit))
                 for (l in list) {
                     val step = com.jaypetez.byrdman.draw.PixelFont.scaleOf(l.units * u)
                     assertEquals("${w}x$h: '${l.text}' drawn at x$step, the list's own step is x$own", own, step)

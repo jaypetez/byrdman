@@ -147,6 +147,8 @@ class TextLayoutTest {
             out += shoot("title", t, w, h, listOf(RectF(daily.left, daily.top, daily.right, daily.bottom))) { r, c -> r.drawMenu(c, menu(t).also { it.tick(30) }) }
             out += shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
             out += shoot("gate", t, w, h, emptyList()) { r, c -> r.drawMenu(c, gate(t)) }
+            // #31 review: a shop card's name and its tag (WEARING, a price) never run into each other.
+            out += shoot("shop", t, w, h, emptyList()) { r, c -> r.drawMenu(c, menu(t).also { it.press("shop") }) }
             if (t == TextSize.NORMAL) {
                 // The banners keep the HUD's own size: TEXT SIZE doesn't change them.
                 out += shoot("stage clear", t, w, h, emptyList()) { r, c -> r.draw(c, stageClear, demo = false) }
@@ -350,6 +352,26 @@ class TextLayoutTest {
             }
         }
         assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * #209 and the #31 review: the world list is never shrunk to make room. At every size and TEXT SIZE, with
+     * the price and offline, each list line is drawn at least at the list's NORMAL step (a bigger TEXT SIZE may
+     * give back only what it added, so the fine print can grow), on 16:10 and 4:3 tablets too.
+     */
+    @Test
+    fun theWorldListIsNeverShrunk() {
+        val names = paywall(TextSize.NORMAL).worlds.filter(FullFlightRules::needsFullFlight).map(paywall(TextSize.NORMAL)::worldName)
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) for (price in listOf("$4.99", null)) {
+            val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
+            val u = h / 100f
+            val own = PixelFont.scaleOf(TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u))
+            val list = lines(s.boxes).filter { b -> b.text.split("  \u2022  ").all { it in names } }
+            if (list.flatMap { it.text.split("  \u2022  ") } != names) bad += "${s.name}: list ${list.map { it.text }}"
+            for (b in list) if (PixelFont.scaleOf(b.size) < own) bad += "${s.name}: '${b.text}' x${PixelFont.scaleOf(b.size)} under the list's x$own"
+        }
+        assertEquals(emptyList(), bad.distinct())
     }
 
     /**
