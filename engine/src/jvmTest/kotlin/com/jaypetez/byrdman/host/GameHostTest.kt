@@ -5,6 +5,7 @@ import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.JvmImages
 import com.jaypetez.byrdman.draw.gpu.GpuAtlas
 import com.jaypetez.byrdman.draw.gpu.GpuBuilder
+import com.jaypetez.byrdman.draw.gpu.GpuSoftware
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Progress
@@ -128,5 +129,32 @@ class GameHostTest {
         assertTrue(h.game.boss != null, "the boss is fighting")
         repeat(120) { frame(h) }
         assertEquals(1, h.runsStarted)
+    }
+
+    @Test
+    fun tallAndVeryWideWindowsDrawTheBandAndItsBarsEdgeToEdge() {
+        // The whole window is covered (opaque), the bars differ from the game beside them, and the band is 4:3 or 21:9.
+        for ((w, ht) in listOf(600 to 800, 1050 to 300, 800 to 450)) {
+            val h = host()
+            h.layout(w, ht, 1f)
+            h.pressId("play")
+            h.pressId("stage:1-1")
+            repeat(30) { frame(h) }
+            val b = GpuBuilder(GpuAtlas())
+            b.build(h.canvas.list, h.bandLeft, h.bandTop, w, ht)
+            val img = GpuSoftware(w, ht, b.atlas).apply { run(b.frame) }.image()
+            for (y in 0 until ht step 7) for (x in 0 until w step 7) assertEquals(255, img.getRGB(x, y) ushr 24, "${w}x$ht: ($x, $y) uncovered")
+            when {
+                ht > w * 3 / 4 -> {
+                    assertEquals(w * 3f / 4f, h.bandHeight, 0.01f)
+                    assertTrue(img.getRGB(w / 2, 5) != img.getRGB(w / 2, ht / 2), "a bar above")
+                }
+                w > ht * 21 / 9 -> {
+                    assertEquals(ht * 21f / 9f, h.bandWidth, 0.01f)
+                    assertTrue(img.getRGB(5, ht / 2) != img.getRGB(w / 2, ht / 2), "a bar at the side")
+                }
+                else -> assertEquals(0f, h.bandLeft + h.bandTop)
+            }
+        }
     }
 }

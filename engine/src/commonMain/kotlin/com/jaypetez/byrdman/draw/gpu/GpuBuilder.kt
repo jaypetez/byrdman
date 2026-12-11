@@ -102,13 +102,19 @@ class GpuBuilder(val atlas: GpuAtlas = GpuAtlas()) {
         private set
 
     /** Builds [list]'s frame into [frame]. */
-    fun build(list: DrawList) {
+    fun build(list: DrawList) = build(list, 0f, 0f, list.width, list.height)
+
+    /**
+     * Builds [list]'s frame into a [width] × [height] target with the list's origin at ([x], [y]): the
+     * iOS app's window, with the game's band somewhere in it and the bars drawn round it (GameHost).
+     */
+    fun build(list: DrawList, x: Float, y: Float, width: Int, height: Int) {
         this.list = list
-        val w = list.width
-        val h = list.height
+        val w = width
+        val h = height
         frame.reset(w, h)
         atlas.beginFrame()
-        m00 = 1f; m01 = 0f; m02 = 0f; m10 = 0f; m11 = 1f; m12 = 0f
+        m00 = 1f; m01 = 0f; m02 = x; m10 = 0f; m11 = 1f; m12 = y
         sl = 0; st = 0; sr = w; sb = h
         clipOn = false
         depth = 0

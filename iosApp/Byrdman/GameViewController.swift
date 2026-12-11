@@ -1,0 +1,328 @@
+import UIKit
+import QuartzCore
+import Metal
+import ByrdmanEngine
+
+/// A view drawn by Metal.
+final class MetalView: UIView {
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+    var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+}
+
+/// Frame times (#33): CPU (the Kotlin frame, building its triangles, encoding), the GPU's own time when
+/// the device reports it, and the time between display refreshes. Worst and 99th percentile.
+final class FrameStats {
+    private(set) var cpu: [Double] = []
+    private(set) var gpu: [Double] = []
+    private(set) var interval: [Double] = []
+
+    func add(cpuMs: Double, gpuMs: Double, intervalMs: Double) {
+        cpu.append(cpuMs)
+        gpu.append(gpuMs)
+        if intervalMs > 0 { interval.append(intervalMs) }
+        if cpu.count > 20_000 { reset() }
+    }
+
+    func reset() {
+        cpu.removeAll(keepingCapacity: true)
+        gpu.removeAll(keepingCapacity: true)
+        interval.removeAll(keepingCapacity: true)
+    }
+
+    static func p99(_ v: [Double]) -> Double {
+        if v.isEmpty { return 0 }
+        let s = v.sorted()
+        return s[min(s.count - 1, Int(Double(s.count) * 0.99))]
+    }
+
+    static func worst(_ v: [Double]) -> Double { v.max() ?? 0 }
+    static func mean(_ v: [Double]) -> Double { v.isEmpty ? 0 : v.reduce(0, +) / Double(v.count) }
+
+    var line: String {
+        String(format: "cpu %.1f/%.1f  gpu %.1f/%.1f  frame %.1f/%.1f ms (p99/worst)",
+               FrameStats.p99(cpu), FrameStats.worst(cpu), FrameStats.p99(gpu), FrameStats.worst(gpu),
+               FrameStats.p99(interval), FrameStats.worst(interval))
+    }
+
+    func json(stage: String, gc: String) -> String {
+        func f(_ x: Double) -> String { String(format: "%.2f", x) }
+        return "{\"stage\":\"\(stage)\",\"gc\":\"\(gc)\",\"frames\":\(cpu.count)," +
+            "\"cpuP99\":\(f(FrameStats.p99(cpu))),\"cpuWorst\":\(f(FrameStats.worst(cpu))),\"cpuMean\":\(f(FrameStats.mean(cpu)))," +
+            "\"gpuP99\":\(f(FrameStats.p99(gpu))),\"gpuWorst\":\(f(FrameStats.worst(gpu)))," +
+            "\"frameP99\":\(f(FrameStats.p99(interval))),\"frameWorst\":\(f(FrameStats.worst(interval))),\"frameMean\":\(f(FrameStats.mean(interval)))}"
+    }
+}
+
+/// The game's one screen (#33): a Metal view the size of the window (or, for a layout test, a band of
+/// it), stepped once per display refresh. Touches go to the game in drawable pixels, all fingers.
+final class GameViewController: UIViewController {
+    let game: IosGame
+    private let gameView = MetalView()
+    private var renderer: Renderer?
+    private var link: CADisplayLink?
+    private var lastTimestamp: CFTimeInterval = 0
+    private var frames = 0
+    let stats = FrameStats()
+
+    #if DEBUG || TEST_HOOKS
+    private let readout = UILabel()
+    #endif
+
+    #if TEST_HOOKS
+    private var aspect: CGFloat = 0
+    private let aspectButton = UIButton(type: .custom)
+    private var timingStage: String?
+    private var timingFrames = 0
+    private var timingStart: CFTimeInterval = 0
+    private var timingSeconds: Double = 20
+    #endif
+
+    init() {
+        #if TEST_HOOKS
+        if ProcessInfo.processInfo.arguments.contains("-resetSaves") { Testing.shared.resetRequested = true }
+        #endif
+        game = IosGame()
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not from a storyboard") }
+
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        gameView.isMultipleTouchEnabled = true
+        gameView.isExclusiveTouch = false
+        view.addSubview(gameView)
+        guard let device = MTLCreateSystemDefaultDevice(), let r = Renderer(device: device) else { return }
+        renderer = r
+        let layer = gameView.metalLayer
+        layer.device = device
+        layer.pixelFormat = r.colorFormat
+        layer.framebufferOnly = true
+        layer.isOpaque = true
+
+        #if DEBUG || TEST_HOOKS
+        readout.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
+        readout.textColor = .white
+        readout.backgroundColor = UIColor(white: 0, alpha: 0.45)
+        readout.isUserInteractionEnabled = false
+        readout.accessibilityIdentifier = "frameTimes"
+        view.addSubview(readout)
+        #endif
+
+        #if TEST_HOOKS
+        applyLaunchArguments()
+        // A real resize of the game's view mid-run (the UI tests): fill, 21:9, 3:1, then fill again.
+        aspectButton.backgroundColor = UIColor(white: 1, alpha: 0.02)
+        aspectButton.accessibilityIdentifier = "hook:aspect"
+        aspectButton.addTarget(self, action: #selector(nextAspect), for: .touchUpInside)
+        view.addSubview(aspectButton)
+        #endif
+
+        let l = CADisplayLink(target: self, selector: #selector(step(_:)))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        var frame = view.bounds
+        #if TEST_HOOKS
+        if aspect > 0 {
+            // A band of the window at the asked shape, centred (the rest stays black).
+            let w = min(frame.width, frame.height * aspect)
+            let h = min(frame.height, w / aspect)
+            frame = CGRect(x: (frame.width - w) / 2, y: (frame.height - h) / 2, width: w, height: h)
+        }
+        aspectButton.frame = CGRect(x: view.bounds.width - 44, y: view.bounds.height - 44, width: 44, height: 44)
+        #endif
+        gameView.frame = frame
+        let scale = view.window?.windowScene?.screen.nativeScale ?? traitCollection.displayScale
+        gameView.contentScaleFactor = scale
+        gameView.metalLayer.contentsScale = scale
+        #if DEBUG || TEST_HOOKS
+        readout.frame = CGRect(x: view.bounds.midX - 190, y: view.safeAreaInsets.top + 2, width: 380, height: 14)
+        #endif
+    }
+
+    // MARK: - The frame
+
+    @objc private func step(_ link: CADisplayLink) {
+        guard let renderer = renderer else { return }
+        let scale = gameView.contentScaleFactor
+        let w = Int((gameView.bounds.width * scale).rounded())
+        let h = Int((gameView.bounds.height * scale).rounded())
+        guard w > 0, h > 0 else { return }
+        let size = CGSize(width: w, height: h)
+        if gameView.metalLayer.drawableSize != size { gameView.metalLayer.drawableSize = size }
+        // The safe area inside the game's view, in pixels.
+        let insets = gameView.safeAreaInsets
+        let t0 = CACurrentMediaTime()
+        game.step(nanos: Int64(link.timestamp * 1_000_000_000), width: Int32(w), height: Int32(h), scale: Float(scale),
+                  safeLeft: Float(insets.left * scale), safeTop: Float(insets.top * scale),
+                  safeRight: Float(insets.right * scale), safeBottom: Float(insets.bottom * scale))
+        renderer.present(game.gpu, layer: gameView.metalLayer)
+        let cpuMs = (CACurrentMediaTime() - t0) * 1000
+        let intervalMs = lastTimestamp > 0 ? (link.timestamp - lastTimestamp) * 1000 : 0
+        lastTimestamp = link.timestamp
+        frames += 1
+        // The first second (warming up: the atlas, the first layouts) isn't counted.
+        if frames > 60 { stats.add(cpuMs: cpuMs, gpuMs: renderer.lastGpuMs, intervalMs: intervalMs) }
+
+        #if DEBUG || TEST_HOOKS
+        if frames % 30 == 0 { readout.text = " " + stats.line }
+        #endif
+        #if TEST_HOOKS
+        if frames % 6 == 0 { updateAccessibility(scale: scale) }
+        timingTick()
+        #endif
+    }
+
+    // MARK: - Touches
+
+    private func id(_ t: UITouch) -> Int64 { Int64(ObjectIdentifier(t).hashValue) }
+
+    private func point(_ t: UITouch) -> (Float, Float) {
+        let p = t.location(in: gameView)
+        let s = gameView.contentScaleFactor
+        return (Float(p.x * s), Float(p.y * s))
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for t in touches {
+            let (x, y) = point(t)
+            game.touchDown(id: id(t), x: x, y: y, timeMs: Int64(t.timestamp * 1000))
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for t in touches {
+            let (x, y) = point(t)
+            game.touchMove(id: id(t), x: x, y: y, timeMs: Int64(t.timestamp * 1000))
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for t in touches {
+            let (x, y) = point(t)
+            game.touchUp(id: id(t), x: x, y: y)
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for t in touches { game.touchCancel(id: id(t)) }
+    }
+
+    // A keyboard's Escape (iPad with a keyboard) is back.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.contains(where: { $0.key?.keyCode == .keyboardEscape }) {
+            _ = game.back()
+            return
+        }
+        super.pressesBegan(presses, with: event)
+    }
+
+    // MARK: - Lifecycle
+
+    func resignedActive() {
+        game.resignedActive()
+    }
+
+    func becameActive() {
+        link?.isPaused = false
+        lastTimestamp = 0
+    }
+
+    func enteredBackground() {
+        game.enteredBackground()
+        link?.isPaused = true
+    }
+
+    // MARK: - Test hooks
+
+    #if TEST_HOOKS
+    private func argument(_ name: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+
+    private func applyLaunchArguments() {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-autopilot") { game.autopilot = true }
+        if let s = argument("-speed"), let n = Int32(s) { game.speed = n }
+        if let a = argument("-aspect"), let v = Double(a) { aspect = CGFloat(v) }
+        // A frame-time run: "-timing 10-5:boss" plays stage 10-5 from its boss fight with the autopilot,
+        // prints the frame times as one JSON line and exits.
+        if let t = argument("-timing") {
+            let parts = t.split(separator: ":")
+            let stage = String(parts[0])
+            game.autopilot = true
+            game.startStage(id: stage, toBoss: parts.count > 1 && parts[1] == "boss")
+            timingStage = t
+            if let s = argument("-seconds"), let v = Double(s) { timingSeconds = v }
+        } else if let s = argument("-stage") {
+            game.startStage(id: s, toBoss: false)
+        }
+    }
+
+    private func timingTick() {
+        guard let stage = timingStage else { return }
+        timingFrames += 1
+        if timingFrames == 61 { timingStart = CACurrentMediaTime() }
+        if timingFrames > 61 && CACurrentMediaTime() - timingStart >= timingSeconds {
+            let gc = argument("-gc") ?? "default"
+            print("FRAMETIMES " + stats.json(stage: stage, gc: gc) + " status=\"" + game.status() + "\"")
+            fflush(stdout)
+            exit(0)
+        }
+    }
+
+    @objc private func nextAspect() {
+        let order: [CGFloat] = [0, 21.0 / 9.0, 3.0, 0]
+        let i = order.firstIndex(of: aspect) ?? 0
+        aspect = order[(i + 1) % (order.count - 1)]
+        view.setNeedsLayout()
+    }
+
+    private var lastElements = ""
+
+    /// The game's buttons as accessibility elements (the UI tests tap them by id), and its status.
+    private func updateAccessibility(scale: CGFloat) {
+        var key = game.status()
+        let n = Int(game.buttonCount())
+        var specs: [(String, CGRect)] = []
+        for i in 0..<n {
+            let k = Int32(i)
+            let r = CGRect(x: CGFloat(game.buttonLeft(i: k)) / scale, y: CGFloat(game.buttonTop(i: k)) / scale,
+                           width: CGFloat(game.buttonRight(i: k) - game.buttonLeft(i: k)) / scale,
+                           height: CGFloat(game.buttonBottom(i: k) - game.buttonTop(i: k)) / scale)
+            let id = game.buttonId(i: k)
+            specs.append((id, r))
+            key += "|\(id)@\(Int(r.minX)),\(Int(r.minY)),\(Int(r.width)),\(Int(r.height))"
+        }
+        if key == lastElements { return }
+        lastElements = key
+        var elements: [Any] = []
+        let status = UIAccessibilityElement(accessibilityContainer: gameView)
+        status.accessibilityIdentifier = "status"
+        status.accessibilityLabel = game.status()
+        status.accessibilityFrameInContainerSpace = CGRect(x: 0, y: 0, width: 2, height: 2)
+        elements.append(status)
+        for (id, r) in specs {
+            let e = UIAccessibilityElement(accessibilityContainer: gameView)
+            e.accessibilityIdentifier = id
+            e.accessibilityLabel = id
+            e.accessibilityTraits = .button
+            e.accessibilityFrameInContainerSpace = r
+            elements.append(e)
+        }
+        gameView.accessibilityElements = elements
+    }
+    #endif
+}
