@@ -165,10 +165,12 @@ final class PlayThroughUITests: XCTestCase {
         // device is in (the boot one, as the first test): no turn, no wait on a rotation (#63).
         launch(["-aspect", "2.3333"])
         waitFor("screen=Title", timeout: 30)
-        // The game's window (the view) is 21:9, and the title fills all of it: band = 0,0 and the window's size.
+        // The game's window (the view, in pixels) is 21:9, and the title fills all of it: the band (in game units, so
+        // compare shapes, not sizes) starts at 0,0 and has the window's shape.
         waitUntil("a 21:9 window filled by the band", timeout: 10) { s in
             guard let w = self.window(s), let b = self.band(s) else { return false }
-            return abs(Double(w.w) / Double(w.h) - 2.3333) < 0.02 && b.l == 0 && b.t == 0 && abs(b.w - w.w) <= 1 && abs(b.h - w.h) <= 1
+            let shape = Double(w.w) / Double(w.h)
+            return abs(shape - 2.3333) < 0.02 && b.l == 0 && b.t == 0 && b.h > 0 && abs(Double(b.w) / Double(b.h) - shape) < 0.01
         }
         shot("title-21x9")
     }
