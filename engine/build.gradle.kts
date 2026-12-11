@@ -18,11 +18,16 @@ kotlin {
     jvm {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
-    iosArm64()
+    // The iOS app (#33, iosApp/) links :engine as one static framework, ByrdmanEngine: the shell calls
+    // it once a frame and reads the frame's triangles through pointers (src/iosMain, IosGame).
+    iosArm64 {
+        binaries.framework { baseName = "ByrdmanEngine"; isStatic = true }
+    }
     iosSimulatorArm64 {
         // The optimised test binary, as :core runs it: how the app ships, and much faster.
         binaries.test(listOf(NativeBuildType.RELEASE))
         testRuns.named("test") { setExecutionSourceFrom(binaries.getTest(NativeBuildType.RELEASE)) }
+        binaries.framework { baseName = "ByrdmanEngine"; isStatic = true }
     }
 
     sourceSets {

@@ -6,13 +6,14 @@ name: ci
 # repository hygiene check bans them outside store/graphics/tools/fonts/, #31). The job name `build-test` is
 # the required check in branch protection: keep it. `core-ios` runs :core's common tests on the iOS
 # simulator (#28) and `engine-ios` :engine's (#29); each filters on its own module's paths in a step, so it
-# always reports (it can be required).
+# always reports (it can be required). `ios-app` builds and tests the iOS app (#33) on the simulator; it is not
+# a required check.
 on:
   pull_request:
-    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml"]
+    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml"]
   push:
     branches: [main]
-    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml"]
+    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml"]
 
 permissions:
   contents: read
@@ -150,3 +151,154 @@ jobs:
         with:
           name: engine-ios-reports
           path: engine/build/reports/tests
+
+  # The iOS app (#33) on the simulator: :engine's framework, the app built from iosApp/project.yml
+  # (XcodeGen), the Metal backend's golden frames and the UI tests on an iPhone and two iPads (11-inch
+  # and 13-inch iPad Pro), then frame times from a Release build, with the default GC and with
+  # `kotlin.native.binary.gc=noop`. Screenshots, golden frames and frame times are uploaded. Simulator
+  # builds only: no signing, no secrets. Not a required check. Its own path filter.
+  ios-app:
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      # Pinned: the Xcode the job selects, the iOS major its simulators run, and XcodeGen (with its checksum).
+      XCODE_APP: /Applications/Xcode_26.6.app
+      IOS_MAJOR: "26"
+      XCODEGEN_VERSION: 2.49.0
+      XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+    steps:
+      - uses: actions/checkout@v7
+      - name: Changed files that the iOS app builds from
+        id: paths
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          if git diff --name-only "origin/${{ github.base_ref }}" HEAD -- iosApp engine core androidApp/src/main/assets gradle '*.gradle.kts' gradle.properties gradlew .github/workflows/ci.yml | grep -q .; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v6
+        if: steps.paths.outputs.run == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+        if: steps.paths.outputs.run == 'true'
+      - name: Xcode and the simulators
+        if: steps.paths.outputs.run == 'true'
+        id: sims
+        run: |
+          if [ ! -d "$XCODE_APP" ]; then
+            echo "::error::$XCODE_APP is not on this runner; installed:"; ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+          bash iosApp/scripts/pick-simulators.sh
+      - name: Engine framework (Kotlin/Native, release)
+        if: steps.paths.outputs.run == 'true'
+        run: ./gradlew --no-daemon :engine:linkReleaseFrameworkIosSimulatorArm64
+      - name: Generate the Xcode project
+        if: steps.paths.outputs.run == 'true'
+        run: |
+          curl -sSLf -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q -o "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
+          cd iosApp && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: Build for testing (Debug, with the test hooks)
+        if: steps.paths.outputs.run == 'true'
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project iosApp/Byrdman.xcodeproj -scheme Byrdman -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO | tail -n 60
+      - name: Golden frames and UI tests on the iPhone, the 11-inch and the 13-inch iPad
+        if: steps.paths.outputs.run == 'true'
+        run: |
+          mkdir -p build/results
+          status=0
+          # Every test in the two bundles must run and pass, none skipped: a dropped bundle fails here.
+          expected=$(grep -ho 'func test[A-Za-z0-9_]*' iosApp/ByrdmanTests/*.swift iosApp/ByrdmanUITests/*.swift | wc -l | tr -d ' ')
+          echo "expected tests per device: $expected"
+          for d in iphone ipad11 ipad13; do
+            case $d in
+              iphone) udid='${{ steps.sims.outputs.iphone }}' ;;
+              ipad11) udid='${{ steps.sims.outputs.ipad11 }}' ;;
+              ipad13) udid='${{ steps.sims.outputs.ipad13 }}' ;;
+            esac
+            echo "::group::$d ($udid)"
+            xcodebuild test-without-building -project iosApp/Byrdman.xcodeproj -scheme Byrdman \
+              -destination "id=$udid" -derivedDataPath build/dd -resultBundlePath "build/results/$d.xcresult" \
+              CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'Test (Case|Suite)|error|failed|passed|Executed|\*\*' | tail -n 80 || true
+            if ! xcrun xcresulttool get test-results summary --path "build/results/$d.xcresult" > "build/results/$d-summary.json"; then status=1; fi
+            cat "build/results/$d-summary.json" | head -c 4000; echo
+            result=$(jq -r '.result' "build/results/$d-summary.json" 2>/dev/null || echo unknown)
+            passed=$(jq -r '.passedTests // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
+            total=$(jq -r '.totalTestCount // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
+            skipped=$(jq -r '.skippedTests // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
+            echo "$d: result=$result total=$total passed=$passed skipped=$skipped (expected $expected)"
+            # 0 tests run is a failure, never a pass; so is a missing or skipped test.
+            if [ "$result" != "Passed" ] || [ "$total" -ne "$expected" ] || [ "$passed" -ne "$expected" ] || [ "$skipped" -ne 0 ]; then status=1; fi
+            mkdir -p "build/attachments/$d"
+            xcrun xcresulttool export attachments --path "build/results/$d.xcresult" --output-path "build/attachments/$d" || true
+            echo "::endgroup::"
+          done
+          exit $status
+      - name: Frame times (Release, default GC)
+        if: always() && steps.paths.outputs.run == 'true'
+        run: |
+          set -o pipefail
+          xcodebuild build -project iosApp/Byrdman.xcodeproj -scheme Byrdman -configuration Release \
+            -sdk iphonesimulator -destination 'id=${{ steps.sims.outputs.iphone }}' -derivedDataPath build/rel \
+            CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=TEST_HOOKS' | tail -n 20
+          mkdir -p build/frame-times
+          status=0
+          for mode in replay live; do
+            bash iosApp/scripts/frame-times.sh '${{ steps.sims.outputs.iphone }}' build/frame-times/frame-times.jsonl default \
+              build/rel/Build/Products/Release-iphonesimulator/Byrdman.app $mode || status=1
+          done
+          exit $status
+      - name: Frame times (Release, noop GC)
+        if: always() && steps.paths.outputs.run == 'true'
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :engine:linkReleaseFrameworkIosSimulatorArm64 -Pkotlin.native.binary.gc=noop
+          xcodebuild build -project iosApp/Byrdman.xcodeproj -scheme Byrdman -configuration Release \
+            -sdk iphonesimulator -destination 'id=${{ steps.sims.outputs.iphone }}' -derivedDataPath build/rel-noop \
+            CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=TEST_HOOKS' | tail -n 20
+          status=0
+          for mode in replay live; do
+            bash iosApp/scripts/frame-times.sh '${{ steps.sims.outputs.iphone }}' build/frame-times/frame-times.jsonl noop \
+              build/rel-noop/Build/Products/Release-iphonesimulator/Byrdman.app $mode || status=1
+          done
+          exit $status
+      - name: Frame-time table
+        if: always() && steps.paths.outputs.run == 'true'
+        run: |
+          f=build/frame-times/frame-times.jsonl
+          [ -f "$f" ] || exit 0
+          {
+            echo "### Frame times on the simulator (${{ steps.sims.outputs.iphone_name }}, ${{ steps.sims.outputs.runtime }}), ms: simulator numbers, not a device's"
+            echo
+            echo "replay: the autopilot's inputs worked out before the run (host, sim and renderer only); live: the autopilot deciding each tick. GCs: Kotlin/Native collections during the measured frames."
+            echo
+            echo "| stage | GC | mode | GCs | frames | CPU p99 | CPU worst | GPU p99 | GPU worst | frame p99 | frame worst | frame mean |"
+            echo "|---|---|---|---|---|---|---|---|---|---|---|---|"
+            jq -r '"| \(.stage) | \(.gc) | \(.mode // "-") | \(.collections // "-") | \(.frames // "-") | \(.cpuP99 // "-") | \(.cpuWorst // "-") | \(.gpuP99 // "-") | \(.gpuWorst // "-") | \(.frameP99 // "-") | \(.frameWorst // "-") | \(.frameMean // "-") |"' "$f"
+          } | tee build/frame-times/frame-times.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.paths.outputs.run == 'true'
+        with:
+          name: ios-app-screenshots
+          path: build/attachments
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.paths.outputs.run == 'true'
+        with:
+          name: ios-app-frame-times
+          path: build/frame-times
+      - uses: actions/upload-artifact@v7
+        if: failure() && steps.paths.outputs.run == 'true'
+        with:
+          name: ios-app-results
+          path: build/results

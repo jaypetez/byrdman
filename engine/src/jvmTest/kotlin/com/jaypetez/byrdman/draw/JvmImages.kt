@@ -13,4 +13,3 @@ object JvmImages : ImageLoader {
         return Bitmap.asset(path, px, img.width, img.height)
     }
 }
-

@@ -32,6 +32,12 @@ import java.awt.image.BufferedImage
 class ReferenceBackend(val width: Int, val height: Int) {
     val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
 
+    /**
+     * False: an alpha mask (the pixel font's atlas) is drawn white, not in the paint's colour: what the GPU path
+     * draws until it draws masks in the paint's colour (a follow-up to #31), so `GpuGoldenTest` can compare it.
+     */
+    var tintMasks = true
+
     private class Layer(val image: BufferedImage, val g: Graphics2D, val alpha: Int, val composite: Composite?)
 
     private class Saved(val transform: AffineTransform, val clip: Shape?, val layer: Layer?)
@@ -293,7 +299,7 @@ class ReferenceBackend(val width: Int, val height: Int) {
             alpha = Color.alpha(list.paintInts[a + DrawList.PI_COLOR])
             smooth = tri(list, row, Paint.FILTER_SHIFT, list.paintInts[a + DrawList.PI_CTOR_FLAGS] and Paint.FILTER_BITMAP_FLAG != 0 || true)
             val cf = list.paintInts[a + DrawList.PI_COLOR_FILTER]
-            if (b.root.isMask) img = mask(b, list.paintInts[a + DrawList.PI_COLOR] and 0xFFFFFF)
+            if (b.root.isMask) img = mask(b, if (tintMasks) list.paintInts[a + DrawList.PI_COLOR] and 0xFFFFFF else 0xFFFFFF)
             else if (cf >= 0) img = tint(b, list.refs[cf] as ColorFilter)
             use(list, row)
         } else {

@@ -1,0 +1,768 @@
+package com.jaypetez.byrdman.host
+
+import com.jaypetez.byrdman.FrameClock
+import com.jaypetez.byrdman.GameRenderer
+import com.jaypetez.byrdman.MenuTaps
+import com.jaypetez.byrdman.TouchInput
+import com.jaypetez.byrdman.art.TileArt
+import com.jaypetez.byrdman.core.Assist
+import com.jaypetez.byrdman.core.Autopilot
+import com.jaypetez.byrdman.core.Input
+import com.jaypetez.byrdman.core.Config
+import com.jaypetez.byrdman.core.Daily
+import com.jaypetez.byrdman.core.Game
+import com.jaypetez.byrdman.core.GameEvent
+import com.jaypetez.byrdman.core.Mode
+import com.jaypetez.byrdman.core.Phase
+import com.jaypetez.byrdman.core.Practice
+import com.jaypetez.byrdman.core.Remix
+import com.jaypetez.byrdman.draw.Canvas
+import com.jaypetez.byrdman.draw.Color
+import com.jaypetez.byrdman.draw.ImageLoader
+import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.ui.ButtonText
+import com.jaypetez.byrdman.ui.Dates
+import com.jaypetez.byrdman.ui.GoalsLayout
+import com.jaypetez.byrdman.ui.HudLayout
+import com.jaypetez.byrdman.ui.Menu
+import com.jaypetez.byrdman.ui.PracticeControl
+import com.jaypetez.byrdman.ui.Progress
+import com.jaypetez.byrdman.ui.ResumeRules
+import com.jaypetez.byrdman.ui.SafeArea
+import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.Settings
+import com.jaypetez.byrdman.ui.TouchTargets
+import com.jaypetez.byrdman.ui.Tutorial
+import com.jaypetez.byrdman.ui.Viewport
+
+/**
+ * The game as a platform shell runs it, minus the platform (#33): the menus, the run being played,
+ * touches, the fixed-step clock and the frame's layout in the window (decision 14 of #25). The iOS app
+ * holds one and calls it from its main thread only: [frame] once per display refresh, the touch
+ * calls as touches arrive, the lifecycle calls as the scene changes. It is single-threaded (no locks).
+ *
+ * It follows Android's `GameView` rule for rule (the same menu taps, run starts, tutorial, practice
+ * flags, results, saves on the same events), so both phones play the same game; what it leaves out
+ * is platform work still to come on iOS: sound and haptics (#36), ghosts' files, the store (#35).
+ *
+ * The frame is laid out from the window's size every frame: 4:3 to 21:9 fills the window; a taller
+ * window shows the game in a 4:3 band with bars above and below, a wider one in a 21:9 band with bars
+ * at the sides ([Viewport]). Touches and the safe area are moved into the band.
+ */
+class GameHost(images: ImageLoader, val menu: Menu) {
+    val renderer = GameRenderer(images)
+    var game: Game = Game.endless(1)
+        private set
+    private val autopilot = Autopilot()
+    private val touch = TouchInput(slop = 24f)
+    private val menuTaps = MenuTaps()
+    private val clock = FrameClock()
+
+    /** The frame's draw list: the game laid out in its band, then the bars. */
+    val canvas = Canvas()
+
+    /** The autopilot plays (tests and the frame-time runs; the menus still work). */
+    var autopilotEnabled = false
+
+    /**
+     * Ticks per game tick of the clock: 1 normally. Tests and CI speed a run up with more (the sim
+     * still steps whole ticks, deterministically).
+     */
+    var speed = 1
+
+    /** Called when progress changed and should be saved. */
+    var onProgress: () -> Unit = {}
+
+    /** Called when the settings changed and should be saved. */
+    var onSettings: (Settings) -> Unit = {}
+
+    /** Called with a web address the grown-up check opened (the privacy policy). */
+    var onLink: (String) -> Unit = {}
+
+    /** Called with Full Flight's requests: "buy", "set:restore", "paywall" (the store is #35). */
+    var onBilling: (String) -> Unit = {}
+
+    /** Called after the player erased their progress from Settings. */
+    var onProgressReset: () -> Unit = {}
+
+    private var lastSettings = menu.settings
+    private var assist = Assist.NONE
+    private var gameSpeed = 100
+    private var baseSlop = 24f
+    private var practice: Practice? = null
+    private var practiceNote: String? = null
+    private var practiceNoteTicks = 0
+    private var tutorial: Tutorial? = null
+    private var steppedLastTick = false
+    private var lastNanos = -1L
+
+    /** Ticks the game has taken (tests). */
+    var ticks = 0L
+        private set
+
+    /** Runs started since this host was made: a resize or a pause never starts one (tests). */
+    var runsStarted = 0
+        private set
+
+    // The window and the game's band in it, in pixels.
+    var windowWidth = 0
+        private set
+    var windowHeight = 0
+        private set
+    var bandLeft = 0f
+        private set
+    var bandTop = 0f
+        private set
+    var bandWidth = 0f
+        private set
+    var bandHeight = 0f
+        private set
+    /**
+     * How much the band is shrunk to fit the window (1 unless the window is smaller than the game's
+     * minimum, [Viewport.MIN_WIDTH_PT] x [Viewport.MIN_HEIGHT_PT]). The band and its bars are laid out in
+     * a window 1/[bandScale] times this one's size, then drawn [bandScale] times their size, so a narrow
+     * window shows the whole minimum layout smaller instead of overlapping HUD columns. [bandLeft],
+     * [bandTop], [bandWidth] and [bandHeight] are in those laid-out pixels.
+     */
+    var bandScale = 1f
+        private set
+    private var windowSafe = SafeArea.NONE
+    private var density = 2f
+
+    init {
+        menu.hudMinUnit = renderer.hudMinUnit
+        applySettings(menu.settings)
+    }
+
+    // ------------------------------------------------------------------ layout
+
+    /**
+     * The window is [w] × [h] pixels at [scale] pixels a point, with the system's safe insets in pixels.
+     * Call before each frame (it is cheap when nothing changed): the layout follows the window.
+     */
+    fun layout(w: Int, h: Int, scale: Float, safeLeft: Float = 0f, safeTop: Float = 0f, safeRight: Float = 0f, safeBottom: Float = 0f) {
+        val newSafe = if (safeLeft == windowSafe.left && safeTop == windowSafe.top && safeRight == windowSafe.right && safeBottom == windowSafe.bottom) windowSafe
+        else SafeArea(safeLeft, safeTop, safeRight, safeBottom)
+        if (w == windowWidth && h == windowHeight && scale == density && newSafe === windowSafe) return
+        windowWidth = w
+        windowHeight = h
+        density = scale
+        windowSafe = newSafe
+        bandScale = minOf(1f, w / (Viewport.MIN_WIDTH_PT * scale), h / (Viewport.MIN_HEIGHT_PT * scale))
+        val fw = w / bandScale
+        val fh = h / bandScale
+        val safeLeft = safeLeft / bandScale
+        val safeTop = safeTop / bandScale
+        val safeRight = safeRight / bandScale
+        val safeBottom = safeBottom / bandScale
+        bandWidth = Viewport.gameWidth(fw, fh)
+        bandHeight = Viewport.gameHeight(fw, fh)
+        bandLeft = ((fw - bandWidth) / 2f)
+        bandTop = ((fh - bandHeight) / 2f)
+        // The safe insets that reach into the band, measured from its edges.
+        val safe = SafeArea(
+            left = maxOf(0f, safeLeft - bandLeft),
+            top = maxOf(0f, safeTop - bandTop),
+            right = maxOf(0f, safeRight - (fw - bandLeft - bandWidth)),
+            bottom = maxOf(0f, safeBottom - (fh - bandTop - bandHeight)),
+        )
+        renderer.safe = safe
+        menu.safe = safe
+        val unit = HudLayout.minUnit(scale)
+        renderer.hudMinUnit = unit
+        menu.hudMinUnit = unit
+        menu.minTouchPx = TouchTargets.MIN_DP * scale
+        baseSlop = 10f * scale
+        touch.slop = baseSlop * lastSettings.sensitivity.slopFactor
+    }
+
+    // ------------------------------------------------------------------ the frame
+
+    /**
+     * One display refresh at [nanos] (a monotonic clock): the clock's whole ticks are played, then the
+     * frame is recorded into [canvas]. Returns how far between ticks it was drawn.
+     */
+    fun frame(nanos: Long): Float {
+        val gap = if (lastNanos < 0) 0L else nanos - lastNanos
+        lastNanos = nanos
+        clock.add(gap)
+        val tickNanos = FrameClock.tickNanos(Config.TICKS_PER_SECOND, gameSpeed)
+        val nowMs = nanos / 1_000_000L
+        while (clock.takeTick(tickNanos)) for (k in 0 until speed) tick(nowMs)
+        val h = bandHeight.toInt()
+        if (h > 0) renderer.warm(game, h)
+        val fraction = clock.drawFraction(false, steppedLastTick, tickNanos)
+        draw(fraction)
+        return fraction
+    }
+
+    /** Plays [n] ticks at once, as the clock would (tests). */
+    fun step(n: Int, nowMs: Long = 0L) {
+        for (k in 0 until n) tick(nowMs)
+    }
+
+    private var outfitKept = false
+    private val barPaint = Paint()
+    private val edgePaint = Paint()
+
+    /** Records the frame: the game, a tutorial prompt and the menus in the band, then the bars. */
+    fun draw(fraction: Float = 1f) {
+        val bw = maxOf(1, bandWidth.toInt())
+        val bh = maxOf(1, bandHeight.toInt())
+        canvas.begin(bw, bh)
+        val m = menu
+        // The outfit only changes on a menu: in a run the one read as it started stands (reading it walks
+        // the shop's lists, which allocates, and the frame must not).
+        val playing = m.screen is Screen.Playing
+        if (!playing || !outfitKept) renderer.outfit = m.progress.wardrobe.outfit
+        outfitKept = playing
+        val pr = practice
+        if (pr != null && pr.flagged && game.practice) renderer.showPracticeFlag(pr.pointX, pr.pointY) else renderer.hidePracticeFlag()
+        renderer.practiceNote = if (game.practice) practiceNote else null
+        renderer.paused = (m.screen as? Screen.Playing)?.paused == true
+        if (m.screen is Screen.Playing) renderer.draw(canvas, game, autopilotEnabled, null, fraction)
+        val prompt = activeTutorial()?.current
+        if (prompt != null && (m.screen as? Screen.Playing)?.paused == false) renderer.drawTutorial(canvas, prompt, lastSettings.leftHanded)
+        renderer.drawMenu(canvas, m)
+        drawBars()
+    }
+
+    /** The bars round the band (none when the window's shape is between 4:3 and 21:9), in the run's colours. */
+    private fun drawBars() {
+        if (bandLeft <= 0f && bandTop <= 0f) return
+        val sky = if (menu.screen is Screen.Playing) renderer.look.let { com.jaypetez.byrdman.art.StageLooks.sky(it.time).top } else TITLE_BAR
+        barPaint.color = Color.rgb(Color.red(sky) / 3, Color.green(sky) / 3, Color.blue(sky) / 3)
+        edgePaint.color = Color.rgb(Color.red(sky) / 2 + 40, Color.green(sky) / 2 + 40, Color.blue(sky) / 2 + 40)
+        val w = bandWidth
+        val h = bandHeight
+        val edge = maxOf(2f, density)
+        if (bandTop > 0f) {
+            canvas.drawRect(-bandLeft, -bandTop, w + bandLeft, 0f, barPaint)
+            canvas.drawRect(-bandLeft, h, w + bandLeft, h + bandTop + 1f, barPaint)
+            canvas.drawRect(0f, -edge, w, 0f, edgePaint)
+            canvas.drawRect(0f, h, w, h + edge, edgePaint)
+        }
+        if (bandLeft > 0f) {
+            canvas.drawRect(-bandLeft, -bandTop, 0f, h + bandTop, barPaint)
+            canvas.drawRect(w, -bandTop, w + bandLeft + 1f, h + bandTop, barPaint)
+            canvas.drawRect(-edge, 0f, 0f, h, edgePaint)
+            canvas.drawRect(w, 0f, w + edge, h, edgePaint)
+        }
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    /** Puts [s] into effect: touch, assist, looks. */
+    fun applySettings(s: Settings) {
+        touch.slop = baseSlop * s.sensitivity.slopFactor
+        touch.mirrored = s.leftHanded
+        renderer.screenShake = s.screenShake
+        renderer.reducedMotion = s.motionReduced(false)
+        renderer.textScale = s.textSize.scale
+        renderer.leftHanded = s.leftHanded
+        renderer.eventDecor = s.eventDecor
+        gameSpeed = s.gameSpeed
+        assist = Assist(extraHearts = s.extraHearts, slowed = s.gameSpeed < 100)
+        lastSettings = s
+    }
+
+    // ------------------------------------------------------------------ runs
+
+    /** A new game for a stage, the daily, Endless or Zen, with the settings' assist (GameView.newGame). */
+    fun newGame(
+        stageId: String?,
+        seed: Long,
+        iron: Boolean = false,
+        zen: Boolean = false,
+        practice: Boolean = false,
+        start: Int = 0,
+        remix: Remix.Course? = null,
+    ): Game {
+        val powerUps = menu.progress.upgrades.powerUps()
+        val bird = menu.chosenBird
+        return when (stageId) {
+            null -> if (zen) Game.zen(seed, assist = assist, powerUps = powerUps, bird = bird) else Game.endless(seed, assist = assist, powerUps = powerUps)
+            Remix.STAGE_ID -> Game.remix(requireNotNull(remix) { "a remix needs its course" }, assist = assist)
+            Daily.STAGE_ID -> menu.dailyGame(assist)
+            else -> when {
+                practice -> Game.practice(stageId, start, assist = if (iron) assist.copy(extraHearts = 0) else assist, iron = iron, powerUps = powerUps, bird = bird)
+                iron -> Game.stage(stageId, assist = assist.copy(extraHearts = 0), iron = true)
+                else -> {
+                    val (tier, had) = menu.featherRun(stageId)
+                    Game.stage(stageId, assist = assist, powerUps = powerUps, featherTier = tier, feathersHad = had, bird = bird)
+                }
+            }
+        }
+    }
+
+    /** The seed for Endless and Zen runs: the clock's, as on Android (tests may fix it). */
+    var seedSource: () -> Long = { lastNanos }
+
+    private fun startScreenGame(m: Menu, s: Screen.Playing) {
+        m.progress.resume = null
+        replay = null
+        game = when {
+            s.stageId != null -> newGame(s.stageId, seedSource(), iron = s.iron, practice = s.practice, start = s.start, remix = s.remix)
+            s.zen -> newGame(null, seedSource(), zen = true)
+            else -> newGame(null, seedSource()).also { it.best = if (it.powerUps.on) m.progress.endlessPowerBest else m.progress.endlessBest }
+        }
+        practice = if (game.practice) Practice(game) else null
+        practiceNote = null
+        renderer.event = m.eventNow()?.event
+        autopilot.reset()
+        renderer.reset()
+        renderer.theme = if (Mode.ENDLESS == game.mode) TileArt.MEADOW else themeFor(game.stageId)
+        startTutorial(m)
+        runsStarted++
+    }
+
+    private fun themeFor(stageId: String) = TileArt.forWorld(Progress.worldOf(stageId))
+
+    /**
+     * Tests and the frame-time runs only (the iOS app's TEST_HOOKS builds, as Android's DevLaunch): stage
+     * [id] starts straight away, past the menus and any lock; with [toBoss] the autopilot plays it (no
+     * drawing) until its boss is fighting, so the timing starts on the busiest frames.
+     */
+    fun startStage(id: String, toBoss: Boolean = false) {
+        val m = menu
+        m.playForTest(id)
+        val s = m.screen as Screen.Playing
+        startScreenGame(m, s)
+        if (toBoss) {
+            val bot = Autopilot()
+            var n = 0
+            while (!(game.boss != null && game.enemyShots.isNotEmpty()) && n++ < 60 * 300 && game.phase != Phase.FINISHED) game.step(bot.decide(game))
+            renderer.reset()
+        }
+    }
+
+    /**
+     * The frame-time runs' stage, its inputs worked out first (#33): plays [ticks] ticks of [id] with the
+     * autopilot, off screen, noting each input, then starts the same stage again and plays those inputs
+     * back. The sim is deterministic, so the run is the autopilot's, but the frames measured run only the
+     * host, the sim and the renderer: the autopilot's look-ahead (its own allocation) is out of them, as a
+     * player's touches would be.
+     */
+    fun startStageReplayed(id: String, toBoss: Boolean, ticks: Int) {
+        startStage(id, toBoss)
+        val bot = Autopilot()
+        val codes = ByteArray(ticks)
+        for (i in 0 until ticks) {
+            if (game.phase == Phase.FINISHED) break
+            val input = bot.decide(game)
+            codes[i] = input.code.toByte()
+            game.step(input)
+        }
+        startStage(id, toBoss)
+        replay = codes
+        replayAt = 0
+    }
+
+    private var replay: ByteArray? = null
+    private var replayAt = 0
+    private val inputsByCode = Array(8) { Input.fromCode(it) }
+
+    /** The next replayed input, or null when no replay is running. */
+    private fun replayed(): Input? {
+        val r = replay ?: return null
+        return if (replayAt < r.size) inputsByCode[r[replayAt++].toInt()] else Input.NONE
+    }
+
+    private fun playFromFlag(next: Game) {
+        game = next
+        if (lastSettings.gameSpeed < 100) game.markSlowed()
+        renderer.reset()
+        touch.reset()
+    }
+
+    private fun notePractice(note: String?) {
+        if (note == null) return
+        practiceNote = note
+        practiceNoteTicks = PracticeControl.NOTE_TICKS
+    }
+
+    private fun syncPractice() {
+        val m = menu
+        val s = m.screen
+        val why = if (s is Screen.Playing && s.paused) practice?.refusal(game) else null
+        m.flagAllowed = practice == null || (s is Screen.Playing && s.paused && why == null)
+        m.flagNotSafe = why == Practice.NoFlag.NOT_SAFE
+        m.runOver = game.phase == Phase.GAME_OVER
+    }
+
+    private fun activeTutorial(): Tutorial? = tutorial?.takeIf { !autopilotEnabled && !it.skipped }
+
+    private fun syncSkip() {
+        menu.tutorialOn = activeTutorial()?.waiting == true
+        syncPractice()
+    }
+
+    private fun startTutorial(m: Menu) {
+        tutorial = if (game.mode == Mode.STAGE && game.stageId == Tutorial.STAGE && !game.practice && !m.settings.tutorialDone && !autopilotEnabled) {
+            Tutorial(game.level.chunkStarts)
+        } else {
+            null
+        }
+        syncSkip()
+    }
+
+    private fun endTutorial(m: Menu) {
+        tutorial?.let { if (!it.done) it.skip() }
+        tutorial = null
+        m.tutorialOn = false
+        if (!m.settings.tutorialDone) {
+            m.updateSettings { it.copy(tutorialDone = true) }
+            lastSettings = m.settings
+            onSettings(m.settings)
+        }
+    }
+
+    // ------------------------------------------------------------------ taps and touches
+
+    private val GAME_STARTS = setOf(
+        "endless", "zen", "daily", "restart", "again", "remixNew", "remixBest",
+        Menu.ENDING_NEXT, Menu.ENDING_SKIP, Menu.MAP_CREDITS,
+    )
+
+    /** A tap at ([x], [y]) in band pixels on a menu screen or the pause button (GameView.menuTap). */
+    fun menuTap(x: Float, y: Float) {
+        val m = menu
+        val before = m.screen
+        val id = m.tap(x, y, bandWidth, bandHeight) ?: return
+        press(m, before, id)
+    }
+
+    /** What a tap on button [id] does (tests press buttons by id through this too). */
+    fun pressId(id: String) {
+        val before = menu.screen
+        menu.press(id)
+        press(menu, before, id)
+    }
+
+    private fun press(m: Menu, before: Screen, id: String) {
+        if (id.startsWith(Menu.HINT)) {
+            ButtonText.tapSound(id)
+            return
+        }
+        val s = m.screen
+        if (before is Screen.Playing && before.endless && (id == "quit" || id == "restart")) {
+            m.progress.recordEndless(game.recordScore)
+            onProgress()
+        }
+        if (before is Screen.Playing && (id == "quit" || id == "restart")) {
+            m.progress.resume = null
+            if (!autopilotEnabled) m.progress.goals.leftRun(game)
+            onProgress()
+        }
+        if (Menu.savesAtOnce(id)) onProgress()
+        val billing = when {
+            m.takeBuyRequest() -> "buy"
+            m.takeBuyRequest(com.jaypetez.byrdman.billing.SupporterPack.PRODUCT_ID) -> "supporterBuy"
+            m.takeRestoreRequest() -> "set:restore"
+            id == "restore" && before is Screen.Paywall -> "set:restore"
+            Menu.asksForPrice(before, s) -> "paywall"
+            else -> null
+        }
+        if (billing != null) onBilling(billing)
+        m.takeLinkRequest()?.let { onLink(it) }
+        if (id == "skip" && activeTutorial()?.waiting == true) endTutorial(m)
+        if (id.startsWith("set:") || id == "remixGhost") {
+            applySettings(m.settings)
+            onSettings(m.settings)
+        }
+        if (m.takeErased()) {
+            applySettings(m.settings)
+            onSettings(m.settings)
+            game.voidRecord()
+            onProgressReset()
+        }
+        touch.reset()
+        val session = practice
+        val practiceOutcome = if (session != null && s is Screen.Playing && s.practice && game.practice &&
+            game.stageId == s.stageId && game.iron == s.iron && (id != "flag" || (before as? Screen.Playing)?.practice == true)
+        ) {
+            PracticeControl.press(id, session, game)
+        } else {
+            null
+        }
+        val retried = practiceOutcome != null
+        if (practiceOutcome != null) {
+            if (practiceOutcome.game !== game) playFromFlag(practiceOutcome.game)
+            notePractice(practiceOutcome.note)
+        }
+        if (!retried && s is Screen.Playing && !(id == "restart" && s == before) &&
+            (id in GAME_STARTS || id.startsWith("stage:") || id.startsWith("bonus:") || id.startsWith("iron:") || id.startsWith("pstart:"))
+        ) {
+            startScreenGame(m, s)
+        }
+        if (!m.inRun(s)) {
+            tutorial = null
+            m.tutorialOn = false
+        }
+        syncPractice()
+    }
+
+    /** Fingers down now, by the platform's id for each (UITouch's). */
+    private var fingers = LongArray(8)
+    private var fingerCount = 0
+    private var tracked = NO_FINGER
+    private var countdownFinger = NO_FINGER
+    private var countdownX = 0f
+    private var countdownY = 0f
+
+    private fun fingerIndex(id: Long): Int {
+        for (i in 0 until fingerCount) if (fingers[i] == id) return i
+        return -1
+    }
+
+    private fun bandX(x: Float) = x / bandScale - bandLeft
+    private fun bandY(y: Float) = y / bandScale - bandTop
+
+    /** Where the band's pixel (0, 0) is in the window, in window pixels. */
+    val bandOriginX: Float get() = bandLeft * bandScale
+    val bandOriginY: Float get() = bandTop * bandScale
+
+    /** A finger [id] touched down at window pixel ([wx], [wy]) at [timeMs] (monotonic). */
+    fun touchDown(id: Long, wx: Float, wy: Float, timeMs: Long) {
+        val x = bandX(wx)
+        val y = bandY(wy)
+        val first = fingerCount == 0
+        if (fingerIndex(id) < 0) {
+            if (fingerCount == fingers.size) fingers = fingers.copyOf(fingerCount * 2)
+            fingers[fingerCount++] = id
+        }
+        val m = menu
+        if (!m.running) {
+            if (first) {
+                countdownFinger = NO_FINGER
+                val inCountdown = (m.screen as? Screen.Playing)?.paused == false && m.resumeTicks > 0
+                if (inCountdown && m.buttons(bandWidth, bandHeight).none { (x to y) in it }) {
+                    countdownFinger = id
+                    countdownX = x
+                    countdownY = y
+                }
+                menuTaps.firstDown(id.toInt(), MenuTaps.key(m.screen))
+            } else {
+                menuTaps.down(id.toInt(), MenuTaps.key(m.screen))
+            }
+            return
+        }
+        menuTaps.clear()
+        val button = m.buttons(bandWidth, bandHeight).firstOrNull { (x to y) in it }
+        if (button != null) {
+            menuTap(x, y)
+            return
+        }
+        if (first) {
+            tracked = id
+            touch.onDown(x, y, timeMs)
+        } else {
+            touch.onSecondDown()
+        }
+    }
+
+    fun touchMove(id: Long, wx: Float, wy: Float, timeMs: Long) {
+        val x = bandX(wx)
+        val y = bandY(wy)
+        if (!menu.running) {
+            if (id == countdownFinger) {
+                countdownX = x
+                countdownY = y
+            }
+            return
+        }
+        if (id == tracked) touch.onMove(x, y, timeMs)
+    }
+
+    fun touchUp(id: Long, wx: Float, wy: Float) {
+        val x = bandX(wx)
+        val y = bandY(wy)
+        val i = fingerIndex(id)
+        if (i >= 0) {
+            fingers[i] = fingers[fingerCount - 1]
+            fingerCount--
+        }
+        val last = fingerCount == 0
+        if (!menu.running) {
+            if (id == countdownFinger) countdownFinger = NO_FINGER
+            if (menuTaps.up(id.toInt(), MenuTaps.key(menu.screen))) menuTap(x, y)
+            return
+        }
+        if (last) {
+            touch.onUp()
+            tracked = NO_FINGER
+        } else if (id == tracked) {
+            // The followed finger lifted while another stays down: follow the other one.
+            tracked = fingers[0]
+            touch.onSwitchFinger(x, y)
+        }
+    }
+
+    fun touchCancel(id: Long) {
+        val i = fingerIndex(id)
+        if (i >= 0) {
+            fingers[i] = fingers[fingerCount - 1]
+            fingerCount--
+        }
+        menuTaps.clear()
+        countdownFinger = NO_FINGER
+        if (fingerCount == 0) {
+            touch.onCancel()
+            tracked = NO_FINGER
+        }
+    }
+
+    private fun resetTouch() {
+        touch.reset()
+        countdownFinger = NO_FINGER
+    }
+
+    // ------------------------------------------------------------------ lifecycle
+
+    /** Back (a controller's B, a keyboard's Escape; iOS has no back button). False on the title. */
+    fun back(): Boolean {
+        val m = menu
+        if (m.screen == Screen.Title) return false
+        val before = m.screen
+        m.back()
+        if (Menu.asksForPrice(before, m.screen)) onBilling("paywall")
+        val s = m.screen
+        if (before is Screen.Ending && s is Screen.Playing) startScreenGame(m, s)
+        resetTouch()
+        syncPractice()
+        return true
+    }
+
+    /** The app went to the background: a running stage pauses, half-done confirms are forgotten, fingers let go. */
+    fun pauseIfPlaying() {
+        val s = menu.screen
+        if (s is Screen.Playing && !s.paused) menu.press("pause")
+        menu.cancelConfirms()
+        resetTouch()
+        fingerCount = 0
+    }
+
+    /** The scene lost focus (a system sheet, Control Centre, another window on iPad): a run waits on its pause menu. */
+    fun pauseOnFocusLoss() {
+        val s = menu.screen
+        if (s is Screen.Playing && !s.paused) menu.press("pause")
+        resetTouch()
+        fingerCount = 0
+    }
+
+    /** Out of sight: a panel the grown-up check opened closes (#32). */
+    fun leftApp() {
+        menu.leftApp()
+        resetTouch()
+    }
+
+    /** In the background: an Endless run on hold banks its coins so far. True when coins were paid. */
+    fun bankRunSoFar(): Boolean = !autopilotEnabled && menu.progress.goals.bankSoFar(game)
+
+    /** In the background: the stage run on hold is kept, to play on from its checkpoint after the app is killed (#246). */
+    fun keepRunOnHold() {
+        val m = menu
+        m.progress.resume = ResumeRules.keep(
+            game, inRun = m.inRun(m.screen), demo = autopilotEnabled, void = m.progress.goals.isVoid(game),
+            tutorialFirstRun = ResumeRules.tutorialFirstRun(game.stageId, coaching = tutorial != null, tutorialDone = m.settings.tutorialDone),
+        )
+    }
+
+    /** A cold start: the run kept on hold plays on from its checkpoint, on its pause menu. True when it is back. */
+    fun resumeHeldRun(): Boolean {
+        val m = menu
+        val point = m.progress.resume ?: return false
+        m.progress.resume = null
+        replay = null
+        onProgress()
+        val (tier, had) = m.featherRun(point.stageId)
+        val g = Game.resume(point, assist = assist, powerUps = m.progress.upgrades.powerUps(), featherTier = tier, feathersHad = had, bird = m.chosenBird)
+            ?: return false
+        if (!m.resumeHeldRun(g)) return false
+        game = g
+        practice = null
+        practiceNote = null
+        tutorial = null
+        renderer.event = m.eventNow()?.event
+        autopilot.reset()
+        renderer.reset()
+        renderer.theme = themeFor(g.stageId)
+        resetTouch()
+        syncPractice()
+        return true
+    }
+
+    // ------------------------------------------------------------------ ticks
+
+    private fun tick(nowMs: Long) {
+        try {
+            tickGame(nowMs)
+        } finally {
+            syncSkip()
+        }
+    }
+
+    private fun tickGame(nowMs: Long) {
+        steppedLastTick = false
+        val fromTouch = touch.poll(nowMs, game.lastHeld)
+        renderer.onMenuTick()
+        val m = menu
+        m.tick()
+        m.progress.goals.tickToasts(GoalsLayout.toastShown(m.screen, m.tutorialOn))
+        if (countdownFinger != NO_FINGER && m.running) {
+            tracked = countdownFinger
+            countdownFinger = NO_FINGER
+            touch.onDown(countdownX, countdownY, nowMs)
+        }
+        if (m.running) touch.onCountdownEnded()
+        if (!m.running) return
+        if (practiceNoteTicks > 0 && --practiceNoteTicks == 0) practiceNote = null
+        val tut = activeTutorial()
+        if (tut != null && !tut.accept(fromTouch, touch.heldAtPoll)) return
+        val input = replayed() ?: if (autopilotEnabled) autopilot.decide(game) else fromTouch
+        if (gameSpeed < 100) game.markSlowed()
+        game.step(input)
+        ticks++
+        tut?.check(game)
+        renderer.onTick(game, null)
+        steppedLastTick = true
+        val session = practice
+        if (session != null && game.practice && session.died(game)) {
+            playFromFlag(session.retry(afterDeath = true))
+            return
+        }
+        val r = game.result
+        if (GameEvent.FINISHED in game.events && r != null) {
+            resetTouch()
+            if (tutorial != null && !autopilotEnabled) endTutorial(m)
+            tutorial = null
+            m.tutorialOn = false
+            m.finishedRun(game, demo = autopilotEnabled, practiceDeaths = practice?.takeIf { game.practice }?.deaths ?: 0)
+            m.progress.resume = null
+            onProgress()
+        }
+        if (game.mode == Mode.ENDLESS && game.phase == Phase.GAME_OVER && GameEvent.DIED in game.events) {
+            m.progress.recordEndless(game.best)
+            onProgress()
+        }
+        if (!autopilotEnabled && m.progress.goals.record(game.events, game, m.progress)) onProgress()
+    }
+
+    /** Whether the bird was held on the last tick (tests). */
+    val lastHeld: Boolean get() = game.lastHeld
+
+    companion object {
+        private const val NO_FINGER = Long.MIN_VALUE
+
+        /** The bars' colour on the menus (the title's dusk). */
+        private val TITLE_BAR = Color.rgb(60, 52, 90)
+
+        /** A menu for a fresh install with [progressText] and [settingsText] as saved (null: none yet). */
+        fun menuFrom(progressText: String?, settingsText: String?, today: () -> kotlinx.datetime.LocalDate = { Dates.today() }, nanoTime: () -> Long = { 0L }): Menu {
+            val progress = Progress.decode(progressText)
+            val settings = Settings.decode(settingsText, hasProgress = progress.totalStars() > 0)
+            return Menu(com.jaypetez.byrdman.core.Content.default, progress, settings, clock = today, nanoTime = nanoTime)
+        }
+
+    }
+}

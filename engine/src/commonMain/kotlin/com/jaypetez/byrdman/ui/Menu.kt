@@ -843,6 +843,11 @@ class Menu(
         return true
     }
 
+    /** Tests and the iOS app's frame-time runs (#33, TEST_HOOKS builds only): straight onto [stageId]'s run, past the menus and locks. */
+    fun playForTest(stageId: String) {
+        screen = Screen.Playing(stageId)
+    }
+
     /** [resumeHeldRun]'s check and screen, by stage id: back on [stageId]'s pause menu, or false. */
     internal fun resumeHeldRun(stageId: String): Boolean {
         val stage = content.stages.firstOrNull { it.id == stageId } ?: return false
