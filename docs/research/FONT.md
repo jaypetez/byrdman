@@ -20,7 +20,9 @@ What was checked, from the font files themselves (licence strings in the TTF `na
 - Source: the author's release as distributed on DaFont, <https://www.dafont.com/pixel-operator.font>
   (download `https://dl.dafont.com/dl/?f=pixel_operator`). The page's update log says the licence
   became CC0 1.0 with release 2018.10.04-1; older copies elsewhere (onlinewebfonts, fontlibrary.org)
-  list the 2016 release under OFL 1.1 or GPL. We use only the 2018 files below.
+  list the 2016 release under OFL 1.1 or GPL, and DaFont's own category label reads "Public domain / GPL /
+  OFL". That label is a site tag: the author note, the update log, the TTF `name` table and `LICENSE.txt`
+  all say CC0 1.0 for 2018.10.04-1. We use only the 2018 files below.
 - Version: `2018.10.04-1` (TTF `name` ID 5 and ID 3, `PixelOperator:FontForge:2018.10.04-1`).
 - `name` table, every face (IDs 13 and 14): `Creative Commons Zero (CC0) 1.0`,
   `https://creativecommons.org/licenses/zero/1.0/`. ID 0 (copyright) says the font is released by
@@ -87,6 +89,9 @@ into any of these needs a second font in the same atlas, or new glyphs drawn for
 ## Sources
 
 - DaFont, Pixel Operator: <https://www.dafont.com/pixel-operator.font> (update log, licence note, download).
-- Font Library, Pixel Operator: <https://fontlibrary.org/en/font/pixel-operator> (older release, other licence labels).
+- Font Library, Pixel Operator: <https://fontlibrary.org/en/font/pixel-operator> (older release; on 2026-12-10 the page showed no licence text, so its label is unverified).
+- The author's own repository, notabug.org/HarvettFox96/ttf-pixeloperator, returned 404 on 2026-12-10, and the
+  author's site (tilde.club/~harvettfox96) has no font page. The embedded `name` strings, `LICENSE.txt` and the
+  SHA-256 pins above are the record.
 - Creative Commons, CC0 1.0: <https://creativecommons.org/publicdomain/zero/1.0/>.
 - Issue #31 (owner decision comment, 2026-12-09) for the candidate table.

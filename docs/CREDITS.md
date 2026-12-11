@@ -2,7 +2,7 @@
 
 The third-party art, music and sound packs below are **CC0** (public domain dedication): no
 attribution is required, but it is given gladly. The game's font, Pixel Operator, is CC0 too; the one font
-used only for store graphics (Roboto, under Fonts) is under the Apache License 2.0. The CC0 note is for those packs only: Byrdman's own
+used only for store graphics (Roboto, under Fonts) is under the Apache License 2.0. The CC0 note covers those packs and Pixel Operator only: Byrdman's own
 pixel art (listed under Art) is the game's own and is not CC0. The open-source code libraries the
 game ships are listed, with their licences, on the in-game licences page (`androidApp/src/main/assets/licences.txt`,
 Settings > ABOUT > OPEN-SOURCE LICENCES). Thank you all.
@@ -40,8 +40,8 @@ Settings > ABOUT > OPEN-SOURCE LICENCES). Thank you all.
   googlefonts/roboto's `roboto-unhinted.zip` release asset (https://github.com/googlefonts/roboto/releases/tag/v2.138).
   Used only for the "Byrdman" title on the Play feature graphic (`store/graphics/feature-1024x500.png`);
   the file and its licence are in `store/graphics/tools/fonts/` (`Roboto-Bold.ttf`,
-  `store/graphics/tools/fonts/LICENSE-Roboto.txt`). The app ships no system font: in the game, text
-  is drawn in Pixel Operator (above).
+  `store/graphics/tools/fonts/LICENSE-Roboto.txt`). The app ships no font file: Pixel Operator is baked into the engine
+  as glyph data, and no system font draws text.
 
 ## Music
 
