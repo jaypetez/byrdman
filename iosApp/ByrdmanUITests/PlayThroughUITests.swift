@@ -28,20 +28,25 @@ final class PlayThroughUITests: XCTestCase {
         (try? app.otherElements["status"].firstMatch.snapshot())?.label ?? "none"
     }
 
-    /// Polls the status line until [ok] holds or [timeout] passes; fails with the last status seen.
+    /// Polls the status line until [ok] holds or [timeout] passes; fails with the last status seen and the app's
+    /// state. Fails at once if the app is no longer running (a crash shouldn't look like a slow wait).
     @discardableResult
     private func waitUntil(_ what: String, timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line,
                            _ ok: (String) -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         var last = "none"
         repeat {
+            if app.state == .notRunning {
+                XCTFail("the app stopped while waiting for \(what); state: notRunning; last status: \(last)", file: file, line: line)
+                return false
+            }
             last = status
             if ok(last) { return true }
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         } while Date() < deadline
         last = status
         if ok(last) { return true }
-        XCTFail("never saw \(what) in \(Int(timeout))s; status: \(last)", file: file, line: line)
+        XCTFail("never saw \(what) in \(Int(timeout))s; app state: \(app.state.rawValue); status: \(last)", file: file, line: line)
         return false
     }
 
@@ -66,9 +71,26 @@ final class PlayThroughUITests: XCTestCase {
         return (w, h)
     }
 
+    /// The game's band (`band=l,t,w,h` in the status), or nil.
+    private func band(_ s: String) -> (l: Int, t: Int, w: Int, h: Int)? {
+        guard let r = s.range(of: "band=") else { return nil }
+        let n = s[r.upperBound...].prefix { $0.isNumber || $0 == "," || $0 == "-" }.split(separator: ",").compactMap { Int($0) }
+        guard n.count == 4 else { return nil }
+        return (n[0], n[1], n[2], n[3])
+    }
+
     /// Turns the device to [o] only if it isn't already, then waits for the app's window to take that shape.
+    /// The setter itself records a failure when the simulator doesn't confirm the turn in time (#63), even when the
+    /// turn then happens; that one is expected (non-strict), and the window-shape poll below is the real check.
     private func turn(_ o: UIDeviceOrientation, file: StaticString = #filePath, line: UInt = #line) {
-        if XCUIDevice.shared.orientation != o { XCUIDevice.shared.orientation = o }
+        if XCUIDevice.shared.orientation != o {
+            let stop = continueAfterFailure
+            continueAfterFailure = true
+            XCTExpectFailure("the simulator may not confirm a turn in time (#63)", strict: false) {
+                XCUIDevice.shared.orientation = o
+            }
+            continueAfterFailure = stop
+        }
         let tall = o.isPortrait
         waitUntil(tall ? "a tall window" : "a wide window", timeout: 30, file: file, line: line) { s in
             guard let w = self.window(s) else { return false }
@@ -114,11 +136,11 @@ final class PlayThroughUITests: XCTestCase {
         sleep(2)
         shot("run-fill")
         // The game's view resized under it: 21:9, then 3:1 (bars at the sides), then back.
-        for (k, name) in ["run-21x9", "run-3x1", "run-fill-again"].enumerated() {
+        for name in ["run-21x9", "run-3x1", "run-fill-again"] {
             app.buttons["hook:aspect"].firstMatch.tap()
             sleep(2)
             shot(name)
-            expect("screen=Playing stage=1-2", "runs=1")  // the same run after each resize
+            waitUntil("the same run after \(name)", timeout: 5) { $0.contains("screen=Playing stage=1-2") && $0.contains("runs=1") }
         }
         if isPad {
             // An iPad turned upright: a tall window (4:3 band, bars above and below), mid-run.
@@ -138,13 +160,17 @@ final class PlayThroughUITests: XCTestCase {
     }
 
     func testA21x9WindowLaysOutTheTitle() {
-        // 21:9 at launch: the game's view is a 21:9 band of the window, the rest black. The band is sized by the
-        // app (-aspect), so this holds in any orientation: no device turn, no wait on a rotation (#63).
+        // 21:9 at launch: the game's view is a 21:9 band of the window, the rest black. The app sizes that view
+        // (-aspect), so this holds in any orientation, and the test deliberately runs in whatever orientation the
+        // device is in (the boot one, as the first test): no turn, no wait on a rotation (#63).
         launch(["-aspect", "2.3333"])
         waitFor("screen=Title", timeout: 30)
-        waitFor("band=0,0,", timeout: 10)
+        // The game's window (the view) is 21:9, and the title fills all of it: band = 0,0 and the window's size.
+        waitUntil("a 21:9 window filled by the band", timeout: 10) { s in
+            guard let w = self.window(s), let b = self.band(s) else { return false }
+            return abs(Double(w.w) / Double(w.h) - 2.3333) < 0.02 && b.l == 0 && b.t == 0 && abs(b.w - w.w) <= 1 && abs(b.h - w.h) <= 1
+        }
         shot("title-21x9")
-        expect("band=0,0,")
     }
 
     func testFullAndTallWindowsLayOutTheMap() {
@@ -162,12 +188,15 @@ final class PlayThroughUITests: XCTestCase {
             waitUntil("a tall window with bars on the map", timeout: 5) { s in
                 s.contains("screen=WorldMap") && s.contains("band=") && !s.contains("band=0,0,")
             }
+            // Leave the device as the other tests expect it.
+            turn(.landscapeLeft)
         }
     }
 
     func testLosingFocusPausesTheRun() {
         launch(["-stage", "1-2"], speed: 1)
         waitFor("screen=Playing stage=1-2 paused=0", timeout: 30)
+        turn(.landscapeLeft)
         sleep(2)
         XCUIDevice.shared.press(.home)
         sleep(2)
