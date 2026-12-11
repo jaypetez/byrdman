@@ -205,9 +205,10 @@ jobs:
       - name: Build for testing (Debug, with the test hooks)
         if: steps.paths.outputs.run == 'true'
         run: |
+          # Ad-hoc signed ("-", no certificate): StoreKitTest serves no products to an unsigned app (#35).
           set -o pipefail
           xcodebuild build-for-testing -project iosApp/Byrdman.xcodeproj -scheme Byrdman -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO | tail -n 60
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO | tail -n 60
       - name: Golden frames and UI tests on the iPhone, the 11-inch and the 13-inch iPad
         if: steps.paths.outputs.run == 'true'
         run: |
@@ -225,7 +226,7 @@ jobs:
             echo "::group::$d ($udid)"
             xcodebuild test-without-building -project iosApp/Byrdman.xcodeproj -scheme Byrdman \
               -destination "id=$udid" -derivedDataPath build/dd -resultBundlePath "build/results/$d.xcresult" \
-              CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'Test (Case|Suite)|error|failed|passed|Executed|\*\*' | tail -n 80 || true
+              CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO 2>&1 | grep -E 'Test (Case|Suite)|error|failed|passed|Executed|\*\*' | tail -n 80 || true
             if ! xcrun xcresulttool get test-results summary --path "build/results/$d.xcresult" > "build/results/$d-summary.json"; then status=1; fi
             cat "build/results/$d-summary.json" | head -c 4000; echo
             result=$(jq -r '.result' "build/results/$d-summary.json" 2>/dev/null || echo unknown)
