@@ -8,7 +8,8 @@ final class KeyboardUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        XCUIDevice.shared.orientation = .landscapeLeft
+        // Only when needed: the other tests leave it landscape, and setting it again can time out on the iPhone.
+        if XCUIDevice.shared.orientation != .landscapeLeft { XCUIDevice.shared.orientation = .landscapeLeft }
         app = XCUIApplication()
     }
 

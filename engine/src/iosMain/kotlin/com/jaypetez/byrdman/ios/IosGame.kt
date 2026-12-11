@@ -148,11 +148,28 @@ class IosGame(private val clock: BootClock) {
     // Keyboards and controllers (#37). Which key does what is shared with Android (GameKeys, KeyRouter).
 
     /**
-     * A hardware keyboard key, by its HID usage (GCKeyCode's and UIKey.keyCode's raw value), went down or
-     * up. GCKeyboard and UIKit's presses may both report one key: it counts once. True when the game used it.
+     * A GCKeyboard is connected (the app sets it on GCKeyboard's connect and disconnect): its key handler is
+     * then the keyboard's one path, and UIKit's presses for the game's keys are only kept from the responder
+     * chain. Both report every key, and not in step: a quick press can come down and up through one before
+     * the other reports its down, so taking both would make one press two (Esc would pause and unpause).
      */
-    fun keyboardKey(usage: Int, down: Boolean): Boolean {
+    var gcKeyboard = false
+
+    private var gcKeys = 0
+    private var uiKeys = 0
+
+    /**
+     * A hardware keyboard key, by its HID usage (GCKeyCode's and UIKey.keyCode's raw value), went down or
+     * up, from GCKeyboard or ([fromUIKit]) UIKit's presses. True when the game used it.
+     */
+    fun keyboardKey(usage: Int, down: Boolean, fromUIKit: Boolean): Boolean {
         val key = HidKeys.keyFor(usage) ?: return false
+        if (fromUIKit) {
+            if (down) uiKeys++
+            if (gcKeyboard) return true
+        } else if (down) {
+            gcKeys++
+        }
         return host.keyboardKey(key, down)
     }
 
@@ -215,7 +232,7 @@ class IosGame(private val clock: BootClock) {
         return "screen=$name stage=$stage paused=${if (paused) 1 else 0} runs=${host.runsStarted} ticks=${host.ticks} " +
             "window=${host.windowWidth}x${host.windowHeight} band=${host.bandLeft.toInt()},${host.bandTop.toInt()},${host.bandWidth.toInt()},${host.bandHeight.toInt()} scale=${host.bandScale} " +
             "jumps=${host.jumpsSeen} slides=${host.slidesSeen} throws=${host.throwsSeen} hidden=${if (host.touchButtonsHidden) 1 else 0} " +
-            "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()}"
+            "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()} kb=${if (gcKeyboard) "gc" else "ui"} gcKeys=$gcKeys uiKeys=$uiKeys"
     }
 
     private var buttons: List<Button> = emptyList()

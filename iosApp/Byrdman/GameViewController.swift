@@ -245,8 +245,8 @@ final class GameViewController: UIViewController {
 
     // MARK: - Keys (#37)
 
-    // A hardware keyboard's keys also come through UIKit (GCKeyboard reports them too, in Controllers; the
-    // shared code counts a key reported by both once). Keys the game doesn't use go on up the chain.
+    // A hardware keyboard's keys also come through UIKit. GCKeyboard (Controllers) reports them too, and is the
+    // one used while it is connected; these are then only kept from the chain. Keys the game doesn't use go on up it.
     override var canBecomeFirstResponder: Bool { true }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -262,7 +262,7 @@ final class GameViewController: UIViewController {
                 rest.insert(p)
                 continue
             }
-            _ = game.keyboardKey(usage: usage, down: down)
+            _ = game.keyboardKey(usage: usage, down: down, fromUIKit: true)
         }
         return rest
     }

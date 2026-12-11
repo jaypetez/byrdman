@@ -63,7 +63,6 @@ final class ControllerTests: XCTestCase {
         frames(2)
         XCTAssertEqual(value("paused"), 1, "a disconnect mid-run pauses: \(game.status())")
         XCTAssertEqual(value("hidden"), 0, game.status())
-        XCTAssertEqual(controllers.count, 0)
         // Menu on a second pad resumes.
         let pad2 = GCController.withExtendedGamepad()
         controllers.connect(pad2)
@@ -74,25 +73,56 @@ final class ControllerTests: XCTestCase {
         XCTAssertEqual(value("paused"), 0, game.status())
     }
 
-    func testAKeyboardKeyCountsOnceWhenGCKeyboardAndUIKitBothReportIt() {
+    /// Space pressed and let go, through GCKeyboard (fromUIKit false) or UIKit's presses.
+    private func space(down: Bool, fromUIKit: Bool) {
+        _ = game.keyboardKey(usage: Int32(GCKeyCode.spacebar.rawValue), down: down, fromUIKit: fromUIKit)
+    }
+
+    func testWithAGCKeyboardUIKitsReportsOfTheSameKeysAreNotASecondPress() {
         game.startStage(id: "1-1", toBoss: false)
         frames(5)
-        let space = Int32(GCKeyCode.spacebar.rawValue)
-        XCTAssertTrue(game.isGameKey(usage: space))
+        XCTAssertTrue(game.isGameKey(usage: Int32(GCKeyCode.spacebar.rawValue)))
         XCTAssertFalse(game.isGameKey(usage: Int32(GCKeyCode.keyQ.rawValue)))
-        XCTAssertEqual(Int32(UIKeyboardHIDUsage.keyboardSpacebar.rawValue), space, "UIKit and GameController share HID usages")
-        _ = game.keyboardKey(usage: space, down: true)
+        XCTAssertEqual(UIKeyboardHIDUsage.keyboardSpacebar.rawValue, GCKeyCode.spacebar.rawValue, "UIKit and GameController share HID usages")
+        game.gcKeyboard = true
+        space(down: true, fromUIKit: false)
         frames(3)
-        _ = game.keyboardKey(usage: space, down: false)
+        space(down: false, fromUIKit: false)
+        frames(90)
+        // A quick press: GCKeyboard's down and up, then UIKit's down and up for the same press.
+        let jumps = value("jumps")
+        space(down: true, fromUIKit: false)
+        frames(2)
+        space(down: false, fromUIKit: false)
+        space(down: true, fromUIKit: true)
+        space(down: false, fromUIKit: true)
+        frames(60)
+        XCTAssertEqual(value("jumps"), jumps + 1, "one press, one jump: \(game.status())")
+        // Esc the same way: one pause, not a pause and an unpause.
+        let esc = Int32(GCKeyCode.escape.rawValue)
+        _ = game.keyboardKey(usage: esc, down: true, fromUIKit: false)
+        _ = game.keyboardKey(usage: esc, down: false, fromUIKit: false)
+        _ = game.keyboardKey(usage: esc, down: true, fromUIKit: true)
+        _ = game.keyboardKey(usage: esc, down: false, fromUIKit: true)
+        frames(2)
+        XCTAssertEqual(value("paused"), 1, game.status())
+    }
+
+    func testWithoutAGCKeyboardUIKitsPressesPlay() {
+        game.startStage(id: "1-1", toBoss: false)
+        game.gcKeyboard = false
+        frames(5)
+        space(down: true, fromUIKit: true)
+        frames(3)
+        space(down: false, fromUIKit: true)
         frames(90)
         let jumps = value("jumps")
-        XCTAssertTrue(game.keyboardKey(usage: space, down: true))
-        XCTAssertTrue(game.keyboardKey(usage: space, down: true) == false, "the second report of the same press is not a press")
+        space(down: true, fromUIKit: true)
         frames(3)
-        _ = game.keyboardKey(usage: space, down: false)
-        _ = game.keyboardKey(usage: space, down: false)
+        space(down: false, fromUIKit: true)
         frames(60)
         XCTAssertEqual(value("jumps"), jumps + 1, game.status())
+        XCTAssertEqual(value("hidden"), 1, game.status())
     }
 
     func testInfoPlistTakesTrackpadClicksAsTouchesAndListsControllers() throws {

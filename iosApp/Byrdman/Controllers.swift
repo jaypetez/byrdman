@@ -9,7 +9,8 @@ import ByrdmanEngine
 ///   the left stick. Each connected pad gets a slot; its buttons and D-pad are one source and its stick another,
 ///   so the D-pad's up and the stick's up never let go of each other's jump.
 /// - Keyboards: `GCKeyboard.coalesced`, by HID usage (the game's map of usages is shared: `HidKeys`). UIKit's
-///   presses report the same keys (`GameViewController.pressesBegan`); the shared code counts a key once.
+///   presses report the same keys (`GameViewController.pressesBegan`); they are used only while no GCKeyboard
+///   is connected (`IosGame.gcKeyboard`).
 /// - Connect and disconnect: a pad or keyboard disconnecting mid-run pauses the run.
 ///
 /// The handlers run on the main queue (GameController's default), where the game is called.
@@ -31,7 +32,9 @@ final class Controllers {
             if let k = n.object as? GCKeyboard { self?.connectKeyboard(k) }
         })
         observers.append(center.addObserver(forName: .GCKeyboardDidDisconnect, object: nil, queue: .main) { [weak self] _ in
-            self?.game.keyboardLost()
+            guard let self else { return }
+            self.game.gcKeyboard = GCKeyboard.coalesced != nil
+            self.game.keyboardLost()
         })
         // Already connected before the app started.
         for c in GCController.controllers() { connect(c) }
@@ -78,8 +81,11 @@ final class Controllers {
     private func connectKeyboard(_ k: GCKeyboard) {
         k.handlerQueue = .main
         let game = self.game
-        k.keyboardInput?.keyChangedHandler = { _, _, code, pressed in
-            _ = game.keyboardKey(usage: Int32(truncatingIfNeeded: code.rawValue), down: pressed)
+        guard let input = k.keyboardInput else { return }
+        input.keyChangedHandler = { _, _, code, pressed in
+            _ = game.keyboardKey(usage: Int32(truncatingIfNeeded: code.rawValue), down: pressed, fromUIKit: false)
         }
+        // From now on GCKeyboard is the keyboard's one path (UIKit reports the same keys, out of step).
+        game.gcKeyboard = true
     }
 }
