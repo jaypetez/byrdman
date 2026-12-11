@@ -148,12 +148,20 @@ class IosGame(private val clock: BootClock) {
     // Keyboards and controllers (#37). Which key does what is shared with Android (GameKeys, KeyRouter).
 
     /**
-     * A GCKeyboard is connected (the app sets it on GCKeyboard's connect and disconnect): its key handler is
-     * then the keyboard's one path, and UIKit's presses for the game's keys are only kept from the responder
-     * chain. Both report every key, and not in step: a quick press can come down and up through one before
-     * the other reports its down, so taking both would make one press two (Esc would pause and unpause).
+     * A GCKeyboard is connected (the app sets it on GCKeyboard's connect and disconnect). Once its key handler
+     * has reported a key, it is the keyboard's one path and UIKit's presses for the game's keys are only kept
+     * from the responder chain: both report every key, out of step (a quick press can come down and up through
+     * one before the other reports its down), so taking both would make one press two. Until it has, UIKit's
+     * presses play: a GCKeyboard can be connected and still report nothing (the simulator under XCUITest's
+     * typeKey: CI saw gcKeys=0, uiKeys=1).
      */
     var gcKeyboard = false
+        set(v) {
+            field = v
+            if (!v) gcDelivered = false
+        }
+
+    private var gcDelivered = false
 
     private var gcKeys = 0
     private var uiKeys = 0
@@ -166,9 +174,10 @@ class IosGame(private val clock: BootClock) {
         val key = HidKeys.keyFor(usage) ?: return false
         if (fromUIKit) {
             if (down) uiKeys++
-            if (gcKeyboard) return true
-        } else if (down) {
-            gcKeys++
+            if (gcDelivered) return true
+        } else {
+            if (down) gcKeys++
+            gcDelivered = true
         }
         return host.keyboardKey(key, down)
     }
@@ -232,7 +241,7 @@ class IosGame(private val clock: BootClock) {
         return "screen=$name stage=$stage paused=${if (paused) 1 else 0} runs=${host.runsStarted} ticks=${host.ticks} " +
             "window=${host.windowWidth}x${host.windowHeight} band=${host.bandLeft.toInt()},${host.bandTop.toInt()},${host.bandWidth.toInt()},${host.bandHeight.toInt()} scale=${host.bandScale} " +
             "jumps=${host.jumpsSeen} slides=${host.slidesSeen} throws=${host.throwsSeen} hidden=${if (host.touchButtonsHidden) 1 else 0} " +
-            "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()} kb=${if (gcKeyboard) "gc" else "ui"} gcKeys=$gcKeys uiKeys=$uiKeys"
+            "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()} kb=${if (gcDelivered) "gc" else if (gcKeyboard) "gc-silent" else "ui"} gcKeys=$gcKeys uiKeys=$uiKeys"
     }
 
     private var buttons: List<Button> = emptyList()

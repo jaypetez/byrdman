@@ -258,13 +258,29 @@ final class GameViewController: UIViewController {
         var rest = Set<UIPress>()
         for p in presses {
             let usage = Int32(truncatingIfNeeded: p.key?.keyCode.rawValue ?? 0)
-            guard p.key != nil, game.isGameKey(usage: usage) else {
+            // Esc is the key command's (below): UIKit keeps it from pressesBegan on the simulator.
+            guard p.key != nil, game.isGameKey(usage: usage), usage != Self.escape else {
                 rest.insert(p)
                 continue
             }
             _ = game.keyboardKey(usage: usage, down: down, fromUIKit: true)
         }
         return rest
+    }
+
+    private static let escape = Int32(UIKeyboardHIDUsage.keyboardEscape.rawValue)
+
+    // Esc as a key command, ahead of the system's own use of it. CI saw Space reach pressesBegan under
+    // typeKey but never Esc. A key command has no release: it is one press, down and up.
+    override var keyCommands: [UIKeyCommand]? {
+        let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapeCommand))
+        esc.wantsPriorityOverSystemBehavior = true
+        return [esc]
+    }
+
+    @objc private func escapeCommand() {
+        _ = game.keyboardKey(usage: Self.escape, down: true, fromUIKit: true)
+        _ = game.keyboardKey(usage: Self.escape, down: false, fromUIKit: true)
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {

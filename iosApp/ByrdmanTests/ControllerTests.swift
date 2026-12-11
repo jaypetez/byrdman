@@ -108,9 +108,9 @@ final class ControllerTests: XCTestCase {
         XCTAssertEqual(value("paused"), 1, game.status())
     }
 
-    func testWithoutAGCKeyboardUIKitsPressesPlay() {
+    func testUIKitsPressesPlayUntilAGCKeyboardReportsAKey() {
         game.startStage(id: "1-1", toBoss: false)
-        game.gcKeyboard = false
+        game.gcKeyboard = true // connected but silent, as the simulator under typeKey
         frames(5)
         space(down: true, fromUIKit: true)
         frames(3)
