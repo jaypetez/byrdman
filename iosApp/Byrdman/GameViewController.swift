@@ -258,10 +258,15 @@ final class GameViewController: UIViewController {
         var rest = Set<UIPress>()
         for p in presses {
             let usage = Int32(truncatingIfNeeded: p.key?.keyCode.rawValue ?? 0)
-            // Esc is the key command's (below): UIKit keeps it from pressesBegan on the simulator.
-            guard p.key != nil, game.isGameKey(usage: usage), usage != Self.escape else {
+            guard p.key != nil, game.isGameKey(usage: usage) else {
                 rest.insert(p)
                 continue
+            }
+            if usage == Self.escape {
+                game.noteEscape(byCommand: false)
+                // The key command had this press already (it can come first): keep it from the chain only.
+                if CACurrentMediaTime() - lastEscapeCommand < 0.5 { continue }
+                if down { lastEscapePress = CACurrentMediaTime() }
             }
             _ = game.keyboardKey(usage: usage, down: down, fromUIKit: true)
         }
@@ -269,9 +274,12 @@ final class GameViewController: UIViewController {
     }
 
     private static let escape = Int32(UIKeyboardHIDUsage.keyboardEscape.rawValue)
+    private var lastEscapePress: CFTimeInterval = -10
+    private var lastEscapeCommand: CFTimeInterval = -10
 
-    // Esc as a key command, ahead of the system's own use of it. CI saw Space reach pressesBegan under
-    // typeKey but never Esc. A key command has no release: it is one press, down and up.
+    // Esc also as a key command, ahead of the system's own use of it, in case UIKit keeps it from
+    // pressesBegan. When pressesBegan had it (just now), the command does nothing: one press is one back.
+    // A key command has no release: it is one press, down and up.
     override var keyCommands: [UIKeyCommand]? {
         let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapeCommand))
         esc.wantsPriorityOverSystemBehavior = true
@@ -279,6 +287,9 @@ final class GameViewController: UIViewController {
     }
 
     @objc private func escapeCommand() {
+        game.noteEscape(byCommand: true)
+        if CACurrentMediaTime() - lastEscapePress < 0.5 { return }
+        lastEscapeCommand = CACurrentMediaTime()
         _ = game.keyboardKey(usage: Self.escape, down: true, fromUIKit: true)
         _ = game.keyboardKey(usage: Self.escape, down: false, fromUIKit: true)
     }

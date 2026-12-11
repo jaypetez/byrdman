@@ -165,6 +165,13 @@ class IosGame(private val clock: BootClock) {
 
     private var gcKeys = 0
     private var uiKeys = 0
+    private var escPresses = 0
+    private var escCommands = 0
+
+    /** UIKit reported Esc, through its presses or ([byCommand]) the app's Esc key command (the status counts them). */
+    fun noteEscape(byCommand: Boolean) {
+        if (byCommand) escCommands++ else escPresses++
+    }
 
     /**
      * A hardware keyboard key, by its HID usage (GCKeyCode's and UIKey.keyCode's raw value), went down or
@@ -241,7 +248,7 @@ class IosGame(private val clock: BootClock) {
         return "screen=$name stage=$stage paused=${if (paused) 1 else 0} runs=${host.runsStarted} ticks=${host.ticks} " +
             "window=${host.windowWidth}x${host.windowHeight} band=${host.bandLeft.toInt()},${host.bandTop.toInt()},${host.bandWidth.toInt()},${host.bandHeight.toInt()} scale=${host.bandScale} " +
             "jumps=${host.jumpsSeen} slides=${host.slidesSeen} throws=${host.throwsSeen} hidden=${if (host.touchButtonsHidden) 1 else 0} " +
-            "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()} kb=${if (gcDelivered) "gc" else if (gcKeyboard) "gc-silent" else "ui"} gcKeys=$gcKeys uiKeys=$uiKeys"
+            "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()} kb=${if (gcDelivered) "gc" else if (gcKeyboard) "gc-silent" else "ui"} gcKeys=$gcKeys uiKeys=$uiKeys escPresses=$escPresses escCommands=$escCommands"
     }
 
     private var buttons: List<Button> = emptyList()

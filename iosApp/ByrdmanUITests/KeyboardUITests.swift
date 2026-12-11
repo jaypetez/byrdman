@@ -13,26 +13,52 @@ final class KeyboardUITests: XCTestCase {
         app = XCUIApplication()
     }
 
-    private var status: String { app.otherElements["status"].firstMatch.label }
-
-    private func waitFor(_ text: String, timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
-        let status = app.otherElements["status"].firstMatch
-        let e = expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: status)
-        let r = XCTWaiter().wait(for: [e], timeout: timeout)
-        XCTAssertEqual(r, .completed, "never saw \(text); status: \(status.exists ? status.label : "none")", file: file, line: line)
+    /// One fresh snapshot of the status line ("none" while the app is swapping the element: it rebuilds it every
+    /// few frames while a run ticks, #63). Never asserted on alone: the waits below poll it.
+    private var status: String {
+        (try? app.otherElements["status"].firstMatch.snapshot())?.label ?? "none"
     }
 
-    private func value(_ key: String) -> Int {
-        let s = status
-        guard let r = s.range(of: " " + key + "=") else { return -1 }
-        return Int(s[r.upperBound...].prefix { $0.isNumber }) ?? -1
+    /// Polls the status line until [ok] holds or [timeout] passes; fails with the last status seen (#63's pattern).
+    @discardableResult
+    private func waitUntil(_ what: String, timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line,
+                           _ ok: (String) -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        var last = "none"
+        repeat {
+            last = status
+            if ok(last) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        } while Date() < deadline
+        last = status
+        if ok(last) { return true }
+        XCTFail("never saw \(what) in \(Int(timeout))s; status: \(last)", file: file, line: line)
+        return false
+    }
+
+    private func waitFor(_ text: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        waitUntil(text, timeout: timeout, file: file, line: line) { $0.contains(text) }
+    }
+
+    private static func value(_ key: String, in s: String) -> Int? {
+        guard let r = s.range(of: " " + key + "=") else { return nil }
+        return Int(s[r.upperBound...].prefix { $0.isNumber })
+    }
+
+    /// The status's number [key], read from a status that has it (polled briefly).
+    private func value(_ key: String, file: StaticString = #filePath, line: UInt = #line) -> Int {
+        var v = -1
+        waitUntil("\(key)=", timeout: 5, file: file, line: line) { s in
+            guard let n = Self.value(key, in: s) else { return false }
+            v = n
+            return true
+        }
+        return v
     }
 
     /// Waits until the status's number [key] is at least [atLeast].
     private func waitFor(_ key: String, atLeast: Int, timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while value(key) < atLeast && Date() < deadline { usleep(200_000) }
-        XCTAssertGreaterThanOrEqual(value(key), atLeast, "\(key); status: \(status)", file: file, line: line)
+        waitUntil("\(key) >= \(atLeast)", timeout: timeout, file: file, line: line) { s in (Self.value(key, in: s) ?? -1) >= atLeast }
     }
 
     private func shot(_ name: String) {
@@ -50,7 +76,7 @@ final class KeyboardUITests: XCTestCase {
         app.launch()
         waitFor("screen=Playing stage=1-1 paused=0", timeout: 30)
         sleep(1)
-        XCTAssertEqual(value("hidden"), 0, status)
+        waitFor("hidden=0")
         shot("keys-before")
 
         // Space: the first tap starts the run, and the touch buttons hide.
@@ -81,7 +107,7 @@ final class KeyboardUITests: XCTestCase {
         // Esc pauses; the pause menu shows its buttons.
         key(.escape)
         waitFor("paused=1", timeout: 10)
-        XCTAssertGreaterThan(value("drawn"), 0, status)
+        waitFor("drawn", atLeast: 1, timeout: 5)
         shot("keys-paused")
         // Esc again resumes (after the countdown the run goes on) with the buttons still hidden.
         key(.escape)
@@ -95,13 +121,19 @@ final class KeyboardUITests: XCTestCase {
             key(i % 3 == 2 ? XCUIKeyboardKey.downArrow.rawValue : XCUIKeyboardKey.space.rawValue)
             sleep(1)
         }
-        XCTAssertTrue(status.contains("screen=Playing stage=1-1") || status.contains("screen=Results stage=1-1"), status)
-        XCTAssertGreaterThan(value("ticks"), ticks, "the run went on: \(status)")
-        XCTAssertTrue(status.contains("runs=1"), "the same run: \(status)")
+        waitUntil("the same run, gone on", timeout: 5) { s in
+            (s.contains("screen=Playing stage=1-1") || s.contains("screen=Results stage=1-1")) && s.contains("runs=1") &&
+                (Self.value("ticks", in: s) ?? -1) > ticks
+        }
         shot("keys-later")
 
         // A touch brings the touch buttons back.
-        if status.contains("screen=Playing") {
+        var playing = false
+        waitUntil("a status", timeout: 5) { s in
+            playing = s.contains("screen=Playing")
+            return s != "none"
+        }
+        if playing {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
             waitFor("hidden=0", timeout: 10)
             shot("keys-touched")
