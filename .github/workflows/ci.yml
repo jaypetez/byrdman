@@ -159,6 +159,10 @@ jobs:
       # Pinned: the Xcode the job selects, the iOS major its simulators run, and XcodeGen (with its checksum).
       XCODE_APP: /Applications/Xcode_26.6.app
       IOS_MAJOR: "26"
+      # StoreKitTest (#35) runs on this runtime: on iOS 26.5 a command-line test run never hands the
+      # .storekit file to storekitd, so SKTestSession serves no products (FB22237318,
+      # developer.apple.com/forums/thread/826971; 26.2 reported working). Move on when Apple fixes it.
+      STOREKIT_IOS: "26-2"
       XCODEGEN_VERSION: 2.49.0
       XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
     steps:
@@ -209,23 +213,28 @@ jobs:
           set -o pipefail
           xcodebuild build-for-testing -project iosApp/Byrdman.xcodeproj -scheme Byrdman -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO | tail -n 60
-      - name: Golden frames and UI tests on the iPhone, the 11-inch and the 13-inch iPad
+      - name: Golden frames and UI tests on the iPhone, the 11-inch and the 13-inch iPad; StoreKit tests
         if: steps.paths.outputs.run == 'true'
         run: |
           mkdir -p build/results
           status=0
           # Every test in the two bundles must run and pass, none skipped: a dropped bundle fails here.
-          expected=$(grep -ho 'func test[A-Za-z0-9_]*' iosApp/ByrdmanTests/*.swift iosApp/ByrdmanUITests/*.swift | wc -l | tr -d ' ')
-          echo "expected tests per device: $expected"
-          for d in iphone ipad11 ipad13; do
+          # The StoreKitTest cases (#35) run once, on the storekit iPhone ($STOREKIT_IOS), and are left out
+          # of the other three; the two counts still add up to every test.
+          all=$(grep -ho 'func test[A-Za-z0-9_]*' iosApp/ByrdmanTests/*.swift iosApp/ByrdmanUITests/*.swift | wc -l | tr -d ' ')
+          sk=$(grep -ho 'func test[A-Za-z0-9_]*' iosApp/ByrdmanTests/StoreKitStoreTests.swift | wc -l | tr -d ' ')
+          echo "expected tests: $((all - sk)) per device, $sk StoreKit tests on the storekit iPhone"
+          for d in iphone ipad11 ipad13 storekit; do
+            pick=(-skip-testing:ByrdmanTests/StoreKitStoreTests); expected=$((all - sk))
             case $d in
               iphone) udid='${{ steps.sims.outputs.iphone }}' ;;
               ipad11) udid='${{ steps.sims.outputs.ipad11 }}' ;;
               ipad13) udid='${{ steps.sims.outputs.ipad13 }}' ;;
+              storekit) udid='${{ steps.sims.outputs.storekit }}'; pick=(-only-testing:ByrdmanTests/StoreKitStoreTests); expected=$sk ;;
             esac
             echo "::group::$d ($udid)"
             xcodebuild test-without-building -project iosApp/Byrdman.xcodeproj -scheme Byrdman \
-              -destination "id=$udid" -derivedDataPath build/dd -resultBundlePath "build/results/$d.xcresult" \
+              -destination "id=$udid" -derivedDataPath build/dd -resultBundlePath "build/results/$d.xcresult" "${pick[@]}" \
               CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO 2>&1 | grep -E 'Test (Case|Suite)|error|failed|passed|Executed|\*\*' | tail -n 80 || true
             if ! xcrun xcresulttool get test-results summary --path "build/results/$d.xcresult" > "build/results/$d-summary.json"; then status=1; fi
             cat "build/results/$d-summary.json" | head -c 4000; echo
