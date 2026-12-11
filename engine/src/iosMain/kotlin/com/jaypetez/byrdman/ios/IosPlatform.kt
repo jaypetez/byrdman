@@ -43,9 +43,9 @@ import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
 import platform.Foundation.stringWithContentsOfFile
 import platform.Foundation.writeToFile
-import platform.darwin.mach_continuous_time
-import platform.darwin.mach_timebase_info
-import platform.darwin.mach_timebase_info_data_t
+import platform.posix.mach_continuous_time
+import platform.posix.mach_timebase_info
+import platform.posix.mach_timebase_info_data_t
 
 /** The clocks the iOS app uses (#33): time since boot, counting sleep (`mach_continuous_time`). */
 internal object IosClock {
