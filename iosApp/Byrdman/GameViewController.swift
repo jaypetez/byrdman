@@ -82,6 +82,10 @@ final class GameViewController: UIViewController {
     private var lastTimestamp: CFTimeInterval = 0
     private var frames = 0
     let stats = FrameStats()
+    /// Sound and haptics (#36): what the engine's cues ask for, played after each step.
+    private(set) var audio: GameAudio?
+    private var haptics: GameHaptics?
+    private let trackNames = IosSounds.shared.tracks
 
     #if DEBUG || TEST_HOOKS
     private let readout = UILabel()
@@ -125,6 +129,12 @@ final class GameViewController: UIViewController {
         layer.pixelFormat = r.colorFormat
         layer.framebufferOnly = true
         layer.isOpaque = true
+
+        let a = GameAudio()
+        // A call or an alarm: the run waits on its pause menu, as when the app loses focus.
+        a.onInterrupted = { [weak self] in self?.game.resignedActive() }
+        audio = a
+        haptics = GameHaptics(view: gameView)
 
         #if DEBUG || TEST_HOOKS
         readout.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
@@ -187,6 +197,7 @@ final class GameViewController: UIViewController {
         game.step(nanos: Int64(link.timestamp * 1_000_000_000), width: Int32(w), height: Int32(h), scale: Float(scale),
                   safeLeft: Float(insets.left * scale), safeTop: Float(insets.top * scale),
                   safeRight: Float(insets.right * scale), safeBottom: Float(insets.bottom * scale))
+        playCues(dt: lastTimestamp > 0 ? link.timestamp - lastTimestamp : 0)
         renderer.present(game.gpu, layer: gameView.metalLayer)
         let cpuMs = (CACurrentMediaTime() - t0) * 1000
         let intervalMs = lastTimestamp > 0 ? (link.timestamp - lastTimestamp) * 1000 : 0
@@ -203,6 +214,22 @@ final class GameViewController: UIViewController {
         if frames % 6 == 0 && timingStage == nil { updateAccessibility(scale: scale) }
         timingTick()
         #endif
+    }
+
+    /// The frame's music, effects and buzz, as the engine chose them (#36); then they are cleared.
+    private func playCues(dt: Double) {
+        if let audio {
+            let t = Int(game.musicTrack)
+            audio.update(dt: dt, track: t >= 0 && t < trackNames.count ? trackNames[t] : nil,
+                         musicVolume: game.musicVolume, sfxVolume: game.sfxVolume)
+            let n = Int(game.soundCount)
+            for i in 0..<n { audio.play(game.sound(i: Int32(i))) }
+        }
+        let buzz = game.buzz
+        if buzz != 0 { haptics?.play(buzz) }
+        game.clearCues()
+        // Ready for the next buzz while a run is on (a prepared generator stays ready for a few seconds).
+        if frames % 90 == 0 && game.playing { haptics?.prepare() }
     }
 
     // MARK: - Touches
@@ -258,11 +285,13 @@ final class GameViewController: UIViewController {
     func becameActive() {
         link?.isPaused = false
         lastTimestamp = 0
+        audio?.resume()
     }
 
     func enteredBackground() {
         game.enteredBackground()
         link?.isPaused = true
+        audio?.suspend()
     }
 
     // MARK: - Test hooks

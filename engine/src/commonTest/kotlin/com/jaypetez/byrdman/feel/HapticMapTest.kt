@@ -1,15 +1,13 @@
-package com.jaypetez.byrdman
+package com.jaypetez.byrdman.feel
 
 import com.jaypetez.byrdman.core.GameEvent
-import com.jaypetez.byrdman.feel.Buzz
-import com.jaypetez.byrdman.feel.HapticMap
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import com.jaypetez.byrdman.testing.assertEquals
+import com.jaypetez.byrdman.testing.assertNull
+import kotlin.test.Test
 
 class HapticMapTest {
     @Test
-    fun `big moments buzz, and the strongest one wins a tick`() {
+    fun `big moments buzz and the strongest one wins a tick`() {
         assertEquals(Buzz.MEDIUM, HapticMap.buzzFor(listOf(GameEvent.HURT)))
         assertEquals(Buzz.HEAVY, HapticMap.buzzFor(listOf(GameEvent.HURT, GameEvent.DIED)))
         assertEquals(Buzz.LIGHT, HapticMap.buzzFor(listOf(GameEvent.BOSS_HIT, GameEvent.COIN)))

@@ -5,6 +5,8 @@ import com.jaypetez.byrdman.GameRenderer
 import com.jaypetez.byrdman.MenuTaps
 import com.jaypetez.byrdman.TouchInput
 import com.jaypetez.byrdman.art.TileArt
+import com.jaypetez.byrdman.audio.SoundMap
+import com.jaypetez.byrdman.audio.Track
 import com.jaypetez.byrdman.core.Assist
 import com.jaypetez.byrdman.core.Autopilot
 import com.jaypetez.byrdman.core.Input
@@ -43,7 +45,8 @@ import com.jaypetez.byrdman.ui.Viewport
  *
  * It follows Android's `GameView` rule for rule (the same menu taps, run starts, tutorial, practice
  * flags, results, saves on the same events), so both phones play the same game; what it leaves out
- * is platform work still to come on iOS: sound and haptics (#36), ghosts' files, the store (#35).
+ * is platform work still to come on iOS: ghosts' files, the store (#35). Sound and haptics (#36) are
+ * chosen here as Android's GameView chooses them ([cues], [music]); the app only plays them.
  *
  * The frame is laid out from the window's size every frame: 4:3 to 21:9 fills the window; a taller
  * window shows the game in a 4:3 band with bars above and below, a wider one in a 21:9 band with bars
@@ -60,6 +63,9 @@ class GameHost(images: ImageLoader, val menu: Menu) {
 
     /** The frame's draw list: the game laid out in its band, then the bars. */
     val canvas = Canvas()
+
+    /** The effects and the buzz asked for since the shell last took them (#36). */
+    val cues = HostCues().also { it.hapticsOn = menu.settings.haptics }
 
     /** The autopilot plays (tests and the frame-time runs; the menus still work). */
     var autopilotEnabled = false
@@ -263,6 +269,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         renderer.eventDecor = s.eventDecor
         gameSpeed = s.gameSpeed
         assist = Assist(extraHearts = s.extraHearts, slowed = s.gameSpeed < 100)
+        cues.hapticsOn = s.haptics
         lastSettings = s
     }
 
@@ -441,7 +448,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
 
     private fun press(m: Menu, before: Screen, id: String) {
         if (id.startsWith(Menu.HINT)) {
-            ButtonText.tapSound(id)
+            ButtonText.tapSound(id)?.let(cues::addSound)
             return
         }
         val s = m.screen
@@ -476,6 +483,8 @@ class GameHost(images: ImageLoader, val menu: Menu) {
             game.voidRecord()
             onProgressReset()
         }
+        // After any new settings, so turning effects off is silent and turning them on clicks (as on Android).
+        cues.addSound(SoundMap.CLICK)
         touch.reset()
         val session = practice
         val practiceOutcome = if (session != null && s is Screen.Playing && s.practice && game.practice &&
@@ -723,6 +732,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         if (gameSpeed < 100) game.markSlowed()
         game.step(input)
         ticks++
+        cues.addTick(game.events, game.phase)
         tut?.check(game)
         renderer.onTick(game, null)
         steppedLastTick = true
@@ -747,6 +757,42 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         }
         if (!autopilotEnabled && m.progress.goals.record(game.events, game, m.progress)) onProgress()
     }
+
+    // ------------------------------------------------------------------ sound (#36)
+
+    private var musicScreen: Screen? = null
+    private var musicGame: Game? = null
+    private var musicBoss = false
+    private var musicPhase: Phase? = null
+    private var musicFinal = false
+    private var musicTrack: Track? = null
+
+    /**
+     * The music for what is on screen now ([SoundMap.musicFor], as Android's GameView asks each frame).
+     * Worked out again only when what it depends on changed, so asking every frame allocates nothing.
+     */
+    fun music(): Track? {
+        val s = menu.screen
+        val g = game
+        val boss = g.boss != null
+        val phase = g.phase
+        val final = SoundMap.finalPhase(g)
+        if (s !== musicScreen || g !== musicGame || boss != musicBoss || phase != musicPhase || final != musicFinal) {
+            musicScreen = s
+            musicGame = g
+            musicBoss = boss
+            musicPhase = phase
+            musicFinal = final
+            musicTrack = SoundMap.musicFor(s, g.mode, g.stageId, boss, phase, final)
+        }
+        return musicTrack
+    }
+
+    /** Music volume now, 0..1 ([SoundMap.musicVolume]). */
+    val musicVolume: Float get() = SoundMap.musicVolume(lastSettings, menu.phoneSilent())
+
+    /** Effects volume now, 0..1 ([SoundMap.sfxVolume]). */
+    val sfxVolume: Float get() = SoundMap.sfxVolume(lastSettings, menu.phoneSilent())
 
     /** Whether the bird was held on the last tick (tests). */
     val lastHeld: Boolean get() = game.lastHeld

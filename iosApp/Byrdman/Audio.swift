@@ -1,0 +1,368 @@
+import AVFoundation
+
+/// The music's crossfade (#36), as Android's AudioPlayer fades: each track playing is a voice whose level
+/// (0...1) moves toward its target, linearly, by `seconds` for the whole way. A new track fades in while the
+/// old one fades out; going back to a track still fading out fades that one back in; a voice faded right
+/// out is let go. Pure, so the tests check it without sound.
+struct Crossfade {
+    /// Android's FADE_MS.
+    static let seconds: Double = 0.6
+
+    struct Voice: Equatable {
+        var track: String
+        var level: Float
+        var target: Float
+    }
+
+    private(set) var voices: [Voice] = []
+
+    /// The track wanted now (nil: none).
+    var current: String? { voices.last(where: { $0.target > 0 })?.track }
+
+    /// [track] is wanted now (nil: silence). True when it needs a new voice (the caller opens its file).
+    mutating func want(_ track: String?) -> Bool {
+        if current == track { return false }
+        for i in voices.indices where voices[i].target > 0 { voices[i].target = 0 }
+        guard let track else { return false }
+        if let i = voices.lastIndex(where: { $0.track == track }) {
+            var v = voices.remove(at: i)
+            v.target = 1
+            voices.append(v)
+            return false
+        }
+        voices.append(Voice(track: track, level: 0, target: 1))
+        return true
+    }
+
+    /// The levels [dt] seconds on. Returns the tracks that faded right out (the caller lets them go).
+    mutating func step(_ dt: Double) -> [String] {
+        let move = Float(max(0, dt) / Crossfade.seconds)
+        var gone: [String] = []
+        for i in voices.indices {
+            let v = voices[i]
+            voices[i].level = v.level < v.target ? min(v.target, v.level + move) : max(v.target, v.level - move)
+        }
+        voices.removeAll { v in
+            if v.target == 0 && v.level == 0 { gone.append(v.track); return true }
+            return false
+        }
+        return gone
+    }
+
+    /// Nothing can be heard: the voices fading out are let go at once (Android drops them too). Returns them.
+    mutating func dropFading() -> [String] {
+        let gone = voices.filter { $0.target == 0 }.map(\.track)
+        voices.removeAll { $0.target == 0 }
+        return gone
+    }
+
+    /// [track]'s file couldn't be opened: forget it.
+    mutating func remove(_ track: String) {
+        voices.removeAll { $0.track == track }
+    }
+
+    func level(_ track: String) -> Float { voices.first(where: { $0.track == track })?.level ?? 0 }
+}
+
+/// The game's sound on iOS (#36), playing what the shared engine chose ([IosGame]'s cues and music): effects
+/// preloaded into memory and played on a small pool of player nodes (low latency), and music streamed from
+/// its file, each track looping with no gap and crossfading as on Android.
+///
+/// Gapless: a track's file is scheduled twice, back to back, on its player node; as one pass is used up the
+/// next is scheduled behind the one playing, so two are always queued and the node goes from the last sample
+/// to the first with nothing in between. The music files are lossless CAF (scripts/convert-audio.sh): they
+/// hold exactly the Ogg's samples, with no encoder priming to make a gap at the loop point (#158).
+///
+/// The audio session is `.ambient`: the silent switch mutes the game, and other apps' audio keeps playing.
+/// An interruption (a call, an alarm) pauses the game and the sound; the sound comes back after it. Called
+/// from the main thread only.
+final class GameAudio {
+    let engine: AVAudioEngine
+    private let bundle: Bundle
+    /// The app: the shared audio session, its notifications, and the engine started on demand. Tests render
+    /// offline instead (manual rendering), with no session.
+    private let live: Bool
+
+    private var effects: [String: AVAudioPCMBuffer] = [:]
+    private var effectNodes: [AVAudioPlayerNode] = []
+    private var nextEffect = 0
+    private let effectFormat: AVAudioFormat
+
+    private var fade = Crossfade()
+    private var music: [String: MusicPlayer] = [:]
+    private var musicVolume: Float = 0
+    private var sfxVolume: Float = 0
+
+    private var suspended = false
+    private var interrupted = false
+    private var lastStartTry: CFTimeInterval = -10
+    private var observers: [NSObjectProtocol] = []
+
+    /// Effects started (tests).
+    private(set) var effectsPlayed = 0
+
+    /// Called when an interruption begins (a call): the game pauses its run.
+    var onInterrupted: (() -> Void)?
+
+    /// One track's player: its file, scheduled pass after pass on its node.
+    final class MusicPlayer {
+        let node = AVAudioPlayerNode()
+        let track: String
+        let file: AVAudioFile
+        /// Passes scheduled and not yet used up.
+        var queued = 0
+        /// Passes used up (a loop point crossed each time but the first).
+        var passes = 0
+        /// Bumped when the node's queue is thrown away, so callbacks from before are ignored.
+        var generation = 0
+        init(track: String, file: AVAudioFile) {
+            self.track = track
+            self.file = file
+        }
+    }
+
+    static let maxEffects = 8
+
+    init(bundle: Bundle = .main, engine: AVAudioEngine = AVAudioEngine(), live: Bool = true) {
+        self.bundle = bundle
+        self.engine = engine
+        self.live = live
+        effectFormat = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+        if live { setUpSession() }
+        loadEffects()
+        for _ in 0..<GameAudio.maxEffects {
+            let n = AVAudioPlayerNode()
+            engine.attach(n)
+            engine.connect(n, to: engine.mainMixerNode, format: effectFormat)
+            effectNodes.append(n)
+        }
+        engine.prepare()
+    }
+
+    deinit {
+        for o in observers { NotificationCenter.default.removeObserver(o) }
+    }
+
+    // MARK: - Files
+
+    func url(effect id: String) -> URL? {
+        bundle.url(forResource: id, withExtension: IosSounds.shared.EXTENSION, subdirectory: IosSounds.shared.EFFECTS_DIR)
+    }
+
+    func url(track name: String) -> URL? {
+        bundle.url(forResource: name, withExtension: IosSounds.shared.EXTENSION, subdirectory: IosSounds.shared.MUSIC_DIR)
+    }
+
+    private func loadEffects() {
+        for id in IosSounds.shared.effects {
+            guard let url = url(effect: id) else { NSLog("byrdman-audio: no effect %@", id); continue }
+            do {
+                let f = try AVAudioFile(forReading: url)
+                guard let raw = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)) else { continue }
+                try f.read(into: raw)
+                if let b = conformed(raw) { effects[id] = b }
+            } catch {
+                NSLog("byrdman-audio: can't load %@: %@", id, String(describing: error))
+            }
+        }
+    }
+
+    /// [b] in the effect nodes' format (mono, 44.1 kHz): as it is when it already is, else converted.
+    private func conformed(_ b: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        if b.format == effectFormat { return b }
+        guard let conv = AVAudioConverter(from: b.format, to: effectFormat) else { return nil }
+        let ratio = effectFormat.sampleRate / b.format.sampleRate
+        guard let out = AVAudioPCMBuffer(pcmFormat: effectFormat, frameCapacity: AVAudioFrameCount(Double(b.frameLength) * ratio) + 64) else { return nil }
+        var given = false
+        var err: NSError?
+        conv.convert(to: out, error: &err) { _, status in
+            if given { status.pointee = .endOfStream; return nil }
+            given = true
+            status.pointee = .haveData
+            return b
+        }
+        return err == nil ? out : nil
+    }
+
+    /// How many effects are loaded and ready (tests).
+    var effectsLoaded: Int { effects.count }
+
+    // MARK: - Each frame
+
+    /// Plays effect [id] once, at the effects volume (nothing while silent, suspended or interrupted).
+    func play(_ id: String) {
+        guard sfxVolume > 0, !suspended, !interrupted, let buffer = effects[id], ensureRunning() else { return }
+        let node = effectNodes[nextEffect]
+        nextEffect = (nextEffect + 1) % effectNodes.count
+        node.stop()
+        node.volume = sfxVolume
+        node.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+        node.play()
+        effectsPlayed += 1
+    }
+
+    /// The frame's state, [dt] seconds after the last: the track wanted (nil: none) and the volumes (0...1).
+    /// Set the effects volume before playing the frame's effects.
+    func update(dt: Double, track: String?, musicVolume mv: Float, sfxVolume sv: Float) {
+        sfxVolume = sv
+        if fade.want(track), let track {
+            if let p = open(track) {
+                music[track] = p
+            } else {
+                fade.remove(track)
+            }
+        }
+        musicVolume = (suspended || interrupted) ? 0 : mv
+        if musicVolume > 0 {
+            for t in fade.step(dt) { close(t) }
+            guard ensureRunning() else { return }
+            for v in fade.voices {
+                guard let p = music[v.track] else { continue }
+                p.node.volume = v.level * musicVolume
+                if !p.node.isPlaying { p.node.play() }
+            }
+        } else {
+            // Silent music costs nothing: paused, and what was fading out let go.
+            for t in fade.dropFading() { close(t) }
+            for p in music.values where p.node.isPlaying { p.node.pause() }
+        }
+    }
+
+    /// The track playing now and its level (tests).
+    var currentTrack: String? { fade.current }
+    func level(_ track: String) -> Float { fade.level(track) }
+    func player(_ track: String) -> MusicPlayer? { music[track] }
+
+    // MARK: - Music players
+
+    private func open(_ track: String) -> MusicPlayer? {
+        guard let url = url(track: track) else { NSLog("byrdman-audio: no track %@", track); return nil }
+        do {
+            let p = MusicPlayer(track: track, file: try AVAudioFile(forReading: url))
+            engine.attach(p.node)
+            engine.connect(p.node, to: engine.mainMixerNode, format: p.file.processingFormat)
+            p.node.volume = 0
+            queue(p)
+            return p
+        } catch {
+            NSLog("byrdman-audio: can't open %@: %@", track, String(describing: error))
+            return nil
+        }
+    }
+
+    /// Keeps two passes of [p]'s file queued on its node.
+    private func queue(_ p: MusicPlayer) {
+        let frames = AVAudioFrameCount(p.file.length)
+        guard frames > 0 else { return }
+        while p.queued < 2 {
+            p.queued += 1
+            let generation = p.generation
+            p.node.scheduleSegment(p.file, startingFrame: 0, frameCount: frames, at: nil,
+                                   completionCallbackType: .dataConsumed) { [weak self, weak p] _ in
+                DispatchQueue.main.async { [weak self, weak p] in
+                    guard let self = self, let p = p, p.generation == generation, self.music[p.track] === p else { return }
+                    p.queued -= 1
+                    p.passes += 1
+                    self.queue(p)
+                }
+            }
+        }
+    }
+
+    /// Throws [p]'s queue away and starts it again from the top (after the engine was stopped under it).
+    private func requeue(_ p: MusicPlayer) {
+        p.generation += 1
+        p.node.stop()
+        p.queued = 0
+        queue(p)
+    }
+
+    private func close(_ track: String) {
+        guard let p = music.removeValue(forKey: track) else { return }
+        p.generation += 1
+        p.node.stop()
+        engine.detach(p.node)
+    }
+
+    /// Starts the engine if it isn't running. A failure (no audio route) is tried again at most once a second.
+    @discardableResult
+    private func ensureRunning() -> Bool {
+        if engine.isRunning { return true }
+        if live {
+            let now = CACurrentMediaTime()
+            if now - lastStartTry < 1 { return false }
+            lastStartTry = now
+        }
+        do {
+            try engine.start()
+            return true
+        } catch {
+            NSLog("byrdman-audio: the engine didn't start: %@", String(describing: error))
+            return false
+        }
+    }
+
+    // MARK: - The app's life
+
+    /// The app went to the background: the engine pauses (its queues are kept).
+    func suspend() {
+        suspended = true
+        for p in music.values where p.node.isPlaying { p.node.pause() }
+        if engine.isRunning { engine.pause() }
+    }
+
+    /// The app is back in front: the next frame starts the sound again.
+    func resume() {
+        suspended = false
+        if live { try? AVAudioSession.sharedInstance().setActive(true) }
+        lastStartTry = -10
+    }
+
+    private func setUpSession() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            // Ambient: muted by the silent switch, mixed with other apps' audio, never taking it over.
+            try session.setCategory(.ambient, mode: .default, options: [])
+            try session.setActive(true)
+        } catch {
+            NSLog("byrdman-audio: session: %@", String(describing: error))
+        }
+        let nc = NotificationCenter.default
+        observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] n in
+            guard let self, let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            switch type {
+            case .began: self.interruptionBegan()
+            case .ended: self.interruptionEnded()
+            @unknown default: break
+            }
+        })
+        // The route or the hardware's format changed (headphones, a Bluetooth speaker): the engine stopped.
+        observers.append(nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            self?.restartAfterStop()
+        })
+        observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
+            try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [])
+            self?.restartAfterStop()
+        })
+    }
+
+    func interruptionBegan() {
+        interrupted = true
+        for p in music.values where p.node.isPlaying { p.node.pause() }
+        onInterrupted?()
+    }
+
+    func interruptionEnded() {
+        interrupted = false
+        if live { try? AVAudioSession.sharedInstance().setActive(true) }
+        restartAfterStop()
+    }
+
+    /// The engine was stopped under us: every track starts its queue again, and the next frame plays on.
+    private func restartAfterStop() {
+        for p in music.values { requeue(p) }
+        for n in effectNodes { n.stop() }
+        lastStartTry = -10
+    }
+}

@@ -35,6 +35,10 @@ enum class Track(val file: String) {
     BOSS_KING("audio/music/boss_final.ogg"),
     /** His phase 3: the same piece's second version, faster. It takes over at the phase-3 stagger. */
     BOSS_KING_FINAL("audio/music/boss_final2.ogg"),
+    ;
+
+    /** The file's name without its folder or extension ("boss_final"): iOS plays `audio/music/<stem>.caf` (#36). */
+    val stem: String get() = file.substringAfterLast('/').substringBeforeLast('.')
 }
 
 /**
@@ -173,7 +177,10 @@ object SoundMap {
     }
 
     fun musicFor(screen: Screen?, game: Game): Track? =
-        musicFor(screen, game.mode, game.stageId, game.boss != null, game.phase, game.phaseReached > 0 && game.phaseReached == Motion.CROW_KING.phases.size - 1)
+        musicFor(screen, game.mode, game.stageId, game.boss != null, game.phase, finalPhase(game))
+
+    /** Whether [game] has reached the Crow King's last phase ([Track.BOSS_KING_FINAL]'s cue). */
+    fun finalPhase(game: Game): Boolean = game.phaseReached > 0 && game.phaseReached == Motion.CROW_KING.phases.size - 1
 
     /** Music volume, 0..1: zero when music is off, or the phone is on silent and that should quiet us. */
     fun musicVolume(s: Settings, phoneSilent: Boolean): Float = volume(s.music, s.musicVolume, s, phoneSilent)

@@ -6,6 +6,8 @@ import com.jaypetez.byrdman.draw.JvmImages
 import com.jaypetez.byrdman.draw.gpu.GpuAtlas
 import com.jaypetez.byrdman.draw.gpu.GpuBuilder
 import com.jaypetez.byrdman.draw.gpu.GpuSoftware
+import com.jaypetez.byrdman.audio.SoundMap
+import com.jaypetez.byrdman.audio.Track
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Progress
@@ -182,5 +184,72 @@ class GameHostTest {
         val img = GpuSoftware(w, ht, b.atlas).apply { run(b.frame) }.image()
         for (y in 0 until ht step 9) for (x in 0 until w step 9) assertEquals(255, img.getRGB(x, y) ushr 24, "($x, $y) uncovered")
         assertTrue(img.getRGB(w / 2, 5) != img.getRGB(w / 2, ht / 2), "a bar above the band")
+    }
+
+    // ------------------------------------------------------------------ sound and haptics (#36)
+
+    /** The effects waiting, then cleared, as the app takes them after a frame. */
+    private fun takeSounds(h: GameHost): List<String> = (0 until h.cues.soundCount).map { h.cues.sound(it) }.also { h.cues.clear() }
+
+    @Test
+    fun aMenuTapClicksAndARunsTicksPlayTheirEffects() {
+        val h = host()
+        h.autopilotEnabled = true
+        frame(h)
+        h.cues.clear()
+        tap(h, "play")
+        assertEquals(listOf(SoundMap.CLICK), takeSounds(h))
+        tap(h, "stage:1-1")
+        // The tap's click comes first; the run's first tick may already have sounded.
+        assertEquals(SoundMap.CLICK, takeSounds(h).first())
+        val heard = HashSet<String>()
+        playUntil(h, 60 * 60 * 3) {
+            heard += takeSounds(h)
+            h.menu.screen is Screen.Results
+        }
+        heard += takeSounds(h)
+        // The autopilot jumps and collects coins on its way, and the stage clears.
+        assertTrue("jump" in heard && "coin" in heard && SoundMap.STAGE_CLEAR in heard, "$heard")
+        assertTrue(heard.all { it in SoundMap.ALL_SFX }, "$heard")
+    }
+
+    @Test
+    fun theMusicFollowsTheScreenAsOnAndroid() {
+        val h = host()
+        frame(h)
+        assertEquals(Track.TITLE, h.music())
+        h.pressId("play")
+        assertEquals(Track.TITLE, h.music())
+        h.startStage("2-1")
+        frame(h)
+        assertEquals(Track.FOREST, h.music())
+        assertEquals(SoundMap.musicFor(h.menu.screen, h.game), h.music())
+        h.startStage("10-5", toBoss = true)
+        frame(h)
+        assertEquals(Track.BOSS_KING, h.music())
+    }
+
+    @Test
+    fun theSettingsSilenceEffectsMusicAndHaptics() {
+        val h = host()
+        assertEquals(Settings().musicVolume / 100f, h.musicVolume, 1e-4f)
+        assertTrue(h.sfxVolume > 0f)
+        h.autopilotEnabled = true
+        h.startStage("1-1")
+        var buzzed = false
+        playUntil(h, 60 * 60 * 3) {
+            buzzed = buzzed || h.cues.buzz != null
+            h.menu.screen is Screen.Results
+        }
+        assertTrue(buzzed || h.cues.buzz != null, "the stage clear buzzes")
+        h.applySettings(Settings(tutorialDone = true, music = false, sfx = false, haptics = false))
+        assertEquals(0f, h.musicVolume)
+        assertEquals(0f, h.sfxVolume)
+        assertEquals(null, h.cues.buzz, "turning vibration off drops the buzz waiting")
+        h.startStage("1-1")
+        playUntil(h, 60 * 60 * 3) {
+            assertEquals(null, h.cues.buzz)
+            h.menu.screen is Screen.Results
+        }
     }
 }

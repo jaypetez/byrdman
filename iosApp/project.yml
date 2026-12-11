@@ -28,10 +28,24 @@ targets:
     supportedDestinations: [iOS]
     sources:
       - path: Byrdman
-      # The pictures and the licences: Android's assets folder, as it is.
+      # The pictures and the licences: Android's assets folder, as it is. Its Ogg sounds are removed from
+      # the built app again below (iOS can't play them); the app plays the CAF files made from them.
       - path: ../androidApp/src/main/assets
         type: folder
         buildPhase: resources
+      # The sounds for iOS (#36): made from the Ogg files by scripts/convert-audio.sh, not committed.
+      - path: build/audio
+        type: folder
+        buildPhase: resources
+        optional: true
+    preBuildScripts:
+      - name: Convert the sounds (Ogg to CAF)
+        basedOnDependencyAnalysis: false
+        script: bash "$SRCROOT/scripts/convert-audio.sh" "$SRCROOT/build/audio"
+    postBuildScripts:
+      - name: Drop the Ogg sounds from the bundle
+        basedOnDependencyAnalysis: false
+        script: rm -rf "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/assets/audio"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jaypetez.byrdman
@@ -56,6 +70,10 @@ targets:
       - path: ByrdmanTests
       # The reference backend's golden frames (#30), compared with what Metal draws.
       - path: ../engine/src/jvmTest/resources/golden
+        type: folder
+        buildPhase: resources
+      # The Ogg sounds (#36): each converted file must hold exactly its Ogg's samples (AudioTests).
+      - path: ../androidApp/src/main/assets/audio
         type: folder
         buildPhase: resources
     dependencies:
