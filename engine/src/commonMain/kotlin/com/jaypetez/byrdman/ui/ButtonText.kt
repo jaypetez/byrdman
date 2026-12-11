@@ -60,17 +60,24 @@ object ButtonText {
     /** True when [a] and [b] sit in one row: the same top and bottom. */
     fun sameRow(a: Button, b: Button) = abs(a.top - b.top) < 0.5f && abs(a.bottom - b.bottom) < 0.5f
 
+    /** True when [a] and [b] are sized as one: one row, or both keys of the grown-up check's keypad (#31). */
+    fun sameGroup(a: Button, b: Button) = sameRow(a, b) || (a.id.startsWith(GATE_KEY) && b.id.startsWith(GATE_KEY))
+
+    /** The grown-up check's keys' id prefix ([ParentGate.id]): its two rows of identical keys share one size. */
+    private const val GATE_KEY = "gate:"
+
     /**
      * Issue #162: the label size of plain button [b] among [all] the buttons on its screen: the
-     * smallest [fitSize] of the plain buttons in its row, so a row of tabs or buttons shares one
-     * text size (CONTROLS no smaller than AUDIO), and every label keeps [PAD] clear of its sides.
+     * smallest [fitSize] of the plain buttons in its group ([sameGroup]), so a row of tabs or buttons shares
+     * one text size (CONTROLS no smaller than AUDIO), the keypad's 1 to 5 no smaller than its 6 to 0, and
+     * every label keeps [PAD] clear of its sides.
      * [labelOf] is the text a button shows. Nothing is allocated (it runs every frame).
      */
     fun rowSize(b: Button, all: List<Button>, u: Float, labelOf: (Button) -> String, measure: TextMeasure, scale: Float = 1f): Float {
         var size = fitSize(b, u, labelOf(b), measure, scale)
         for (i in all.indices) {
             val o = all[i]
-            if (o === b || !plain(o) || !sameRow(o, b)) continue
+            if (o === b || !plain(o) || !sameGroup(o, b)) continue
             size = minOf(size, fitSize(o, u, labelOf(o), measure, scale))
         }
         return size

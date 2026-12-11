@@ -60,11 +60,20 @@ object TextFit {
      * [size] pixels made bigger by [scale] (the player's text size) on a screen whose unit is [u]
      * pixels: body text grows (to at most [BODY_MAX_UNITS]), titles keep their size, and nothing
      * is under [MIN_UNITS].
+     *
+     * Text is drawn in whole pixel-font steps (#31), and a 15% gain rounds back to NORMAL's step for most
+     * body sizes (2.8 to 3.6 units at 720 px all draw x2). So a bigger size is also at least whole steps
+     * above NORMAL's: one at LARGE, two at LARGEST, never past the body cap's own step.
      */
     fun scaled(size: Float, scale: Float, u: Float): Float {
         val body = BODY_MAX_UNITS * u
-        val grown = if (size >= body) size else minOf(size * scale, body)
-        return maxOf(grown, PixelFont.atLeast(MIN_UNITS * u))
+        val floor = PixelFont.atLeast(MIN_UNITS * u)
+        if (size >= body || scale <= 1f) return maxOf(size, floor)
+        val grown = maxOf(minOf(size * scale, body), floor)
+        val normal = PixelFont.scaleOf(maxOf(size, floor))
+        val steps = if (scale >= TextSize.LARGEST.scale - 0.001f) 2 else 1
+        val step = minOf(normal + steps, maxOf(normal, PixelFont.scaleOf(body)))
+        return maxOf(grown, PixelFont.sizeOf(step))
     }
 
     /**
@@ -111,6 +120,37 @@ object TextFit {
             return Fit(cut(a, two, room, measure), cut(b, two, room, measure), two, true, measure(a, two) > room * 1.001f || measure(b, two) > room * 1.001f)
         }
         return Fit(cut(label, floor, room, measure), null, floor, true, true)
+    }
+
+    /**
+     * As [fit], but a line that [fit] would shrink to a smaller step (on one line, or two split near the middle) is split onto two lines
+     * instead (at the space that makes the wider half narrowest) when the two fit [room] at a bigger step
+     * (#31 review: the grown-up check's explanation, shrunk back to NORMAL's step at LARGEST on 20:9).
+     */
+    fun fitTwo(label: String, size: Float, room: Float, min: Float, measure: TextMeasure): Fit {
+        val one = fit(label, size, room, min, measure)
+        if (!one.shrunk || one.cut) return one
+        var split = -1
+        var best = Float.MAX_VALUE
+        for (i in label.indices) {
+            if (label[i] != ' ') continue
+            val widest = maxOf(measure(label.substring(0, i), size), measure(label.substring(i + 1), size))
+            if (widest < best) {
+                best = widest
+                split = i
+            }
+        }
+        if (split <= 0) return one
+        val a = label.substring(0, split)
+        val b = label.substring(split + 1)
+        val floor = PixelFont.atLeast(min)
+        var two = size
+        repeat(4) {
+            val widest = maxOf(measure(a, two), measure(b, two))
+            if (widest > room && two > floor) two = size(two, widest, room, min)
+        }
+        if (maxOf(measure(a, two), measure(b, two)) > room * 1.001f || PixelFont.scaleOf(two) <= PixelFont.scaleOf(one.size)) return one
+        return Fit(a, b, two, true, false)
     }
 
     /**

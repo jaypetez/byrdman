@@ -61,11 +61,37 @@ class AccessibilityTest {
     @Test
     fun `bigger text grows body lines not titles and never past the body cap - 146`() {
         val u = 10f
-        assertEquals(3.5f * u * TextSize.LARGE.scale, TextFit.scaled(3.5f * u, TextSize.LARGE.scale, u), 0.01f)
-        assertEquals(3.5f * u * TextSize.LARGEST.scale, TextFit.scaled(3.5f * u, TextSize.LARGEST.scale, u), 0.01f)
+        val step = { s: Float -> com.jaypetez.byrdman.draw.PixelFont.scaleOf(s) }
+        assertTrue(step(TextFit.scaled(3.5f * u, TextSize.LARGE.scale, u)) > step(TextFit.scaled(3.5f * u, 1f, u)))
+        assertTrue(step(TextFit.scaled(3.5f * u, TextSize.LARGEST.scale, u)) > step(TextFit.scaled(3.5f * u, TextSize.LARGE.scale, u)))
         assertEquals("a title keeps its size", 9f * u, TextFit.scaled(9f * u, TextSize.LARGEST.scale, u), 0.01f)
-        assertEquals("capped", TextFit.BODY_MAX_UNITS * u, TextFit.scaled(5.5f * u, TextSize.LARGEST.scale, u), 0.01f)
+        assertEquals("capped", step(TextFit.BODY_MAX_UNITS * u), step(TextFit.scaled(5.5f * u, TextSize.LARGEST.scale, u)))
         assertTrue(TextSize.NORMAL.scale < TextSize.LARGE.scale && TextSize.LARGE.scale < TextSize.LARGEST.scale)
+    }
+
+    /**
+     * #31 review: text is drawn in whole pixel-font steps, and rounding after the 1.15x left LARGE drawing
+     * body text at NORMAL's step (every size from 2.8 to 3.6 units at 720 px). LARGE is always at least one
+     * step bigger than NORMAL, and LARGEST one step bigger than LARGE while the body cap leaves room.
+     */
+    @Test
+    fun `each bigger TEXT SIZE draws body text at least one whole step bigger - 31`() {
+        val step = { s: Float -> com.jaypetez.byrdman.draw.PixelFont.scaleOf(s) }
+        val bad = ArrayList<String>()
+        for (h in listOf(540, 720, 1080, 1440)) {
+            val u = h / 100f
+            val cap = step(TextFit.BODY_MAX_UNITS * u)
+            for (tenths in 28..36) {
+                val s = tenths / 10f * u
+                val normal = step(TextFit.scaled(s, TextSize.NORMAL.scale, u))
+                val large = step(TextFit.scaled(s, TextSize.LARGE.scale, u))
+                val largest = step(TextFit.scaled(s, TextSize.LARGEST.scale, u))
+                if (large <= normal) bad += "$h px, ${tenths / 10f} units: LARGE x$large, NORMAL x$normal"
+                if (largest < minOf(normal + 2, cap)) bad += "$h px, ${tenths / 10f} units: LARGEST x$largest, NORMAL x$normal (cap x$cap)"
+                if (largest > cap) bad += "$h px, ${tenths / 10f} units: LARGEST x$largest past the cap x$cap"
+            }
+        }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 
     // ---- #146 / #208: settings ----

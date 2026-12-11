@@ -111,35 +111,34 @@ class LockedTagTest {
 
     /**
      * The other locked tags (#289 siblings): a badge's strip ([FullFlightRules.BADGE_TAG], "LOCKED"
-     * since #32). It goes through fitText, which wraps at the floor about the baseline: it must
-     * never get there, and its one line must sit inside the strip. (The title's REMIX door shows
-     * only its lock since #32: no words to fit.)
+     * since #32). Since #31 a badge is laid out as a stack ([GoalsLayout.badgeCard]) whose strip is sized
+     * to its words: at every TEXT SIZE the words stay one line, inside the strip as drawn, never above or
+     * under it. (It used to be checked against [GoalsLayout.badgeSlots]' fixed strip, which the renderer no
+     * longer draws: a bigger TEXT SIZE's whole step outgrew that strip, not the one on screen.)
      */
     @Test
     fun theOtherFullFlightTagsStayOnOneLineInsideTheirStrips_289() {
-        val inked: TextMeasure = TextMeasure { s, size -> measure(s, size) + bold * size }
         val bad = ArrayList<String>()
+        var checked = 0
         for ((w, h) in screens) {
             val u = h / 100f
-            fun check(what: String, strip: Button, room: Float, line: GoalsLayout.Line, scale: Float) {
-                val asked = TextFit.scaled(line.size, scale, u)
-                val fit = TextFit.fit(FullFlightRules.BADGE_TAG, asked, room, TextFit.MIN_UNITS * u, inked)
-                val where = "${w.toInt()}x${h.toInt()} $what x$scale"
-                if (fit.second != null || fit.cut) bad += "$where: wraps (${fit.first} / ${fit.second})"
-                if (inked(fit.first, fit.size) > room) bad += "$where: ${inked(fit.first, fit.size)} wide in $room"
-                if (line.baseline - capPx(fit.size) < strip.top) bad += "$where: pokes above its strip"
-                if (line.baseline + descentPx(fit.size) > strip.bottom) bad += "$where: hangs below its strip"
-            }
             for (t in TextSize.entries) {
                 for (cell in GoalsLayout.cells("achievements", w, h)) {
-                    val slots = GoalsLayout.badgeSlots(cell)
-                    val strip = slots.tag
-                    // As drawBadge: the strip less its lock (0.8 of its height) and 2 units.
-                    val room = strip.right - strip.left - (strip.bottom - strip.top) * 0.8f - 2 * u
-                    check("badge ${cell.id}", strip, room, slots.tagText, t.scale)
+                    val card = Button("badge", 0f, 0f, cell.right - cell.left, cell.bottom - cell.top, enabled = false)
+                    val b = GoalsLayout.badgeCard(card, u, t.scale, "HIGH FLYER", "Clear every stage in a world without a fall.", FullFlightRules.BADGE_TAG, "+50", measure, light)
+                    val strip = b.tag ?: continue
+                    val where = "${w.toInt()}x${h.toInt()} badge ${cell.id} ${t.name}"
+                    // As drawBadge: the strip less its lock, the lock's gap and the sides.
+                    val room = strip.right - strip.left - (strip.bottom - strip.top) * GoalsLayout.TAG_LOCK - GoalsLayout.TAG_LOCK_GAP * u - 2 * GoalsLayout.TAG_SIDE * u
+                    if (measure(FullFlightRules.BADGE_TAG, b.tagSize) > room + 0.5f) bad += "$where: ${measure(FullFlightRules.BADGE_TAG, b.tagSize)} wide in $room"
+                    if (b.tagBaseline - capPx(b.tagSize) < strip.top) bad += "$where: pokes above its strip"
+                    if (b.tagBaseline + descentPx(b.tagSize) > strip.bottom) bad += "$where: hangs below its strip"
+                    if (b.tagSize < TextFit.MIN_UNITS * u - 0.01f) bad += "$where: under the floor"
+                    checked++
                 }
             }
         }
         assertTrue("${bad.size} problems:\n" + bad.distinct().take(30).joinToString("\n"), bad.isEmpty())
+        assertTrue("strips checked: $checked", checked > 0)
     }
 }

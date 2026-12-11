@@ -9,6 +9,7 @@ import com.jaypetez.byrdman.core.Input
 import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.core.StageResult
 import com.jaypetez.byrdman.ui.DailyLayout
+import com.jaypetez.byrdman.ui.FullFlightRules
 import com.jaypetez.byrdman.ui.GoalsLayout
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.ParentGate
@@ -55,6 +56,15 @@ class TextLayoutTest {
         m.press(ParentGate.id(ParentGate.OK))
         check(m.screen is Screen.Paywall) { "paywall: ${m.screen}" }
         m.tick(5)
+        return m
+    }
+
+    /** The grown-up check in front of the paywall (a locked world's stage tapped). */
+    private fun gate(t: TextSize): Menu {
+        val m = menu(t, "2-5")
+        m.press("play")
+        m.press("stage:3-2")
+        check(m.screen is Screen.ParentGate) { "gate: ${m.screen}" }
         return m
     }
 
@@ -136,6 +146,7 @@ class TextLayoutTest {
             val daily = DailyLayout.card(h.toFloat())
             out += shoot("title", t, w, h, listOf(RectF(daily.left, daily.top, daily.right, daily.bottom))) { r, c -> r.drawMenu(c, menu(t).also { it.tick(30) }) }
             out += shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
+            out += shoot("gate", t, w, h, emptyList()) { r, c -> r.drawMenu(c, gate(t)) }
             if (t == TextSize.NORMAL) {
                 // The banners keep the HUD's own size: TEXT SIZE doesn't change them.
                 out += shoot("stage clear", t, w, h, emptyList()) { r, c -> r.draw(c, stageClear, demo = false) }
@@ -310,6 +321,83 @@ class TextLayoutTest {
         assertTrue(shots.all { it.boxes.isNotEmpty() }, "every shot drew text")
         assertEquals(emptyList(), bad.distinct())
         assertTrue(shots.filter { it.name.startsWith("title streak 12") }.all { s -> s.boxes.any { "12" in it.text } }, "the 12-day streak is shown")
+    }
+
+    /**
+     * #31 review, an owner decision: a parent sees everything before buying, so the paywall draws all three
+     * fine-print lines (what Full Flight holds, what stays free, the order worlds open in) in full, never cut
+     * short, at every size and TEXT SIZE (at the floor it used to drop the order line, then the first), with
+     * no two lines overlapping; and a bigger TEXT SIZE never draws the fine print smaller.
+     */
+    @Test
+    fun thePaywallKeepsAllThreeFinePrintLines() {
+        val parts = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE)
+        val all3 = parts.joinToString(" ")
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes) {
+            val fineStep = HashMap<TextSize, Int>()
+            for (t in TextSize.entries) {
+            val s = shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
+            bad += problems(s)
+            val drawn = lines(s.boxes)
+            val all = drawn.joinToString(" ") { it.text }.replace(Regex(" +"), " ")
+            for (p in parts) if (p.replace(Regex(" +"), " ") !in all) bad += "${s.name}: not all drawn: '$p'"
+            for (b in drawn) if (b.text.endsWith(TextFit.ELLIPSIS)) bad += "${s.name}: '${b.text}' cut short"
+            fineStep[t] = drawn.filter { it.text.length > 3 && it.text in all3 }.minOf { PixelFont.scaleOf(it.size) }
+            }
+            for ((a, b) in TextSize.entries.zipWithNext()) {
+                if (fineStep.getValue(b) < fineStep.getValue(a)) bad += "paywall ${w}x$h: fine print x${fineStep[b]} at $b, x${fineStep[a]} at $a"
+            }
+        }
+        assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * #31 review: the grown-up check's keypad is one group of identical keys, so every key (the digits,
+     * DEL and OK) draws at one size at every size and TEXT SIZE (DEL, too wide at a bigger size, took
+     * its row of 1 to 5 down a step while 6 to 0 stayed big).
+     */
+    @Test
+    fun theGateKeysShareOneSize() {
+        val keys = (0..9).map { it.toString() } + listOf("DEL", "OK")
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes) for (t in TextSize.entries) {
+            val s = shoot("gate", t, w, h, emptyList()) { r, c -> r.drawMenu(c, gate(t)) }
+            val drawn = lines(s.boxes).filter { it.text in keys }
+            val missing = keys.filter { k -> drawn.none { it.text == k } }
+            if (missing.isNotEmpty()) bad += "${s.name}: keys not drawn: $missing"
+            val steps = drawn.groupBy { PixelFont.scaleOf(it.size) }.mapValues { (_, v) -> v.map { it.text } }
+            if (steps.size != 1) bad += "${s.name}: keys at ${steps.size} sizes: $steps"
+        }
+        assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * #31 review: the grown-up check's explanation grows with TEXT SIZE. On 20:9 the bigger line shrank back
+     * to one line at NORMAL's step (a shrunk line above the floor stays one line); it wraps instead. It is
+     * never smaller at a bigger TEXT SIZE, and on the 16:9 and 20:9 screens 1080 pixels tall LARGEST draws it
+     * a whole step bigger than NORMAL. (On 4:3, and at 720 pixels and under, NORMAL already wraps it onto two
+     * lines at the floor's step, and the next step needs three, which don't fit between the title and the
+     * question.)
+     */
+    @Test
+    fun theGateExplanationGrowsWithTextSize() {
+        val why = ParentGate.why(ParentGate.For.FULL_FLIGHT)
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes + (1440 to 1080)) {
+            val step = TextSize.entries.associateWith { t ->
+                val s = shoot("gate", t, w, h, emptyList()) { r, c -> r.drawMenu(c, gate(t)) }
+                bad += problems(s)
+                val parts = lines(s.boxes).filter { it.text.isNotBlank() && it.text in why && it.text.length > 8 }
+                if (parts.joinToString(" ") { it.text } != why) bad += "${s.name}: the explanation isn't drawn whole: ${parts.map { it.text }}"
+                parts.minOfOrNull { PixelFont.scaleOf(it.size) } ?: 0
+            }
+            val n = step.getValue(TextSize.NORMAL)
+            if (step.getValue(TextSize.LARGE) < n) bad += "${w}x$h: LARGE x${step[TextSize.LARGE]} under NORMAL x$n"
+            if (step.getValue(TextSize.LARGEST) < step.getValue(TextSize.LARGE)) bad += "${w}x$h: LARGEST x${step[TextSize.LARGEST]} under LARGE x${step[TextSize.LARGE]}"
+            if (h >= 1080 && w * 9 >= h * 16 && step.getValue(TextSize.LARGEST) <= n) bad += "${w}x$h: LARGEST x${step[TextSize.LARGEST]} not bigger than NORMAL x$n"
+        }
+        assertEquals(emptyList(), bad)
     }
 
     /** The Goals screens' sizes: a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
