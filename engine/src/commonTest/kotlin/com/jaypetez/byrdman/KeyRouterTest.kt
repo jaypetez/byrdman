@@ -31,7 +31,7 @@ class KeyRouterTest {
     private fun lift(code: GameKey) = router.key(code, down = false)
 
     @Test
-    fun `Esc on the title is left to the system, down and up`() {
+    fun `Esc on the title is left to the system down and up`() {
         where = Where.MENUS
         assertFalse(press(GameKey.ESCAPE))
         assertFalse(lift(GameKey.ESCAPE))
@@ -39,7 +39,7 @@ class KeyRouterTest {
     }
 
     @Test
-    fun `Esc on a menu is back once, and its repeats and its up are taken too`() {
+    fun `Esc on a menu is back once and its repeats and its up are taken too`() {
         where = Where.MENUS
         onSettings = true
         assertTrue(press(GameKey.ESCAPE))
@@ -97,7 +97,7 @@ class KeyRouterTest {
     }
 
     @Test
-    fun `during the resume countdown the play keys are taken, so B can't pause again`() {
+    fun `during the resume countdown the play keys are taken so B can't pause again`() {
         where = Where.COUNTDOWN
         assertTrue("B is eaten, not back", press(GameKey.PAD_B))
         assertTrue(lift(GameKey.PAD_B))

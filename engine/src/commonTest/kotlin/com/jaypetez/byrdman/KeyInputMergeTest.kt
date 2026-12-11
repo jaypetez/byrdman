@@ -38,7 +38,7 @@ class KeyInputMergeTest {
     private val stick = 2
 
     @Test
-    fun `one key held by two sources is one press, let go when both let go`() {
+    fun `one key held by two sources is one press let go when both let go`() {
         assertTrue(keys.key(GameKey.UP, keyboard, down = true))
         assertEquals(Input.JUMP, poll(16))
         assertTrue(keys.key(GameKey.UP, pad, down = true))
@@ -51,7 +51,7 @@ class KeyInputMergeTest {
     }
 
     @Test
-    fun `one key reported twice by the same source is still one press, and its second release does nothing`() {
+    fun `one key reported twice by the same source is still one press and its second release does nothing`() {
         // GCKeyboard and UIKit's presses both report a key, as one source.
         keys.key(GameKey.DOWN, keyboard, down = true)
         assertFalse("already down", keys.key(GameKey.DOWN, keyboard, down = true))
@@ -62,7 +62,7 @@ class KeyInputMergeTest {
     }
 
     @Test
-    fun `a stick past half way is a key, and lets go only once well back`() {
+    fun `a stick past half way is a key and lets go only once well back`() {
         keys.stick(stick, 0f, 0.45f)
         assertEquals("not far enough", Input.NONE, poll(16))
         keys.stick(stick, 0f, 0.6f)
@@ -82,7 +82,7 @@ class KeyInputMergeTest {
     }
 
     @Test
-    fun `B the game doesn't take is back, once per press`() {
+    fun `B the game doesn't take is back once per press`() {
         where = Where.MENUS
         assertTrue(keys.key(GameKey.PAD_B, pad, down = true))
         assertFalse(keys.key(GameKey.PAD_B, pad, down = false))
@@ -134,7 +134,7 @@ class KeyInputMergeTest {
     }
 
     @Test
-    fun `after releaseAll a key still held is pressed fresh, and its late release is ignored`() {
+    fun `after releaseAll a key still held is pressed fresh and its late release is ignored`() {
         keys.key(GameKey.SPACE, keyboard, down = true)
         assertEquals(Input.JUMP, poll(16))
         // The app lost focus: the game let go (a pause) and so does the merge, sending nothing.
