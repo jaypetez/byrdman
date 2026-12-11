@@ -28,8 +28,15 @@ object Bonus {
     /** The bonus stage id of [world]: "1-B". */
     fun id(world: Int) = "$world-$LETTER"
 
-    /** Is [stageId] a bonus stage's id ("3-B")? */
-    fun isBonus(stageId: String?) = stageId != null && ID.matches(stageId)
+    /**
+     * Is [stageId] a bonus stage's id ("3-B")? The same answer as matching [ID] (digits, then "-B"),
+     * worked out by hand: [Game.bonus] asks it every tick (#58), and a regex match allocates.
+     */
+    fun isBonus(stageId: String?): Boolean {
+        if (stageId == null || stageId.length < 3 || !stageId.endsWith("-B")) return false
+        for (i in 0 until stageId.length - 2) if (stageId[i] !in '0'..'9') return false
+        return true
+    }
 
     /** The world of bonus stage [stageId], or null when it isn't one. */
     fun worldOf(stageId: String): Int? = ID.matchEntire(stageId)?.groupValues?.get(1)?.toIntOrNull()

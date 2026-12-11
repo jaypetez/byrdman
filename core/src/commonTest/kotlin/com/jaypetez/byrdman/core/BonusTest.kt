@@ -42,6 +42,17 @@ class BonusTest {
     }
 
     @Test
+    fun `isBonus answers as the bonus id pattern did without a regex - 58`() {
+        val pattern = Regex("""(\d+)-B""")
+        val ids = listOf(
+            "1-B", "10-B", "0-B", "007-B", "123456-B", "-B", "B", "1-b", "1-BB", "1B", "1--B", "a-B", "1a-B",
+            " 1-B", "1-B ", "1-5", "endless", "", "x", "credits", "1-B-B", "9-", "1 -B",
+        ) + content.stages.map { it.id } + content.bonus.map { it.id }
+        for (id in ids) assertEquals(pattern.matches(id), Bonus.isBonus(id), "'$id'")
+        assertEquals(false, Bonus.isBonus(null))
+    }
+
+    @Test
     fun `bonus stages are short start and finish like a stage with one checkpoint and no big coins or bosses`() {
         for (s in content.bonus) {
             assertEquals("start", s.chunks.first(), s.id)
