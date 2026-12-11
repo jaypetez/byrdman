@@ -457,23 +457,29 @@ class Game private constructor(
         private set
 
     private var startX = 0f
-    /** The broken blocks' tiles, by [key]: a set of plain ints, so [tileAt] boxes no key (#61). */
-    private val broken = Bits()
-    /** [crumble]'s queue of tiles to look at, kept from one crumble to the next. */
-    private var crumbleTodo = IntArray(64)
+    /**
+     * The broken blocks' tiles, by [key]: a set of plain ints, so [tileAt] boxes no key (#61). Sized to
+     * the level's tiles (a level built as he runs: [ENDLESS_COLUMNS] of them), so a break never grows it.
+     */
+    private val broken = Bits(maxOf(level.widthTiles, if (level.endless) ENDLESS_COLUMNS else 0) * Config.VIEW_ROWS)
+    /**
+     * [crumble]'s queue of tiles to look at, kept from one crumble to the next: room for the most a
+     * crumble can queue (each tile it breaks queues up to four, after the first), so it never grows.
+     */
+    private var crumbleTodo = IntArray(4 * MAX_CRUMBLE + 1)
     /** Crumbling tiles: key -> the tick they were first stood on. */
     private val crumbleStart = IntIntMap()
     /** Rocks that have started falling, by entity id. */
     private val rocks = IntObjMap<Rock>()
     /** Enemies defeated with seeds, by entity id. */
-    private val defeated = Bits(bitsFor(mode, level))
+    private val defeated = Bits(bitsFor(level))
     /** Divers that have started their swoop: entity id -> tick. */
     private val diveStart = IntIntMap()
     /** Tumbleweeds that have started rolling: entity id -> tick. */
     private val rollStart = IntIntMap()
     private val _enemyShots = ArrayList<EnemyShot>(LIST_ROOM)
     val enemyShots: List<EnemyShot> get() = _enemyShots
-    private val taken = Bits(bitsFor(mode, level))
+    private val taken = Bits(bitsFor(level))
     private val _seedsInFlight = ArrayList<Seed>(LIST_ROOM)
     private val _events = ArrayList<GameEvent>(LIST_ROOM)
     private val _spots = ArrayList<Spot>(LIST_ROOM)
@@ -526,6 +532,9 @@ class Game private constructor(
 
         /** Bits made up front for an endless level's taken and defeated sets: it is built as he runs, so its size isn't known. */
         private const val ENDLESS_BITS = 8192
+
+        /** Columns of broken-tile room made up front for a level built as he runs (its width isn't known). */
+        private const val ENDLESS_COLUMNS = 4096
 
         /** How far a pickup's box sits in from its cell's edges ([Entity.pickupBox], [Feather.box]). */
         private val PICKUP_INSET = (Config.TILE - Config.PICKUP_SIZE) / 2f
@@ -2771,8 +2780,8 @@ class Game private constructor(
 
     private fun key(col: Int, row: Int) = col * Config.VIEW_ROWS + row
 
-    /** Room for the entity-id sets of a game of [mode] on [level]: its entities, or for Endless a level's worth to come. */
-    private fun bitsFor(mode: Mode, level: Level): Int = if (mode == Mode.ENDLESS) maxOf(ENDLESS_BITS, level.entities.size) else level.entities.size
+    /** Room for the entity-id sets of a game on [level]: its entities, or for one built as he runs (Endless, the daily) a level's worth to come. */
+    private fun bitsFor(level: Level): Int = if (level.endless) maxOf(ENDLESS_BITS, level.entities.size) else level.entities.size
 
     /** Endless and the daily speed up as the run goes on; stages and remixes keep the stage speed. */
     private val ramps get() = mode == Mode.ENDLESS || mode == Mode.DAILY

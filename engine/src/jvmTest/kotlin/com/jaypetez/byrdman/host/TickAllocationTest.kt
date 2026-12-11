@@ -28,7 +28,8 @@ import kotlin.test.assertTrue
  * while), so hits, deaths and respawns are measured too ([PLAYED] checks they happened). The first pass warms up (classes, the JIT); the second plays the
  * same runs again, on new games, and every tick of it must cost 0 bytes, but for the ticks that make
  * something the game then keeps ([KEEPS]: a shot fired, a seed thrown, a rock let go, a block broken,
- * the run's result). Those are counted, and must stay a small share of the ticks. An endless level
+ * the run's result). Those are counted, and must stay a small share of the ticks (a break is
+ * measured on its own, by [BreakAllocationTest]). An endless level
  * is built ahead first: building it as the bird runs makes its new columns, which it keeps.
  *
  * It fails on the code as it was: iterators in the step's ride and enemy loops, a new box for the
