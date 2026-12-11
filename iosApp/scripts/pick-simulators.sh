@@ -37,5 +37,5 @@ for v in iphone ipad11 ipad13; do
   echo "$v=$udid" >> "$out"
   echo "${v}_name=$name" >> "$out"
   echo "$v: $name ($udid) on ${rt##*.}" >&2
-  [ "$v" = iphone ] && echo "runtime=${rt##*.}" >> "$out"
+  if [ "$v" = iphone ]; then echo "runtime=${rt##*.}" >> "$out"; fi
 done
