@@ -1,0 +1,132 @@
+package com.jaypetez.byrdman.host
+
+import com.jaypetez.byrdman.draw.DrawPlatform
+import com.jaypetez.byrdman.draw.FixedTextMeasurer
+import com.jaypetez.byrdman.draw.JvmImages
+import com.jaypetez.byrdman.draw.gpu.GpuAtlas
+import com.jaypetez.byrdman.draw.gpu.GpuBuilder
+import com.jaypetez.byrdman.core.Content
+import com.jaypetez.byrdman.ui.Menu
+import com.jaypetez.byrdman.ui.Progress
+import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.Settings
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/**
+ * The iOS app's game host (#33) on the JVM: the same calls the Swift shell makes (layout, frame at the
+ * display's times, touches in window pixels, lifecycle), from the title to a stage clear, through a
+ * resize mid-run, with every frame turned into GPU triangles as the app does.
+ */
+class GameHostTest {
+    init {
+        DrawPlatform.text = FixedTextMeasurer
+    }
+
+    private val atlas = GpuAtlas()
+    private val builder = GpuBuilder(atlas)
+
+    private fun host(): GameHost = GameHost(JvmImages, Menu(Content.default, Progress(), Settings(tutorialDone = true))).also {
+        it.layout(2556, 1179, 3f) // an iPhone 16 Pro in landscape, in pixels
+    }
+
+    private var now = 1_000_000_000L
+
+    /** One 60 Hz refresh, built into triangles as the app would. */
+    private fun frame(h: GameHost) {
+        now += 16_666_667L
+        h.frame(now)
+        builder.build(h.canvas.list)
+        assertEquals(0, builder.skipped)
+    }
+
+    /** A tap on button [id] where it is drawn, in window pixels (through the band's offset). */
+    private fun tap(h: GameHost, id: String) {
+        val b = h.menu.buttons(h.bandWidth, h.bandHeight).firstOrNull { it.id == id }
+            ?: error("no $id on ${h.menu.screen}: ${h.menu.buttons(h.bandWidth, h.bandHeight).map { it.id }}")
+        val x = h.bandLeft + (b.left + b.right) / 2
+        val y = h.bandTop + (b.top + b.bottom) / 2
+        h.touchDown(7L, x, y, now / 1_000_000)
+        frame(h)
+        h.touchUp(7L, x, y)
+        frame(h)
+    }
+
+    private fun playUntil(h: GameHost, limit: Int, done: () -> Boolean) {
+        var n = 0
+        while (!done()) {
+            check(n++ < limit) { "still on ${h.menu.screen} after $limit frames" }
+            frame(h)
+        }
+    }
+
+    @Test
+    fun fromTheTitleToAStageClearByTaps() {
+        val h = host()
+        h.autopilotEnabled = true
+        frame(h)
+        assertEquals(Screen.Title, h.menu.screen)
+        tap(h, "play")
+        assertTrue(h.menu.screen is Screen.WorldMap, "${h.menu.screen}")
+        tap(h, "stage:1-1")
+        assertEquals("1-1", (h.menu.screen as Screen.Playing).stageId)
+        assertEquals(1, h.runsStarted)
+        playUntil(h, 60 * 60 * 3) { h.menu.screen is Screen.Results }
+        val r = h.menu.screen as Screen.Results
+        assertEquals("1-1", r.result.stageId)
+        assertTrue(r.result.ticks > 0 && !r.result.practice, "cleared: $r")
+    }
+
+    @Test
+    fun aResizeMidRunKeepsTheRunAndLaysTheFrameOutAgain() {
+        val h = host()
+        h.autopilotEnabled = true
+        h.pressId("play")
+        h.pressId("stage:1-2")
+        playUntil(h, 600) { h.ticks > 300 }
+        val game = h.game
+        val x = game.player.x
+        // An iPad window dragged from 4:3 to tall (portrait), then very wide, then back.
+        for ((w, ht) in listOf(2048 to 1536, 1536 to 2048, 2800 to 900, 2556 to 1179)) {
+            h.layout(w, ht, 2f)
+            frame(h)
+            assertSame(game, h.game, "the same run after ${w}x$ht")
+            assertEquals(1, h.runsStarted)
+            assertEquals(w.toFloat(), h.bandWidth + 2 * h.bandLeft, 0.01f)
+            assertEquals(ht.toFloat(), h.bandHeight + 2 * h.bandTop, 0.01f)
+        }
+        assertEquals(1536f * 3 / 4, run { h.layout(1536, 2048, 2f); h.bandHeight })
+        playUntil(h, 120) { h.game.player.x > x + 50 }
+        assertSame(game, h.game)
+    }
+
+    @Test
+    fun goingToTheBackgroundPausesTheRunAndItWaitsThere() {
+        val h = host()
+        h.autopilotEnabled = true
+        h.pressId("play")
+        h.pressId("stage:1-2")
+        playUntil(h, 600) { h.ticks > 120 }
+        h.pauseOnFocusLoss()
+        assertEquals(true, (h.menu.screen as Screen.Playing).paused)
+        val t = h.ticks
+        repeat(60) { frame(h) }
+        assertEquals(t, h.ticks, "a paused run doesn't move")
+        h.pauseIfPlaying()
+        tap(h, "resume")
+        playUntil(h, 600) { h.ticks > t + 30 }
+    }
+
+    @Test
+    fun theFrameTimeHookStartsABossFightPastTheLocks() {
+        val h = host()
+        h.autopilotEnabled = true
+        h.startStage("10-5", toBoss = true)
+        assertEquals("10-5", (h.menu.screen as Screen.Playing).stageId)
+        assertTrue(h.game.boss != null, "the boss is fighting")
+        repeat(120) { frame(h) }
+        assertEquals(1, h.runsStarted)
+    }
+}

@@ -75,6 +75,47 @@ class PlatformLayoutTest {
     }
 
     @Test
+    fun `a window wider than 21 to 9 shows the game in a 21 to 9 band with bars at the sides - 33`() {
+        // A short wide iPad window, 2800 x 900 px: a 2100 wide band, 350 each side.
+        assertEquals(2100f, Viewport.gameWidth(2800f, 900f))
+        assertEquals(900f, Viewport.gameHeight(2800f, 900f))
+        assertEquals(SafeArea(left = 350f, right = 350f), Viewport.bars(2800f, 900f))
+        // 21:9 itself and anything up to it: the whole width.
+        for ((w, h) in listOf(2100f to 900f, 2400f to 1080f, 2048f to 1536f, 1536f to 2048f)) assertEquals("${w}x$h", w, Viewport.gameWidth(w, h))
+    }
+
+    /** The HUD's columns apart and inside the screen in a [w] x [h] px band at [density] px a point, on a paused stage. */
+    private fun hudFits(w: Float, h: Float, density: Float): Boolean {
+        val m = menu()
+        m.hudMinUnit = HudLayout.minUnit(density)
+        m.press("play")
+        m.press("stage:1-1")
+        val unit = m.hudUnit(h)
+        val l = HudLayout.leftColumn(w, h, unit)
+        val r = HudLayout.rightColumn(w, h, unit)
+        return !overlaps(l, r) && l.left >= 0f && r.right <= w && l.bottom <= h && r.bottom <= h
+    }
+
+    @Test
+    fun `the smallest window the iOS app allows still fits the HUD and a narrower one would not - 33`() {
+        // Every window at least MIN_WIDTH_PT x MIN_HEIGHT_PT on a 2x iPad: the smallest band is 4:3 at the minimum.
+        val d = 2f
+        val minW = Viewport.MIN_WIDTH_PT * d
+        val minH = Viewport.MIN_HEIGHT_PT * d
+        for ((ww, wh) in listOf(minW to minH, minW to 3f * minH, 3f * minW to minH)) {
+            val w = Viewport.gameWidth(ww, wh)
+            val h = Viewport.gameHeight(ww, wh)
+            assertTrue("${ww}x$wh (band ${w}x$h)", hudFits(w, h, d))
+            for ((name, open) in screens) {
+                val bs = open(true).buttons(w, h)
+                for (b in bs) assertTrue("$name ${w}x$h: ${b.id} off screen", b.left >= 0 && b.top >= 0 && b.right <= w && b.bottom <= h)
+            }
+        }
+        // R4's finding: a 512 pt wide tall window (1024 px) squeezes the columns together.
+        assertFalse("a 512 pt window", hudFits(1024f, Viewport.gameHeight(1024f, 2048f), d))
+    }
+
+    @Test
     fun `every button on every screen lies inside the safe area - 135`() {
         for ((w, h, safe) in cases) for ((name, open) in screens) for (owned in listOf(true, false)) {
             val m = open(owned)
