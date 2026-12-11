@@ -158,8 +158,16 @@ class IosGame(private val clock: BootClock) {
 
     fun startStage(id: String, toBoss: Boolean) = host.startStage(id, toBoss)
 
-    /** The stage with the autopilot's inputs worked out first and played back ([GameHost.startStageReplayed]). */
-    fun startStageReplayed(id: String, toBoss: Boolean, ticks: Int) = host.startStageReplayed(id, toBoss, ticks)
+    /**
+     * The stage with the autopilot's inputs worked out first and played back ([GameHost.startStageReplayed]).
+     * The working out leaves the autopilot's look-ahead garbage behind; it is collected here, before the
+     * measured frames, so their collections are the run's own.
+     */
+    @OptIn(kotlin.native.runtime.NativeRuntimeApi::class)
+    fun startStageReplayed(id: String, toBoss: Boolean, ticks: Int) {
+        host.startStageReplayed(id, toBoss, ticks)
+        kotlin.native.runtime.GC.collect()
+    }
 
     /** How many collections Kotlin/Native's GC has made (its last one's epoch; -1 before any, and with the noop GC). */
     @OptIn(kotlin.native.runtime.NativeRuntimeApi::class, ExperimentalStdlibApi::class)
