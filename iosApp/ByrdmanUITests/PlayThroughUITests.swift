@@ -50,6 +50,14 @@ final class PlayThroughUITests: XCTestCase {
         waitUntil(text, timeout: timeout, file: file, line: line) { $0.contains(text) }
     }
 
+    /// Checks that the status line contains every one of [texts]. A single read can come back empty while the app
+    /// swaps the element, so this polls briefly (5 s) instead of asserting on one read.
+    private func expect(_ texts: String..., timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
+        waitUntil(texts.joined(separator: " and "), timeout: timeout, file: file, line: line) { s in
+            texts.allSatisfy { s.contains($0) }
+        }
+    }
+
     /// The game's window (`window=WxH` in the status), or nil.
     private func window(_ s: String) -> (w: Int, h: Int)? {
         guard let r = s.range(of: "window=") else { return nil }
@@ -96,7 +104,7 @@ final class PlayThroughUITests: XCTestCase {
         shot("stage-0-1")
         waitFor("screen=Results stage=0-1", timeout: 240)
         shot("results")
-        XCTAssertTrue(status.contains("runs=1"), status)
+        expect("runs=1")
     }
 
     func testAResizeMidRunKeepsTheRun() {
@@ -110,23 +118,22 @@ final class PlayThroughUITests: XCTestCase {
             app.buttons["hook:aspect"].firstMatch.tap()
             sleep(2)
             shot(name)
-            XCTAssertTrue(status.contains("screen=Playing stage=1-2"), "\(k): \(status)")
-            XCTAssertTrue(status.contains("runs=1"), "the same run: \(status)")
+            expect("screen=Playing stage=1-2", "runs=1")  // the same run after each resize
         }
         if isPad {
             // An iPad turned upright: a tall window (4:3 band, bars above and below), mid-run.
             turn(.portrait)
             sleep(1)
             shot("run-portrait")
-            XCTAssertTrue(status.contains("screen=Playing stage=1-2") && status.contains("runs=1"), status)
+            expect("screen=Playing stage=1-2", "runs=1")
             turn(.landscapeLeft)
             sleep(1)
             shot("run-landscape-again")
-            XCTAssertTrue(status.contains("screen=Playing stage=1-2") && status.contains("runs=1"), status)
+            expect("screen=Playing stage=1-2", "runs=1")
         }
         // Ticks still count: the run goes on.
-        let before = ticks()
-        XCTAssertGreaterThan(before, -1, status)
+        var before = -1
+        waitUntil("a ticks count", timeout: 5) { s in before = self.ticks(s); return before > -1 }
         waitUntil("ticks past \(before)", timeout: 10) { self.ticks($0) > before }
     }
 
@@ -137,7 +144,7 @@ final class PlayThroughUITests: XCTestCase {
         waitFor("screen=Title", timeout: 30)
         waitFor("band=0,0,", timeout: 10)
         shot("title-21x9")
-        XCTAssertTrue(status.contains("band=0,0,"), status)
+        expect("band=0,0,")
     }
 
     func testFullAndTallWindowsLayOutTheMap() {
@@ -152,8 +159,9 @@ final class PlayThroughUITests: XCTestCase {
             turn(.portrait)
             sleep(1)
             shot("map-portrait")
-            XCTAssertTrue(status.contains("screen=WorldMap"), status)
-            XCTAssertFalse(status.contains("band=0,0,"), "a tall window has bars: \(status)")
+            waitUntil("a tall window with bars on the map", timeout: 5) { s in
+                s.contains("screen=WorldMap") && s.contains("band=") && !s.contains("band=0,0,")
+            }
         }
     }
 
@@ -167,8 +175,7 @@ final class PlayThroughUITests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the app never came back: \(app.state.rawValue)")
         waitFor("paused=1", timeout: 30)
         shot("paused-after-background")
-        XCTAssertTrue(status.contains("screen=Playing stage=1-2"), status)
-        XCTAssertTrue(status.contains("runs=1"), status)
+        expect("screen=Playing stage=1-2", "runs=1")
     }
 
     private func ticks(_ s: String? = nil) -> Int {
