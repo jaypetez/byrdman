@@ -31,9 +31,9 @@ Settings > ABOUT > OPEN-SOURCE LICENCES). Thank you all.
 ## Fonts
 
 - **Pixel Operator** (Regular and Bold), release 2018.10.04-1, by Jayvee Enaguas (HarvettFox96) (CC0 1.0).
-  https://www.dafont.com/pixel-operator.font — every word in the game is drawn in it (#31). The TTFs and
-  the CC0 text are in `scripts/font/pixel-operator/`; the game ships them baked into its own glyph atlas
-  (`engine/.../draw/PixelOperatorData.kt`), not as font files. Sources, checksums and licence evidence:
+  https://www.dafont.com/pixel-operator.font — every word in the game is drawn in it (#31). The game ships
+  it baked into its own glyph atlas (`engine/.../draw/PixelOperatorData.kt`), not as font files; the TTFs
+  are not in this repository (the CC0 text is, in `scripts/font/pixel-operator/LICENSE.txt`). Sources, checksums and licence evidence:
   `docs/research/FONT.md`. The `→` arrow is ours, drawn in its style.
 - **Roboto Bold**, v2.138, designed by Christian Robertson (Apache License 2.0), whose own notice
   reads "Copyright 2011 Google Inc. All Rights Reserved.", from

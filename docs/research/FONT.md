@@ -28,7 +28,8 @@ What was checked, from the font files themselves (licence strings in the TTF `na
   `https://creativecommons.org/licenses/zero/1.0/`. ID 0 (copyright) says the font is released by
   Jayvee Enaguas (HarvettFox96), licensed under CC0 1.0, (c) 2009-2018. ID 9: Jayvee Enaguas (HarvettFox96).
 - The zip carries `LICENSE.txt`: the full *Creative Commons Legal Code, CC0 1.0 Universal* text.
-- SHA-256 of what we used (copied to `scripts/font/pixel-operator/`; the generator checks the TTFs):
+- SHA-256 of what we used (the generator checks the TTFs; only `LICENSE.txt` is in the repository, in
+  `scripts/font/pixel-operator/`):
 
 | File | SHA-256 |
 |---|---|
@@ -42,12 +43,36 @@ CC0 waives all rights, so no attribution is required; we credit the author anywa
 the in-game licences page). The font files are CC0, not GPL, and are not covered by `NOTICE.md`'s
 reserved name, icon and store graphics.
 
+**The TTFs are not in the repository (owner decision, PR #57 review, 2026-12-10).** Their `name` table
+carries the author's own contact details, and this public repo carries no address but the support one.
+Only what the generator makes from them ships: `PixelOperatorData.kt`, glyph bitmaps and metrics with no
+metadata strings. `.claude/scripts/check-repo-size.sh` (run in CI, `build-test`) fails on any `.ttf` or
+`.otf` outside `store/graphics/tools/fonts/`, the store-graphics tool's Roboto Bold (Apache-2.0, pinned by
+hash, never in the APK).
+
+## Regenerating the glyph data
+
+Only to change the font or the generator. With Python 3 and fontTools (`pip install fontTools`):
+
+1. Download the release from DaFont, <https://dl.dafont.com/dl/?f=pixel_operator>, into a new, empty folder
+   outside the repository. Check the zip before opening it: `sha256sum pixel_operator.zip` (or
+   `certutil -hashfile pixel_operator.zip SHA256` on Windows) must print the zip's SHA-256 in the table above.
+   A different hash is a different release: stop, and record the new one here before using it.
+2. Unzip it there. `PixelOperator.ttf` and `PixelOperator-Bold.ttf` are the two faces used.
+3. From the repo root, give the generator that folder, as an argument or in `PIXEL_OPERATOR_DIR`:
+   `python -I scripts/font/gen_pixel_font.py <folder>` or
+   `PIXEL_OPERATOR_DIR=<folder> python -I scripts/font/gen_pixel_font.py`.
+   It checks both TTFs against the SHA-256 above and stops with a message if either is missing or
+   differs, then rewrites `engine/src/commonMain/.../draw/PixelOperatorData.kt`.
+4. `git diff` the data: from the same TTFs it is byte for byte the same. Commit only the `.kt`, never the
+   TTFs (the hygiene check refuses them).
+
 ## How it is built in
 
 - `scripts/font/gen_pixel_font.py` rasterises both TTFs at their native 16 px an em (1600 units an em,
   every point on the 100-unit pixel grid) by sampling each pixel's centre, with fontTools; no FreeType,
   no hinting, the same on every machine. It writes `engine/src/commonMain/.../draw/PixelOperatorData.kt`
-  (one line a glyph: advance, ink box, rows as hex bitmasks). Re-run it only to change the font.
+  (one line a glyph: advance, ink box, rows as hex bitmasks). Re-run it only to change the font (above).
 - `PixelFont` (engine commonMain) packs every glyph, and its rim (the glyph grown one pixel all round,
   for outlined text), into one alpha-mask atlas. `Canvas.drawText` writes each character as a sprite
   (`DrawList.BITMAP`) from it in the paint's colour; the draw list has no text op, so no backend has
