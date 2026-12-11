@@ -122,9 +122,19 @@ final class Renderer {
 
     // MARK: - Uploads
 
-    /// Copies this frame's atlas uploads into the page textures (a page is made, or made again when its size changes).
-    private func upload(_ f: IosFrame) {
+    /// Copies the atlas's queued uploads into the page textures (a page is made, or made again when its size
+    /// changes), then tells the atlas they are in. Until then they stay queued, so a frame that never reaches
+    /// the GPU (no drawable) loses none of them. `replace(region:)` writes on the CPU, so an upload that
+    /// reuses room (after an atlas clear or an emptied page) first waits for the frames in flight, which may
+    /// still sample the old texels; fresh room was never drawn from, so it needs no wait.
+    private func upload(_ f: IosFrame, holdingSlot: Bool) {
         let n = Int(f.uploadCount)
+        if n == 0 { return }
+        if f.uploadsReuseRoom {
+            let others = holdingSlot ? Renderer.maxInFlight - 1 : Renderer.maxInFlight
+            for _ in 0..<others { inFlight.wait() }
+            for _ in 0..<others { inFlight.signal() }
+        }
         for i in 0..<n {
             let page = Int(f.uploadPage(i: Int32(i)))
             let pw = Int(f.pageWidth(page: Int32(page)))
@@ -146,6 +156,7 @@ final class Renderer {
                           mipmapLevel: 0, withBytes: buf.baseAddress!, bytesPerRow: w * 4)
             }
         }
+        f.acknowledgeUploads()
     }
 
     // MARK: - Targets
@@ -237,7 +248,7 @@ final class Renderer {
 
     /// Encodes [f] into [cb], resolving into [resolveTo]. [clear]: the target's starting colour.
     func encode(_ f: IosFrame, into cb: MTLCommandBuffer, resolveTo: MTLTexture, clear: MTLClearColor) {
-        upload(f)
+        upload(f, holdingSlot: false)
         let width = Int(f.width)
         let height = Int(f.height)
         guard width > 0, height > 0 else { return }
@@ -375,6 +386,8 @@ final class Renderer {
     /// Draws [f] into [layer]'s next drawable, waiting for a free set of buffers first.
     func present(_ f: IosFrame, layer: CAMetalLayer) {
         inFlight.wait()
+        // The uploads first: they reach the textures even when this frame can't be presented.
+        upload(f, holdingSlot: true)
         guard let drawable = layer.nextDrawable(), let cb = queue.makeCommandBuffer() else {
             inFlight.signal()
             return

@@ -17,7 +17,11 @@ class GpuAtlas(val pageSize: Int = 2048, val maxPages: Int = 6) {
     /** A picture's place: its page, and where its pixel (0, 0) is on it. */
     class Entry internal constructor(val page: Int, val x: Int, val y: Int, val width: Int, val height: Int, internal val generation: Int)
 
-    private var generation = 0
+    /**
+     * Unique to this atlas and this start of it ([clear]): an entry another atlas set on the same
+     * picture (a test's second backend, the app's golden check) is never mistaken for one of ours.
+     */
+    private var generation = nextGeneration()
 
     var pageCount = 0
         private set
@@ -78,20 +82,40 @@ class GpuAtlas(val pageSize: Int = 2048, val maxPages: Int = 6) {
         return row
     }
 
-    /** Starts a frame: forgets the last frame's uploads, and starts the atlas again if it outgrew [maxPages]. */
-    fun beginFrame() {
+    /**
+     * The backend copied every upload queued so far into its pages ([uploads]). Until it says so they
+     * stay queued, frame after frame: a frame the backend couldn't present (no drawable) loses nothing.
+     */
+    fun acknowledgeUploads() {
         for (i in 0 until uploadCount) {
             upBitmaps[i] = null
             upEntries[i] = null
         }
         uploadCount = 0
+        uploadsReuseRoom = false
+    }
+
+    /**
+     * Whether the queued uploads may land on texels an earlier frame sampled: the atlas started again
+     * ([clear]) or a page was emptied ([release]) since the last [acknowledgeUploads]. A backend with
+     * frames still in flight on the GPU waits for them before copying such uploads. Otherwise every
+     * upload lands on room no frame has drawn from (rooms are only ever handed out fresh), so copying
+     * while earlier frames are in flight is safe.
+     */
+    var uploadsReuseRoom = false
+        private set
+
+    /** Starts a frame: starts the atlas again if it outgrew [maxPages]. Uploads not yet acknowledged stay queued. */
+    fun beginFrame() {
         if (pageCount > maxPages) clear()
     }
 
-    /** Forgets every place: each picture is placed and uploaded again when next drawn. */
+    /** Forgets every place (and every queued upload): each picture is placed and uploaded again when next drawn. */
     fun clear() {
-        generation++
+        acknowledgeUploads()
+        generation = nextGeneration()
         pageCount = 0
+        uploadsReuseRoom = true
     }
 
     /** [b]'s place (its sheet's, for a region), placing and queueing it for upload if it has none. */
@@ -115,7 +139,21 @@ class GpuAtlas(val pageSize: Int = 2048, val maxPages: Int = 6) {
     fun release(p: Any) {
         val e = p as? Entry ?: return
         if (e.generation != generation || e.page >= pageCount) return
+        // A picture let go before the backend copied it: nothing to copy now.
+        var i = 0
+        while (i < uploadCount) {
+            if (upEntries[i] === e) {
+                uploadCount--
+                upBitmaps[i] = upBitmaps[uploadCount]
+                upEntries[i] = upEntries[uploadCount]
+                upBitmaps[uploadCount] = null
+                upEntries[uploadCount] = null
+            } else {
+                i++
+            }
+        }
         if (--live[e.page] > 0) return
+        uploadsReuseRoom = true
         if (dedicated[e.page]) {
             pageW[e.page] = 0
             pageH[e.page] = 0
@@ -196,6 +234,11 @@ class GpuAtlas(val pageSize: Int = 2048, val maxPages: Int = 6) {
 
     companion object {
         const val MAX_SHELVES = 256
+
+        /** Atlases are made and used on one thread (the app's main thread, a test's). */
+        private var generations = 0
+
+        private fun nextGeneration(): Int = ++generations
 
         /** ARGB (straight alpha) to RGBA bytes premultiplied, little-endian. */
         fun premultiplied(argb: Int): Int {

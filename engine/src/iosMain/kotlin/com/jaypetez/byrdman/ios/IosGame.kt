@@ -69,6 +69,12 @@ class IosFrame internal constructor(internal val builder: GpuBuilder) {
     fun pageWidth(page: Int): Int = atlas.pageWidth(page)
     fun pageHeight(page: Int): Int = atlas.pageHeight(page)
 
+    /** Whether the uploads may overwrite texels frames still on the GPU sample ([GpuAtlas.uploadsReuseRoom]). */
+    val uploadsReuseRoom: Boolean get() = atlas.uploadsReuseRoom
+
+    /** Every upload is in the page textures: they stop being queued ([GpuAtlas.acknowledgeUploads]). */
+    fun acknowledgeUploads() = atlas.acknowledgeUploads()
+
     /** Upload [i]'s pixels (premultiplied RGBA bytes, row by row, [uploadWidth] a row) into [dst]. */
     fun fillUpload(i: Int, dst: CPointer<IntVar>) {
         val n = atlas.uploadWidth(i) * atlas.uploadHeight(i)
@@ -112,7 +118,7 @@ class IosGame(private val clock: BootClock) {
     fun step(nanos: Long, width: Int, height: Int, scale: Float, safeLeft: Float, safeTop: Float, safeRight: Float, safeBottom: Float) {
         host.layout(width, height, scale, safeLeft, safeTop, safeRight, safeBottom)
         host.frame(nanos)
-        builder.build(host.canvas.list, host.bandLeft, host.bandTop, width, height)
+        builder.build(host.canvas.list, host.bandOriginX, host.bandOriginY, width, height, host.bandScale)
     }
 
     // Touches, in drawable pixels; ids are the app's for each UITouch.
@@ -152,6 +158,13 @@ class IosGame(private val clock: BootClock) {
 
     fun startStage(id: String, toBoss: Boolean) = host.startStage(id, toBoss)
 
+    /** The stage with the autopilot's inputs worked out first and played back ([GameHost.startStageReplayed]). */
+    fun startStageReplayed(id: String, toBoss: Boolean, ticks: Int) = host.startStageReplayed(id, toBoss, ticks)
+
+    /** How many collections Kotlin/Native's GC has made (its last one's epoch; -1 before any, and with the noop GC). */
+    @OptIn(kotlin.native.runtime.NativeRuntimeApi::class)
+    val gcEpoch: Long get() = kotlin.native.runtime.GCInfo.lastGCInfo?.epoch ?: -1L
+
     fun press(id: String) = host.pressId(id)
 
     /** "screen=… runs=… ticks=… paused=… band=l,t,w,h": what the UI tests read. */
@@ -161,7 +174,7 @@ class IosGame(private val clock: BootClock) {
         val paused = (s as? Screen.Playing)?.paused == true
         val stage = (s as? Screen.Playing)?.stageId ?: (s as? Screen.Results)?.result?.stageId ?: "-"
         return "screen=$name stage=$stage paused=${if (paused) 1 else 0} runs=${host.runsStarted} ticks=${host.ticks} " +
-            "window=${host.windowWidth}x${host.windowHeight} band=${host.bandLeft.toInt()},${host.bandTop.toInt()},${host.bandWidth.toInt()},${host.bandHeight.toInt()}"
+            "window=${host.windowWidth}x${host.windowHeight} band=${host.bandLeft.toInt()},${host.bandTop.toInt()},${host.bandWidth.toInt()},${host.bandHeight.toInt()} scale=${host.bandScale}"
     }
 
     private var buttons: List<Button> = emptyList()
@@ -173,10 +186,10 @@ class IosGame(private val clock: BootClock) {
     }
 
     fun buttonId(i: Int): String = buttons[i].id
-    fun buttonLeft(i: Int): Float = buttons[i].left + host.bandLeft
-    fun buttonTop(i: Int): Float = buttons[i].top + host.bandTop
-    fun buttonRight(i: Int): Float = buttons[i].right + host.bandLeft
-    fun buttonBottom(i: Int): Float = buttons[i].bottom + host.bandTop
+    fun buttonLeft(i: Int): Float = (buttons[i].left + host.bandLeft) * host.bandScale
+    fun buttonTop(i: Int): Float = (buttons[i].top + host.bandTop) * host.bandScale
+    fun buttonRight(i: Int): Float = (buttons[i].right + host.bandLeft) * host.bandScale
+    fun buttonBottom(i: Int): Float = (buttons[i].bottom + host.bandTop) * host.bandScale
 
     companion object {
         const val GATE_FILE = "grown_up_check"
@@ -235,12 +248,21 @@ class IosGoldens {
         val want = IosImages.readPng(goldenFile)
         if (want == null || want.second != width || want.third != height) {
             last = "no golden at $goldenFile of ${width}x$height"
+            lastDiff = null
             return false
         }
         val r = GoldenDiff.compare(want.first, got, width, height)
         last = r.toString()
+        lastDiff = r
         return r.passes
     }
 
     val lastResult: String get() = last
+    private var lastDiff: GoldenDiff.Result? = null
+
+    /** Whether the last comparison found solid patches, all inside [left], [top] to [right], [bottom]. */
+    fun lastSolidWithin(left: Int, top: Int, right: Int, bottom: Int): Boolean {
+        val r = lastDiff ?: return false
+        return r.solid > 0 && r.solidLeft >= left && r.solidTop >= top && r.solidRight <= right && r.solidBottom <= bottom
+    }
 }

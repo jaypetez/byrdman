@@ -47,6 +47,7 @@ class GpuSoftware(val width: Int, val height: Int, private val atlas: GpuAtlas) 
             val y0 = atlas.uploadY(i)
             for (y in 0 until h) for (x in 0 until w) tex[(y0 + y) * pw + x0 + x] = px[y * w + x]
         }
+        atlas.acknowledgeUploads()
     }
 
     /** Draws [f] onto a cleared target. */
@@ -154,6 +155,22 @@ class GpuSoftware(val width: Int, val height: Int, private val atlas: GpuAtlas) 
             val w0 = ((x1 - cx) * (y2 - cy) - (x2 - cx) * (y1 - cy)) / area
             val w1 = ((x2 - cx) * (y0 - cy) - (x0 - cx) * (y2 - cy)) / area
             val w2 = 1f - w0 - w1
+            // Texture coordinates at the centroid (Shaders.metal's [[centroid_perspective]]): the
+            // centre when every sample is covered, else the mean of the covered samples, which lies
+            // inside the triangle, so an edge pixel never reads the next cell of a sheet.
+            var ux = cx
+            var uy = cy
+            if (covered != ALL) {
+                var sx = 0f
+                var sy = 0f
+                var n = 0
+                for (s in 0 until S) if (covered and (1 shl s) != 0) { sx += px + SX[s]; sy += py + SY[s]; n++ }
+                ux = sx / n
+                uy = sy / n
+            }
+            val u0 = ((x1 - ux) * (y2 - uy) - (x2 - ux) * (y1 - uy)) / area
+            val u1 = ((x2 - ux) * (y0 - uy) - (x0 - ux) * (y2 - uy)) / area
+            val u2 = 1f - u0 - u1
             var colorDone = false
             for (s in 0 until S) {
                 if (covered and (1 shl s) == 0) continue
@@ -176,7 +193,7 @@ class GpuSoftware(val width: Int, val height: Int, private val atlas: GpuAtlas) 
                 }
                 if (!pass || blend == GpuFrame.BLEND_NONE) continue
                 if (!colorDone) {
-                    shade(v, a, b, cc, w0, w1, w2, p, block, page, smooth, cx, cy)
+                    shade(v, a, b, cc, w0, w1, w2, u0, u1, u2, p, block, page, smooth, cx, cy)
                     colorDone = true
                 }
                 val o = si * 4
@@ -199,18 +216,19 @@ class GpuSoftware(val width: Int, val height: Int, private val atlas: GpuAtlas) 
     }
 
     /** The fragment shader: writes the premultiplied colour into [frag]. */
-    private fun shade(v: FloatArray, a: Int, b: Int, c: Int, w0: Float, w1: Float, w2: Float, p: FloatArray, block: Int, page: Int, smooth: Boolean, x: Float, y: Float) {
+    private fun shade(v: FloatArray, a: Int, b: Int, c: Int, w0: Float, w1: Float, w2: Float, u0: Float, u1: Float, u2: Float, p: FloatArray, block: Int, page: Int, smooth: Boolean, x: Float, y: Float) {
         fun at(k: Int) = v[a + k] * w0 + v[b + k] * w1 + v[c + k] * w2
+        fun uv(k: Int) = v[a + k] * u0 + v[b + k] * u1 + v[c + k] * u2
         val cr = at(4); val cg = at(5); val cb = at(6); val ca = at(7)
         when (p[block + GpuFrame.P_KIND].toInt()) {
             GpuFrame.KIND_SOLID -> { frag[0] = cr; frag[1] = cg; frag[2] = cb; frag[3] = ca }
             GpuFrame.KIND_SPRITE -> {
-                sample(page, at(2), at(3), smooth)
+                sample(page, uv(2), uv(3), smooth)
                 if (p[block + GpuFrame.P_HAS_FILTER] != 0f) filter(p, block + GpuFrame.P_FILTER)
                 for (k in 0 until 4) frag[k] *= ca
             }
             GpuFrame.KIND_MASK -> {
-                sample(page, at(2), at(3), smooth)
+                sample(page, uv(2), uv(3), smooth)
                 val m = frag[3]
                 frag[0] = cr * m; frag[1] = cg * m; frag[2] = cb * m; frag[3] = ca * m
             }
@@ -295,6 +313,7 @@ class GpuSoftware(val width: Int, val height: Int, private val atlas: GpuAtlas) 
 
     companion object {
         const val S = 4
+        private const val ALL = (1 shl S) - 1
         /** Metal's standard 4× sample positions in a pixel. */
         private val SX = floatArrayOf(0.375f, 0.875f, 0.125f, 0.625f)
         private val SY = floatArrayOf(0.125f, 0.375f, 0.625f, 0.875f)

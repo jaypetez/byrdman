@@ -94,5 +94,7 @@ final class GoldenFrameTests: XCTestCase {
         XCTAssertTrue(compare(good, w, h, golden: golden), goldens.lastResult)
         let (bad, _, _) = try draw(i, extraRect: true)
         XCTAssertFalse(compare(bad, w, h, golden: golden), "an extra square passed: \(goldens.lastResult)")
+        // Failed for the right reason: the patch is the square, not something else drawn wrong.
+        XCTAssertTrue(goldens.lastSolidWithin(left: 100, top: 100, right: 110, bottom: 110), goldens.lastResult)
     }
 }

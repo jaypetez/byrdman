@@ -63,9 +63,9 @@ final class FrameStats {
                FrameStats.p99(interval), FrameStats.worst(interval))
     }
 
-    func json(stage: String, gc: String) -> String {
+    func json(stage: String, gc: String, extra: String = "") -> String {
         func f(_ x: Double) -> String { String(format: "%.2f", x) }
-        return "{\"stage\":\"\(stage)\",\"gc\":\"\(gc)\",\"frames\":\(cpu.count)," +
+        return "{\"stage\":\"\(stage)\",\"gc\":\"\(gc)\"\(extra),\"frames\":\(cpu.count)," +
             "\"cpuP99\":\(f(FrameStats.p99(cpu))),\"cpuWorst\":\(f(FrameStats.worst(cpu))),\"cpuMean\":\(f(FrameStats.mean(cpu)))," +
             "\"gpuP99\":\(f(FrameStats.p99(gpu))),\"gpuWorst\":\(f(FrameStats.worst(gpu)))," +
             "\"frameP99\":\(f(FrameStats.p99(interval))),\"frameWorst\":\(f(FrameStats.worst(interval))),\"frameMean\":\(f(FrameStats.mean(interval)))}"
@@ -94,6 +94,8 @@ final class GameViewController: UIViewController {
     private var timingFrames = 0
     private var timingStart: CFTimeInterval = 0
     private var timingSeconds: Double = 20
+    private var timingReplay = false
+    private var timingGcStart: Int64 = -1
     #endif
 
     init() {
@@ -278,14 +280,21 @@ final class GameViewController: UIViewController {
         if let s = argument("-speed"), let n = Int32(s) { game.speed = n }
         if let a = argument("-aspect"), let v = Double(a) { aspect = CGFloat(v) }
         // A frame-time run: "-timing 10-5:boss" plays stage 10-5 from its boss fight with the autopilot,
-        // prints the frame times as one JSON line and exits.
+        // prints the frame times as one JSON line and exits. With "-replay" the autopilot's inputs are
+        // worked out before the run and played back, so the frames measure the host, sim and renderer alone.
         if let t = argument("-timing") {
             let parts = t.split(separator: ":")
             let stage = String(parts[0])
-            game.autopilot = true
-            game.startStage(id: stage, toBoss: parts.count > 1 && parts[1] == "boss")
-            timingStage = t
+            let boss = parts.count > 1 && parts[1] == "boss"
             if let s = argument("-seconds"), let v = Double(s) { timingSeconds = v }
+            game.autopilot = true
+            timingReplay = args.contains("-replay")
+            if timingReplay {
+                game.startStageReplayed(id: stage, toBoss: boss, ticks: Int32((timingSeconds + 10) * 60 * Double(game.speed)))
+            } else {
+                game.startStage(id: stage, toBoss: boss)
+            }
+            timingStage = t
         } else if let s = argument("-stage") {
             game.startStage(id: s, toBoss: false)
         }
@@ -294,10 +303,15 @@ final class GameViewController: UIViewController {
     private func timingTick() {
         guard let stage = timingStage else { return }
         timingFrames += 1
-        if timingFrames == 61 { timingStart = CACurrentMediaTime() }
+        if timingFrames == 61 {
+            timingStart = CACurrentMediaTime()
+            timingGcStart = game.gcEpoch
+        }
         if timingFrames > 61 && CACurrentMediaTime() - timingStart >= timingSeconds {
             let gc = argument("-gc") ?? "default"
-            print("FRAMETIMES " + stats.json(stage: stage, gc: gc) + " status=\"" + game.status() + "\"")
+            let gcs = max(0, game.gcEpoch - max(0, timingGcStart))
+            let extra = ",\"mode\":\"\(timingReplay ? "replay" : "live")\",\"collections\":\(gcs)"
+            print("FRAMETIMES " + stats.json(stage: stage, gc: gc, extra: extra) + " status=\"" + game.status() + "\"")
             fflush(stdout)
             exit(0)
         }

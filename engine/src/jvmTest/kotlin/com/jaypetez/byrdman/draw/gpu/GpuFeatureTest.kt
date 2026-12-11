@@ -228,4 +228,68 @@ class GpuFeatureTest {
         }
         c.drawRect(170f, 170f, 310f, 230f, haze)
     }
+
+    @Test
+    fun aSheetCellAtAFractionalPlaceShowsNoneOfTheCellBesideIt() {
+        // A 16 x 8 sheet: a red cell and a green one. The red cell drawn at a fractional place, magnified,
+        // unfiltered: a partly covered edge pixel samples at its covered part (the centroid), never the green.
+        val n = 8
+        val px = IntArray(2 * n * n) { i -> if (i % (2 * n) < n) Color.rgb(230, 30, 30) else Color.rgb(30, 230, 30) }
+        val sheet = Bitmap.createBitmap(px, 2 * n, n, Bitmap.Config.ARGB_8888)
+        val red = Bitmap.createBitmap(sheet, 0, 0, n, n)
+        val canvas = Canvas()
+        canvas.begin(w, h)
+        canvas.drawColor(Color.BLACK)
+        val p = Paint().apply { isFilterBitmap = false }
+        canvas.drawBitmap(red, null, RectF(10.3f, 10.3f, 42.3f, 42.3f), p)
+        canvas.drawBitmap(red, null, RectF(60.7f, 20.45f, 77.7f, 37.45f), p)
+        val atlas = GpuAtlas()
+        val b = GpuBuilder(atlas)
+        b.build(canvas.list)
+        val img = GpuSoftware(w, h, atlas).apply { run(b.frame) }.image()
+        for (y in 0 until 60) for (x in 0 until 100) {
+            val c = img.getRGB(x, y)
+            assertTrue(Color.green(c) <= Color.red(c), "($x, $y) shows the green cell: ${Integer.toHexString(c)}")
+        }
+    }
+
+    private fun skippedBy(draw: (Canvas) -> Unit): Int {
+        val canvas = Canvas()
+        canvas.begin(w, h)
+        draw(canvas)
+        val b = GpuBuilder(GpuAtlas())
+        b.build(canvas.list)
+        return b.skipped
+    }
+
+    private fun circle() = Path().apply { addCircle(100f, 100f, 50f, Path.Direction.CW) }
+
+    @Test
+    fun aGradientWithMoreStopsThanABlockHoldsIsCountedAsSkipped() {
+        val colors = IntArray(GpuFrame.MAX_STOPS + 1) { Color.rgb(it * 20, 0, 0) }
+        val many = Paint().apply { shader = LinearGradient(0f, 0f, 100f, 0f, colors, null, Shader.TileMode.CLAMP) }
+        val fits = Paint().apply { shader = LinearGradient(0f, 0f, 100f, 0f, colors.copyOf(GpuFrame.MAX_STOPS), null, Shader.TileMode.CLAMP) }
+        assertEquals(0, skippedBy { it.drawRect(0f, 0f, 100f, 100f, fits) })
+        assertEquals(1, skippedBy { it.drawRect(0f, 0f, 100f, 100f, many) })
+    }
+
+    @Test
+    fun aClipPathInsideAClipPathIsCountedAsSkipped() {
+        assertEquals(0, skippedBy { c -> c.save(); c.clipPath(circle()); c.drawRect(0f, 0f, 200f, 200f, fill); c.restore() })
+        assertEquals(1, skippedBy { c ->
+            c.save(); c.clipPath(circle())
+            c.save(); c.clipPath(circle()); c.drawRect(0f, 0f, 200f, 200f, fill); c.restore()
+            c.restore()
+        })
+    }
+
+    @Test
+    fun aLayerUnderAClipPathIsCountedAsSkipped() {
+        assertEquals(0, skippedBy { c -> c.saveLayerAlpha(0f, 0f, 200f, 200f, 128); c.drawRect(0f, 0f, 200f, 200f, fill); c.restore() })
+        assertEquals(1, skippedBy { c ->
+            c.save(); c.clipPath(circle())
+            c.saveLayerAlpha(0f, 0f, 200f, 200f, 128); c.drawRect(0f, 0f, 200f, 200f, fill); c.restore()
+            c.restore()
+        })
+    }
 }

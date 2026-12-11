@@ -154,7 +154,13 @@ jobs:
   # builds only: no signing, no secrets. Not a required check. Its own path filter.
   ios-app:
     runs-on: macos-26
-    timeout-minutes: 150
+    timeout-minutes: 180
+    env:
+      # Pinned: the Xcode the job selects, the iOS major its simulators run, and XcodeGen (with its checksum).
+      XCODE_APP: /Applications/Xcode_26.6.app
+      IOS_MAJOR: "26"
+      XCODEGEN_VERSION: 2.49.0
+      XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
     steps:
       - uses: actions/checkout@v7
       - name: Changed files that the iOS app builds from
@@ -178,6 +184,11 @@ jobs:
         if: steps.paths.outputs.run == 'true'
         id: sims
         run: |
+          if [ ! -d "$XCODE_APP" ]; then
+            echo "::error::$XCODE_APP is not on this runner; installed:"; ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
           bash iosApp/scripts/pick-simulators.sh
       - name: Engine framework (Kotlin/Native, release)
@@ -186,8 +197,11 @@ jobs:
       - name: Generate the Xcode project
         if: steps.paths.outputs.run == 'true'
         run: |
-          command -v xcodegen >/dev/null || brew install xcodegen
-          cd iosApp && xcodegen generate
+          curl -sSLf -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q -o "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
+          cd iosApp && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Build for testing (Debug, with the test hooks)
         if: steps.paths.outputs.run == 'true'
         run: |
@@ -199,6 +213,9 @@ jobs:
         run: |
           mkdir -p build/results
           status=0
+          # Every test in the two bundles must run and pass, none skipped: a dropped bundle fails here.
+          expected=$(grep -ho 'func test[A-Za-z0-9_]*' iosApp/ByrdmanTests/*.swift iosApp/ByrdmanUITests/*.swift | wc -l | tr -d ' ')
+          echo "expected tests per device: $expected"
           for d in iphone ipad11 ipad13; do
             case $d in
               iphone) udid='${{ steps.sims.outputs.iphone }}' ;;
@@ -213,9 +230,11 @@ jobs:
             cat "build/results/$d-summary.json" | head -c 4000; echo
             result=$(jq -r '.result' "build/results/$d-summary.json" 2>/dev/null || echo unknown)
             passed=$(jq -r '.passedTests // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
-            echo "$d: result=$result passed=$passed"
-            # 0 tests run is a failure, never a pass.
-            if [ "$result" != "Passed" ] || [ "$passed" -eq 0 ]; then status=1; fi
+            total=$(jq -r '.totalTestCount // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
+            skipped=$(jq -r '.skippedTests // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
+            echo "$d: result=$result total=$total passed=$passed skipped=$skipped (expected $expected)"
+            # 0 tests run is a failure, never a pass; so is a missing or skipped test.
+            if [ "$result" != "Passed" ] || [ "$total" -ne "$expected" ] || [ "$passed" -ne "$expected" ] || [ "$skipped" -ne 0 ]; then status=1; fi
             mkdir -p "build/attachments/$d"
             xcrun xcresulttool export attachments --path "build/results/$d.xcresult" --output-path "build/attachments/$d" || true
             echo "::endgroup::"
@@ -229,8 +248,12 @@ jobs:
             -sdk iphonesimulator -destination 'id=${{ steps.sims.outputs.iphone }}' -derivedDataPath build/rel \
             CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=TEST_HOOKS' | tail -n 20
           mkdir -p build/frame-times
-          bash iosApp/scripts/frame-times.sh '${{ steps.sims.outputs.iphone }}' build/frame-times/frame-times.jsonl default \
-            build/rel/Build/Products/Release-iphonesimulator/Byrdman.app
+          status=0
+          for mode in replay live; do
+            bash iosApp/scripts/frame-times.sh '${{ steps.sims.outputs.iphone }}' build/frame-times/frame-times.jsonl default \
+              build/rel/Build/Products/Release-iphonesimulator/Byrdman.app $mode || status=1
+          done
+          exit $status
       - name: Frame times (Release, noop GC)
         if: always() && steps.paths.outputs.run == 'true'
         run: |
@@ -239,19 +262,25 @@ jobs:
           xcodebuild build -project iosApp/Byrdman.xcodeproj -scheme Byrdman -configuration Release \
             -sdk iphonesimulator -destination 'id=${{ steps.sims.outputs.iphone }}' -derivedDataPath build/rel-noop \
             CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=TEST_HOOKS' | tail -n 20
-          bash iosApp/scripts/frame-times.sh '${{ steps.sims.outputs.iphone }}' build/frame-times/frame-times.jsonl noop \
-            build/rel-noop/Build/Products/Release-iphonesimulator/Byrdman.app
+          status=0
+          for mode in replay live; do
+            bash iosApp/scripts/frame-times.sh '${{ steps.sims.outputs.iphone }}' build/frame-times/frame-times.jsonl noop \
+              build/rel-noop/Build/Products/Release-iphonesimulator/Byrdman.app $mode || status=1
+          done
+          exit $status
       - name: Frame-time table
         if: always() && steps.paths.outputs.run == 'true'
         run: |
           f=build/frame-times/frame-times.jsonl
           [ -f "$f" ] || exit 0
           {
-            echo "### Frame times on the simulator (${{ steps.sims.outputs.iphone_name }}), ms: simulator numbers, not a device's"
+            echo "### Frame times on the simulator (${{ steps.sims.outputs.iphone_name }}, ${{ steps.sims.outputs.runtime }}), ms: simulator numbers, not a device's"
             echo
-            echo "| stage | GC | frames | CPU p99 | CPU worst | GPU p99 | GPU worst | frame p99 | frame worst | frame mean |"
-            echo "|---|---|---|---|---|---|---|---|---|---|"
-            jq -r '"| \(.stage) | \(.gc) | \(.frames // "-") | \(.cpuP99 // "-") | \(.cpuWorst // "-") | \(.gpuP99 // "-") | \(.gpuWorst // "-") | \(.frameP99 // "-") | \(.frameWorst // "-") | \(.frameMean // "-") |"' "$f"
+            echo "replay: the autopilot's inputs worked out before the run (host, sim and renderer only); live: the autopilot deciding each tick. GCs: Kotlin/Native collections during the measured frames."
+            echo
+            echo "| stage | GC | mode | GCs | frames | CPU p99 | CPU worst | GPU p99 | GPU worst | frame p99 | frame worst | frame mean |"
+            echo "|---|---|---|---|---|---|---|---|---|---|---|---|"
+            jq -r '"| \(.stage) | \(.gc) | \(.mode // "-") | \(.collections // "-") | \(.frames // "-") | \(.cpuP99 // "-") | \(.cpuWorst // "-") | \(.gpuP99 // "-") | \(.gpuWorst // "-") | \(.frameP99 // "-") | \(.frameWorst // "-") | \(.frameMean // "-") |"' "$f"
           } | tee build/frame-times/frame-times.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always() && steps.paths.outputs.run == 'true'

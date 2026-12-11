@@ -106,15 +106,16 @@ class GpuBuilder(val atlas: GpuAtlas = GpuAtlas()) {
 
     /**
      * Builds [list]'s frame into a [width] × [height] target with the list's origin at ([x], [y]): the
-     * iOS app's window, with the game's band somewhere in it and the bars drawn round it (GameHost).
+     * iOS app's window, with the game's band somewhere in it and the bars drawn round it (GameHost),
+     * the list drawn [scale] times its size (a window narrower than the game's minimum, GameHost.bandScale).
      */
-    fun build(list: DrawList, x: Float, y: Float, width: Int, height: Int) {
+    fun build(list: DrawList, x: Float, y: Float, width: Int, height: Int, scale: Float = 1f) {
         this.list = list
         val w = width
         val h = height
         frame.reset(w, h)
         atlas.beginFrame()
-        m00 = 1f; m01 = 0f; m02 = x; m10 = 0f; m11 = 1f; m12 = y
+        m00 = scale; m01 = 0f; m02 = x; m10 = 0f; m11 = scale; m12 = y
         sl = 0; st = 0; sr = w; sb = h
         clipOn = false
         depth = 0
@@ -294,7 +295,9 @@ class GpuBuilder(val atlas: GpuAtlas = GpuAtlas()) {
         flush()
         frame.cmd(GpuFrame.LAYER_BEGIN)
         eL = -1
-        // A new layer's stencil is clear: a clip path in force under it doesn't reach into it.
+        // A new layer's stencil is clear: a clip path in force under it doesn't reach into it. Nothing
+        // draws that today; counted as skipped, so a test fails the day something does.
+        if (clipOn) skipped++
         clipOn = false
     }
 
@@ -333,7 +336,10 @@ class GpuBuilder(val atlas: GpuAtlas = GpuAtlas()) {
         if (depth > 0) stackFlags[depth - 1] = stackFlags[depth - 1] or F_SET_CLIP
         windingFans()
         if (clipOn) {
-            // A clip inside a clip: the clip bit stays only where the new shape is (it ends with the inner one).
+            // A clip inside a clip: the clip bit stays only where the new shape is, but it ends with the
+            // inner one (the outer is lost at its restore). Nothing draws that today; counted as skipped,
+            // so a test fails the day something does.
+            skipped++
             stencilPass(GpuFrame.ST_CLIP_AND, 0, GpuFrame.LOW_BITS, GpuFrame.CLIP_BIT, 0f, 0f, frame.width.toFloat(), frame.height.toFloat(), wholeTarget = true)
         } else {
             stencilPass(GpuFrame.ST_CLIP_SET, 0, GpuFrame.LOW_BITS, GpuFrame.CLIP_BIT, x0, y0, x1, y1, wholeTarget = false)
@@ -521,6 +527,8 @@ class GpuBuilder(val atlas: GpuAtlas = GpuAtlas()) {
             }
         }
         p[b + GpuFrame.P_GRAD_TILE] = tile.ordinal.toFloat()
+        // More stops than a block holds are cut (none in use has more than 3): counted, so a test sees it.
+        if (colors.size > GpuFrame.MAX_STOPS) skipped++
         val n = min(colors.size, GpuFrame.MAX_STOPS)
         p[b + GpuFrame.P_GRAD_STOPS] = n.toFloat()
         var last = -1f

@@ -8,7 +8,7 @@ using namespace metal;
 
 struct VOut {
     float4 position [[position]];
-    float2 uv;
+    float2 uv [[centroid_perspective]];
     float4 color;
 };
 

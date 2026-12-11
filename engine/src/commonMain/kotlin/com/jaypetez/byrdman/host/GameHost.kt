@@ -7,6 +7,7 @@ import com.jaypetez.byrdman.TouchInput
 import com.jaypetez.byrdman.art.TileArt
 import com.jaypetez.byrdman.core.Assist
 import com.jaypetez.byrdman.core.Autopilot
+import com.jaypetez.byrdman.core.Input
 import com.jaypetez.byrdman.core.Config
 import com.jaypetez.byrdman.core.Daily
 import com.jaypetez.byrdman.core.Game
@@ -116,6 +117,15 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         private set
     var bandHeight = 0f
         private set
+    /**
+     * How much the band is shrunk to fit the window (1 unless the window is smaller than the game's
+     * minimum, [Viewport.MIN_WIDTH_PT] x [Viewport.MIN_HEIGHT_PT]). The band and its bars are laid out in
+     * a window 1/[bandScale] times this one's size, then drawn [bandScale] times their size, so a narrow
+     * window shows the whole minimum layout smaller instead of overlapping HUD columns. [bandLeft],
+     * [bandTop], [bandWidth] and [bandHeight] are in those laid-out pixels.
+     */
+    var bandScale = 1f
+        private set
     private var windowSafe = SafeArea.NONE
     private var density = 2f
 
@@ -138,8 +148,13 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         windowHeight = h
         density = scale
         windowSafe = newSafe
-        val fw = w.toFloat()
-        val fh = h.toFloat()
+        bandScale = minOf(1f, w / (Viewport.MIN_WIDTH_PT * scale), h / (Viewport.MIN_HEIGHT_PT * scale))
+        val fw = w / bandScale
+        val fh = h / bandScale
+        val safeLeft = safeLeft / bandScale
+        val safeTop = safeTop / bandScale
+        val safeRight = safeRight / bandScale
+        val safeBottom = safeBottom / bandScale
         bandWidth = Viewport.gameWidth(fw, fh)
         bandHeight = Viewport.gameHeight(fw, fh)
         bandLeft = ((fw - bandWidth) / 2f)
@@ -186,6 +201,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         for (k in 0 until n) tick(nowMs)
     }
 
+    private var outfitKept = false
     private val barPaint = Paint()
     private val edgePaint = Paint()
 
@@ -195,7 +211,11 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         val bh = maxOf(1, bandHeight.toInt())
         canvas.begin(bw, bh)
         val m = menu
-        renderer.outfit = m.progress.wardrobe.outfit
+        // The outfit only changes on a menu: in a run the one read as it started stands (reading it walks
+        // the shop's lists, which allocates, and the frame must not).
+        val playing = m.screen is Screen.Playing
+        if (!playing || !outfitKept) renderer.outfit = m.progress.wardrobe.outfit
+        outfitKept = playing
         val pr = practice
         if (pr != null && pr.flagged && game.practice) renderer.showPracticeFlag(pr.pointX, pr.pointY) else renderer.hidePracticeFlag()
         renderer.practiceNote = if (game.practice) practiceNote else null
@@ -280,6 +300,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
 
     private fun startScreenGame(m: Menu, s: Screen.Playing) {
         m.progress.resume = null
+        replay = null
         game = when {
             s.stageId != null -> newGame(s.stageId, seedSource(), iron = s.iron, practice = s.practice, start = s.start, remix = s.remix)
             s.zen -> newGame(null, seedSource(), zen = true)
@@ -313,6 +334,38 @@ class GameHost(images: ImageLoader, val menu: Menu) {
             while (!(game.boss != null && game.enemyShots.isNotEmpty()) && n++ < 60 * 300 && game.phase != Phase.FINISHED) game.step(bot.decide(game))
             renderer.reset()
         }
+    }
+
+    /**
+     * The frame-time runs' stage, its inputs worked out first (#33): plays [ticks] ticks of [id] with the
+     * autopilot, off screen, noting each input, then starts the same stage again and plays those inputs
+     * back. The sim is deterministic, so the run is the autopilot's, but the frames measured run only the
+     * host, the sim and the renderer: the autopilot's look-ahead (its own allocation) is out of them, as a
+     * player's touches would be.
+     */
+    fun startStageReplayed(id: String, toBoss: Boolean, ticks: Int) {
+        startStage(id, toBoss)
+        val bot = Autopilot()
+        val codes = ByteArray(ticks)
+        for (i in 0 until ticks) {
+            if (game.phase == Phase.FINISHED) break
+            val input = bot.decide(game)
+            codes[i] = input.code.toByte()
+            game.step(input)
+        }
+        startStage(id, toBoss)
+        replay = codes
+        replayAt = 0
+    }
+
+    private var replay: ByteArray? = null
+    private var replayAt = 0
+    private val inputsByCode = Array(8) { Input.fromCode(it) }
+
+    /** The next replayed input, or null when no replay is running. */
+    private fun replayed(): Input? {
+        val r = replay ?: return null
+        return if (replayAt < r.size) inputsByCode[r[replayAt++].toInt()] else Input.NONE
     }
 
     private fun playFromFlag(next: Game) {
@@ -462,8 +515,12 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         return -1
     }
 
-    private fun bandX(x: Float) = x - bandLeft
-    private fun bandY(y: Float) = y - bandTop
+    private fun bandX(x: Float) = x / bandScale - bandLeft
+    private fun bandY(y: Float) = y / bandScale - bandTop
+
+    /** Where the band's pixel (0, 0) is in the window, in window pixels. */
+    val bandOriginX: Float get() = bandLeft * bandScale
+    val bandOriginY: Float get() = bandTop * bandScale
 
     /** A finger [id] touched down at window pixel ([wx], [wy]) at [timeMs] (monotonic). */
     fun touchDown(id: Long, wx: Float, wy: Float, timeMs: Long) {
@@ -616,6 +673,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         val m = menu
         val point = m.progress.resume ?: return false
         m.progress.resume = null
+        replay = null
         onProgress()
         val (tier, had) = m.featherRun(point.stageId)
         val g = Game.resume(point, assist = assist, powerUps = m.progress.upgrades.powerUps(), featherTier = tier, feathersHad = had, bird = m.chosenBird)
@@ -661,7 +719,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         if (practiceNoteTicks > 0 && --practiceNoteTicks == 0) practiceNote = null
         val tut = activeTutorial()
         if (tut != null && !tut.accept(fromTouch, touch.heldAtPoll)) return
-        val input = if (autopilotEnabled) autopilot.decide(game) else fromTouch
+        val input = replayed() ?: if (autopilotEnabled) autopilot.decide(game) else fromTouch
         if (gameSpeed < 100) game.markSlowed()
         game.step(input)
         ticks++

@@ -11,6 +11,7 @@ import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Progress
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.Settings
+import com.jaypetez.byrdman.ui.Viewport
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -47,8 +48,8 @@ class GameHostTest {
     private fun tap(h: GameHost, id: String) {
         val b = h.menu.buttons(h.bandWidth, h.bandHeight).firstOrNull { it.id == id }
             ?: error("no $id on ${h.menu.screen}: ${h.menu.buttons(h.bandWidth, h.bandHeight).map { it.id }}")
-        val x = h.bandLeft + (b.left + b.right) / 2
-        val y = h.bandTop + (b.top + b.bottom) / 2
+        val x = (h.bandLeft + (b.left + b.right) / 2) * h.bandScale
+        val y = (h.bandTop + (b.top + b.bottom) / 2) * h.bandScale
         h.touchDown(7L, x, y, now / 1_000_000)
         frame(h)
         h.touchUp(7L, x, y)
@@ -95,8 +96,8 @@ class GameHostTest {
             frame(h)
             assertSame(game, h.game, "the same run after ${w}x$ht")
             assertEquals(1, h.runsStarted)
-            assertEquals(w.toFloat(), h.bandWidth + 2 * h.bandLeft, 0.01f)
-            assertEquals(ht.toFloat(), h.bandHeight + 2 * h.bandTop, 0.01f)
+            assertEquals(w.toFloat(), (h.bandWidth + 2 * h.bandLeft) * h.bandScale, 0.05f)
+            assertEquals(ht.toFloat(), (h.bandHeight + 2 * h.bandTop) * h.bandScale, 0.05f)
         }
         assertEquals(1536f * 3 / 4, run { h.layout(1536, 2048, 2f); h.bandHeight })
         playUntil(h, 120) { h.game.player.x > x + 50 }
@@ -136,12 +137,12 @@ class GameHostTest {
         // The whole window is covered (opaque), the bars differ from the game beside them, and the band is 4:3 or 21:9.
         for ((w, ht) in listOf(600 to 800, 1050 to 300, 800 to 450)) {
             val h = host()
-            h.layout(w, ht, 1f)
+            h.layout(w, ht, 0.5f) // every window above the minimum size: no shrinking
             h.pressId("play")
             h.pressId("stage:1-1")
             repeat(30) { frame(h) }
             val b = GpuBuilder(GpuAtlas())
-            b.build(h.canvas.list, h.bandLeft, h.bandTop, w, ht)
+            b.build(h.canvas.list, h.bandOriginX, h.bandOriginY, w, ht, h.bandScale)
             val img = GpuSoftware(w, ht, b.atlas).apply { run(b.frame) }.image()
             for (y in 0 until ht step 7) for (x in 0 until w step 7) assertEquals(255, img.getRGB(x, y) ushr 24, "${w}x$ht: ($x, $y) uncovered")
             when {
@@ -156,5 +157,30 @@ class GameHostTest {
                 else -> assertEquals(0f, h.bandLeft + h.bandTop)
             }
         }
+    }
+
+    @Test
+    fun aWindowNarrowerThanTheMinimumShowsTheWholeLayoutSmaller() {
+        // 400 x 700 points at 2x (a Slide Over-sized window, below the 640 x 480 minimum): the band is
+        // laid out at the minimum width and drawn shrunk to fit, edge to edge, and taps still land.
+        val w = 800
+        val ht = 1400
+        val h = host()
+        h.layout(w, ht, 2f)
+        assertEquals(400f / 640f, h.bandScale, 1e-4f)
+        assertTrue(h.bandWidth >= Viewport.MIN_WIDTH_PT * 2f - 0.5f, "the band is laid out at least the minimum width: ${h.bandWidth}")
+        assertEquals(w.toFloat(), h.bandWidth * h.bandScale, 0.5f)
+        frame(h)
+        tap(h, "play")
+        assertTrue(h.menu.screen is Screen.WorldMap, "a tap on Play through the shrunk band: ${h.menu.screen}")
+        tap(h, "stage:1-1")
+        assertTrue(h.menu.screen is Screen.Playing, "${h.menu.screen}")
+        repeat(30) { frame(h) }
+        val b = GpuBuilder(GpuAtlas())
+        b.build(h.canvas.list, h.bandOriginX, h.bandOriginY, w, ht, h.bandScale)
+        assertEquals(0, b.skipped)
+        val img = GpuSoftware(w, ht, b.atlas).apply { run(b.frame) }.image()
+        for (y in 0 until ht step 9) for (x in 0 until w step 9) assertEquals(255, img.getRGB(x, y) ushr 24, "($x, $y) uncovered")
+        assertTrue(img.getRGB(w / 2, 5) != img.getRGB(w / 2, ht / 2), "a bar above the band")
     }
 }
