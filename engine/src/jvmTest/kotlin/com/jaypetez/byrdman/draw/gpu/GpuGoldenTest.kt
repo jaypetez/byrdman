@@ -6,7 +6,6 @@ import com.jaypetez.byrdman.draw.DrawPlatform
 import com.jaypetez.byrdman.draw.GoldenScenes
 import com.jaypetez.byrdman.draw.JvmImages
 import com.jaypetez.byrdman.draw.Paint
-import com.jaypetez.byrdman.draw.ReferenceBackend
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
@@ -18,11 +17,16 @@ import kotlin.test.assertTrue
 /**
  * The GPU path (#33) on the JVM: every golden scene is recorded, turned into triangles by [GpuBuilder]
  * and drawn by [GpuSoftware] (what the Metal backend does, in software), then compared with the
- * reference backend's frame (the golden, but with the pixel font's mask drawn white until the GPU path
- * tints masks, #31) by [GoldenDiff]: the anti-aliasing tolerance the simulator test uses.
+ * reference backend's golden PNG by [GoldenDiff]: the anti-aliasing tolerance the simulator test uses.
  * A failing run writes its frames to `build/gpu-actual/`.
  */
 class GpuGoldenTest {
+    private fun goldenDir(): File {
+        val path = System.getProperty("goldenDir")
+        assertTrue(path != null, "goldenDir is not set: run through Gradle")
+        return File(path)
+    }
+
     private fun draw(canvas: Canvas, w: Int, h: Int): BufferedImage {
         val atlas = GpuAtlas()
         val b = GpuBuilder(atlas)
@@ -39,23 +43,16 @@ class GpuGoldenTest {
         return sw.image()
     }
 
-    /**
-     * [s] as the reference backend draws it with the pixel font's mask drawn white (#31): the GPU path
-     * doesn't draw masks in the paint's colour yet (a follow-up wires it). Everything else is the golden
-     * frame: `GoldenFramesTest` holds the reference backend to the golden PNGs.
-     */
-    private fun untinted(s: GoldenScenes.Scene): BufferedImage =
-        ReferenceBackend(s.width, s.height).apply { tintMasks = false; replay(GoldenScenes.record(s, JvmImages).list) }.image
-
     private fun pixels(img: BufferedImage) = img.getRGB(0, 0, img.width, img.height, null, 0, img.width)
 
     @Test
     fun theGpuPathDrawsEveryGoldenSceneWithinTolerance() {
+        val dir = goldenDir()
         val failed = ArrayList<String>()
         val report = ArrayList<String>()
         for (s in GoldenScenes.all) {
             val got = draw(GoldenScenes.record(s, JvmImages), s.width, s.height)
-            val want = untinted(s)
+            val want = ImageIO.read(File(dir, "${s.name}.png"))
             val r = GoldenDiff.compare(pixels(want), pixels(got), s.width, s.height)
             report += "${s.name}: $r"
             if (!r.passes) {
@@ -73,7 +70,7 @@ class GpuGoldenTest {
      */
     private fun withMistake(mistake: (Canvas) -> Unit): GoldenDiff.Result {
         val s = GoldenScenes.stage("1-2")
-        val want = pixels(untinted(s))
+        val want = pixels(ImageIO.read(File(goldenDir(), "${s.name}.png")))
         val clean = GoldenDiff.compare(want, pixels(draw(GoldenScenes.record(s, JvmImages), s.width, s.height)), s.width, s.height)
         assertTrue(clean.passes, "the scene without the mistake: $clean")
         val canvas = GoldenScenes.record(s, JvmImages)

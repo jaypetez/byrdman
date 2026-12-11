@@ -41,8 +41,8 @@ import kotlin.math.sqrt
  * - A clip rectangle is a scissor (a rotated one, and a clip path, set the stencil's clip bit).
  * - A layer is a pass of its own, drawn onto the one under it at its alpha when it is restored.
  *
- * Text reaches it as glyph sprites ([DrawList.BITMAP]) from the pixel font's atlas (#31); drawing that
- * atlas in the paint's colour ([Bitmap.isMask]) is not wired here yet. A paint's shadow layer is not drawn
+ * Text reaches it as glyph sprites ([DrawList.BITMAP]) from the pixel font's atlas (#31), an alpha mask
+ * ([Bitmap.isMask]) drawn with the mask kind in the paint's colour. A paint's shadow layer is not drawn
  * (nor by the reference). Nothing is allocated per frame once warmed up.
  */
 class GpuBuilder(val atlas: GpuAtlas = GpuAtlas()) {
@@ -768,6 +768,15 @@ class GpuBuilder(val atlas: GpuAtlas = GpuAtlas()) {
             blend = blendOf(row)
         }
         if (alpha <= 0f) return
+        // An alpha mask (the pixel font's atlas, #31): drawn in the paint's colour, its pixels only saying where.
+        var vr = alpha
+        var vg = alpha
+        var vb = alpha
+        if (b.root.isMask) {
+            block = GpuFrame.BLOCK_MASK
+            solid(if (row >= 0) paintInt(row, DrawList.PI_COLOR) else Color.BLACK)
+            vr = cr; vg = cg; vb = cb
+        }
         val e = atlas.locate(b)
         val sx0: Int
         val sy0: Int
@@ -797,12 +806,12 @@ class GpuBuilder(val atlas: GpuAtlas = GpuAtlas()) {
         val dx = tx(l, bo); val dy = ty(l, bo)
         frame.ensureVerts(6)
         val fr = frame
-        fr.vertex(ax, ay, u0, v0, alpha, alpha, alpha, alpha)
-        fr.vertex(bx, by, u1, v0, alpha, alpha, alpha, alpha)
-        fr.vertex(cx, cy, u1, v1, alpha, alpha, alpha, alpha)
-        fr.vertex(ax, ay, u0, v0, alpha, alpha, alpha, alpha)
-        fr.vertex(cx, cy, u1, v1, alpha, alpha, alpha, alpha)
-        fr.vertex(dx, dy, u0, v1, alpha, alpha, alpha, alpha)
+        fr.vertex(ax, ay, u0, v0, vr, vg, vb, alpha)
+        fr.vertex(bx, by, u1, v0, vr, vg, vb, alpha)
+        fr.vertex(cx, cy, u1, v1, vr, vg, vb, alpha)
+        fr.vertex(ax, ay, u0, v0, vr, vg, vb, alpha)
+        fr.vertex(cx, cy, u1, v1, vr, vg, vb, alpha)
+        fr.vertex(dx, dy, u0, v1, vr, vg, vb, alpha)
     }
 
     private companion object {
