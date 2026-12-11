@@ -3727,6 +3727,8 @@ class GameRenderer(images: ImageLoader) {
         val askTop = lay.askFirst - PixelFont.lineHeight(ask.size) * 10 / 14
         if (Upsell.trailerFits(y - finePitch, fineSize, u) && Upsell.TRAILER_BOTTOM * u <= askTop) drawTrailer(c, menu, w, u, Upsell.trailerTop(y - finePitch, fineSize, u))
         text.textSize = ask.size
+        // Tinted apart from the white fine print (#31 review): the instruction a grown-up must not miss.
+        text.color = ASK_TINT
         outlined(c, ask.first, w / 2, lay.askFirst)
         ask.second?.let { outlined(c, it, w / 2, lay.askLast) }
         if (recordFits) {
@@ -3734,7 +3736,14 @@ class GameRenderer(images: ImageLoader) {
             ask.second?.let { recordFit(it, TextFit.inked(text.measureText(it), ask.size), w - 8 * u, ask.size, w / 2, lay.askLast) }
         }
         text.color = Color.rgb(255, 214, 92)
-        fitText(c, priceLine, w / 2, lay.priceY, w - 8 * u, 4.2f * u, rimmed = true)
+        // The price line at its own size (#31 review: never smaller than the fine print), on two lines when it must.
+        text.textSize = lay.priceSize
+        val pricePitch = TextFit.pitch(lay.priceSize)
+        for ((i, line) in lay.price.withIndex()) {
+            val py = lay.priceY - (lay.price.size - 1 - i) * pricePitch
+            outlined(c, line, w / 2, py)
+            if (recordFits) recordFit(line, TextFit.inked(text.measureText(line), lay.priceSize), w - 8 * u, lay.priceSize, w / 2, py)
+        }
         text.color = Color.WHITE
         val note = menu.paywallNote
         if (note != null) fitText(c, note, w / 2, Menu.PAYWALL_NOTE_Y * u, w - 8 * u, 3.2f * u, rimmed = true)
@@ -3889,12 +3898,16 @@ class GameRenderer(images: ImageLoader) {
      * lines (what Full Flight holds, what stays free, the order worlds open in) in full at every TEXT SIZE, so
      * none is ever dropped. The page as designed: the RESTORE caption, "N MORE WORLDS" at 24 units, the
      * world list from 29.5 units, the fine print each line wrapped to the room, then the ASK line over the
-     * price line (75 units), above the buttons (their tops at 80 units). When that doesn't fit, room is made in
-     * this order: the trailer under the fine print goes (it is only drawn when it fits), the fine print steps
-     * down to the floor, then runs on as one paragraph (fewer half-empty lines), the price line comes down to
-     * just over the buttons, the ASK line steps down to the floor, the lines close up to the font's own line
-     * height, the top closes up (the caption at the floor, the heading right under the title, the list right
-     * under them), and last the heading steps down to the floor. Worked out again only when the screen, the text size or the worlds change.
+     * price line (75 units), above the buttons (their tops at 80 units). The price line keeps its own size,
+     * wrapped onto two lines if it must, and the fine print is never bigger than it; the ASK line sits half a
+     * line clear of the paragraph, no bigger than the fine print, broken only at a sentence's end (#31 legal
+     * review). When that doesn't fit, room is made in this order: the trailer under the fine print goes (it is
+     * only drawn when it fits), the ASK line steps down, then the fine print, which then runs on as one paragraph
+     * (fewer half-empty lines), the price line comes down to just over the buttons, the lines close up to the
+     * font's own line height, the top closes up (the caption at the floor, the heading right under the title,
+     * the list right under them), the heading steps down to the floor, and last (a 540-pixel screen at a bigger
+     * TEXT SIZE) the price line steps down. Worked out again only when the screen, the text size or the worlds
+     * change.
      */
     private fun paywallLayout(w: Float, u: Float, worlds: Int, priceLine: String): PaywallLayout {
         val l = paywallLaid
@@ -3909,8 +3922,23 @@ class GameRenderer(images: ImageLoader) {
         val room = w - 8 * u
         val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
         val fineAsked = menuSize(FullFlightRules.FINE_PRINT_SIZE * u)
-        // The price line as drawn: at its size, or shrunk to the room.
-        val priceSize = TextFit.fit(priceLine, menuSize(4.2f * u), room, floor, measureInked).size
+        // The price line (#31 review): at its own size, wrapped onto a second line rather than shrunk. Only when
+        // the screen has no room for that does it step down, and never under the fine print (capped to it below).
+        var priceSize = menuSize(4.2f * u)
+        var price = listOf(priceLine)
+        // From the price line's first baseline to its last.
+        var priceUp = 0f
+        fun priceAt(size: Float) {
+            var at = size
+            while (true) {
+                price = TextFit.wrap(priceLine, at, room, 2, measureInked) ?: listOf(priceLine)
+                if (price.all { measureInked(it, at) <= room } || at <= floor) break
+                at = maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(at) - 1)))
+            }
+            priceSize = at
+            priceUp = (price.size - 1) * TextFit.pitch(at)
+        }
+        priceAt(priceSize)
         val worldSize = menuSize(FullFlightRules.WORLD_LIST_SIZE * u)
         val worldLines = paywallWorldLines(floor, room)
         var listTop = worldSize
@@ -3918,7 +3946,7 @@ class GameRenderer(images: ImageLoader) {
         val separate = listOf(FullFlightRules.WHAT_LINE, paywallFreeLine, FullFlightRules.ORDER_LINE)
         val paragraph = listOf(separate.joinToString(" "))
         val priceHigh = 75 * u
-        val priceLow = maxOf(priceHigh, 80 * u - 0.6f * u - PixelFont.lineHeight(priceSize) * 4 / 14)
+        fun priceLow() = maxOf(priceHigh, 80 * u - 0.6f * u - PixelFont.lineHeight(priceSize) * 4 / 14)
         fun lh(size: Float) = PixelFont.lineHeight(size)
         fun close(size: Float) = lh(size) + PixelFont.scaleOf(size)
         // One try with the world list at [listSize]: true when everything fits (and [l] holds it).
@@ -3947,56 +3975,64 @@ class GameRenderer(images: ImageLoader) {
             }
             val listLast = listFirst + (listCount - 1) * listPitch
             for (tight in listOf(false, true)) {
-                var askSize = fineAsked
-                while (true) {
-                    val ask = TextFit.fit(FullFlightRules.ASK_LINE, askSize, room, floor, measureInked)
-                    val askPitch = if (tight) close(ask.size) else TextFit.pitch(ask.size)
-                    for (priceY in listOf(priceHigh, priceLow)) {
-                        val askLast = minOf(priceY - 6.5f * u, priceY - lh(priceSize) * 10 / 14 - lh(ask.size) * 4 / 14 - 0.6f * u)
-                        val askFirst = askLast - (ask.lines - 1) * askPitch
-                        // The last fine line's descenders may come down to the ASK line's tops less a gap.
-                        val bottom = askFirst - lh(ask.size) * 10 / 14 - (if (tight) 0.5f else 1f) * u
-                        var s = fineAsked
-                        while (true) {
-                            val pitch = if (tight) close(s) else maxOf(4.5f * u, TextFit.pitch(s))
-                            // As designed, the fine print starts a list's pitch under the list; closed up, a gap under it.
-                            val start = if (!squeeze && !tight) {
-                                maxOf(39.5f * u, listLast + maxOf(4.5f * u, TextFit.pitch(fineAsked)) + 1f * u)
-                            } else {
-                                listLast + lh(listSize) * 4 / 14 + 0.5f * u + lh(s) * 10 / 14
-                            }
-                            for (parts in listOf(separate, paragraph)) {
-                                val lines = ArrayList<String>()
-                                var whole = true
-                                for (part in parts) {
-                                    val wrapped = TextFit.wrap(part, s, room, 8, measureInked)
-                                    if (wrapped == null) whole = false else lines += wrapped
-                                }
-                                if (!whole || start + (lines.size - 1) * pitch + lh(s) * 4 / 14 > bottom) continue
-                                l.squeezed = squeeze
-                                l.caption = caption
-                                l.captionX = if (squeeze) w - 23 * u else w - 19 * u
-                                l.headingSize = headingSize
-                                l.headingY = headingY
-                                l.list = list
-                                l.listFirst = listFirst
-                                l.listPitch = listPitch
-                                l.fine = lines
-                                l.fineFirst = start
-                                l.fineSize = s
-                                l.finePitch = pitch
-                                l.ask = ask
-                                l.askFirst = askFirst
-                                l.askLast = askLast
-                                l.priceY = priceY
-                                return true
-                            }
-                            if (s <= floor) break
-                            s = maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(s) - 1)))
+                for (priceY in listOf(priceHigh, priceLow())) {
+                    // The fine print as big as it fits (never over the price line), then the ASK line under it as
+                    // big as it fits, up to the fine print's own size.
+                    var s = minOf(fineAsked, priceSize)
+                    while (true) {
+                        val pitch = if (tight) close(s) else maxOf(4.5f * u, TextFit.pitch(s))
+                        // As designed, the fine print starts a list's pitch under the list; closed up, a gap under it.
+                        val start = if (!squeeze && !tight) {
+                            maxOf(39.5f * u, listLast + maxOf(4.5f * u, TextFit.pitch(fineAsked)) + 1f * u)
+                        } else {
+                            listLast + lh(listSize) * 4 / 14 + 0.5f * u + lh(s) * 10 / 14
                         }
+                        var askSize = s
+                        while (true) {
+                            val ask = askFit(askSize, room, floor, askSize <= floor)
+                            if (ask != null) {
+                                val askPitch = if (tight) close(ask.size) else TextFit.pitch(ask.size)
+                                val askLast = minOf(priceY - priceUp - 6.5f * u, priceY - priceUp - lh(priceSize) * 10 / 14 - lh(ask.size) * 4 / 14 - 0.6f * u)
+                                val askFirst = askLast - (ask.lines - 1) * askPitch
+                                // The last fine line's descenders may come down to the ASK line's tops less a gap: half
+                                // a fine line when there is room (closed up, half a unit); the ASK line is tinted apart
+                                // too (#31 review).
+                                val bottom = askFirst - lh(ask.size) * 10 / 14 - (if (tight) 0.5f * u else maxOf(1f * u, lh(s) / 2))
+                                for (parts in listOf(separate, paragraph)) {
+                                    val lines = ArrayList<String>()
+                                    var whole = true
+                                    for (part in parts) {
+                                        val wrapped = TextFit.wrap(part, s, room, 8, measureInked)
+                                        if (wrapped == null) whole = false else lines += wrapped
+                                    }
+                                    if (!whole || start + (lines.size - 1) * pitch + lh(s) * 4 / 14 > bottom) continue
+                                    l.squeezed = squeeze
+                                    l.caption = caption
+                                    l.captionX = if (squeeze) w - 23 * u else w - 19 * u
+                                    l.headingSize = headingSize
+                                    l.headingY = headingY
+                                    l.list = list
+                                    l.listFirst = listFirst
+                                    l.listPitch = listPitch
+                                    l.fine = lines
+                                    l.fineFirst = start
+                                    l.fineSize = s
+                                    l.finePitch = pitch
+                                    l.ask = ask
+                                    l.askFirst = askFirst
+                                    l.askLast = askLast
+                                    l.priceY = priceY
+                                    l.price = price
+                                    l.priceSize = priceSize
+                                    return true
+                                }
+                            }
+                            if (askSize <= floor) break
+                            askSize = maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(askSize) - 1)))
+                        }
+                        if (s <= floor) break
+                        s = maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(s) - 1)))
                     }
-                    if (askSize <= floor) break
-                    askSize = maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(ask.size) - 1)))
                 }
             }
         }
@@ -4005,22 +4041,27 @@ class GameRenderer(images: ImageLoader) {
         // The list as big as it fits, but given back a step at a time when that lets the fine print be bigger
         // (at LARGEST on 20:9 a list a step bigger than at LARGE took the fine print a step under LARGE's), never
         // under the fine print's own step.
-        var best = -1
-        var bestFine = -1
-        var step = PixelFont.scaleOf(listTop)
-        while (step >= PixelFont.scaleOf(floor)) {
-            val size = if (step == PixelFont.scaleOf(listTop)) listTop else PixelFont.sizeOf(step)
-            if (place(size)) {
-                val fine = PixelFont.scaleOf(l.fineSize)
-                if (fine <= step && fine > bestFine) {
-                    bestFine = fine
-                    best = step
+        // The price steps down (the fine print with it, never over it) only when nothing fits at its own size.
+        while (true) {
+            var best = -1
+            var bestFine = -1
+            var step = PixelFont.scaleOf(listTop)
+            while (step >= PixelFont.scaleOf(floor)) {
+                val size = if (step == PixelFont.scaleOf(listTop)) listTop else PixelFont.sizeOf(step)
+                if (place(size)) {
+                    val fine = PixelFont.scaleOf(l.fineSize)
+                    if (fine <= step && fine > bestFine) {
+                        bestFine = fine
+                        best = step
+                    }
+                    if (l.fineSize >= minOf(fineAsked, priceSize) || fine >= step) break
                 }
-                if (l.fineSize >= fineAsked || fine >= step) break
+                step--
             }
-            step--
+            if (best > 0 && place(if (best == PixelFont.scaleOf(listTop)) listTop else PixelFont.sizeOf(best))) return l
+            if (priceSize <= floor) break
+            priceAt(maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(priceSize) - 1))))
         }
-        if (best > 0 && place(if (best == PixelFont.scaleOf(listTop)) listTop else PixelFont.sizeOf(best))) return l
         val listSize = listTop
         val list = worldLines.map { TextFit.fit(it, listSize, room, floor, measureInked) }
         val listCount = list.sumOf { it.lines }
@@ -4037,11 +4078,27 @@ class GameRenderer(images: ImageLoader) {
         l.finePitch = close(floor)
         l.fine = separate.flatMap { TextFit.wrap(it, floor, room, 8, measureInked) ?: listOf(it) }
         l.fineFirst = l.listFirst + (listCount - 1) * l.listPitch + lh(listSize) * 4 / 14 + 0.5f * u + lh(floor) * 10 / 14
-        l.ask = TextFit.fit(FullFlightRules.ASK_LINE, floor, room, floor, measureInked)
+        l.ask = askFit(floor, room, floor, true)!!
+        val priceLow = priceLow()
         l.priceY = priceLow
-        l.askLast = priceLow - lh(priceSize) * 10 / 14 - lh(floor) * 4 / 14 - 0.6f * u
+        l.price = price
+        l.priceSize = priceSize
+        l.askLast = priceLow - priceUp - lh(priceSize) * 10 / 14 - lh(floor) * 4 / 14 - 0.6f * u
         l.askFirst = l.askLast - (l.ask.lines - 1) * close(floor)
         return l
+    }
+
+    /**
+     * The paywall's ASK line at [size] (#31 review): one line when it fits [room], else broken only at sentence
+     * ends ("A one-time purchase. Ask a grown-up first." over "No ads, no subscription."); else null, so the
+     * caller tries a step smaller, or, when [last], as [TextFit.fit].
+     */
+    private fun askFit(size: Float, room: Float, floor: Float, last: Boolean): TextFit.Fit? {
+        val ask = FullFlightRules.ASK_LINE
+        if (measureInked(ask, size) <= room) return TextFit.Fit(ask, null, size, false, false)
+        val lines = TextFit.sentences(ask, size, room, 2, measureInked)
+        if (lines != null && lines.size == 2) return TextFit.Fit(lines[0], lines[1], size, false, false)
+        return if (last) TextFit.fit(ask, size, room, floor, measureInked) else null
     }
 
     /**
@@ -4076,6 +4133,8 @@ class GameRenderer(images: ImageLoader) {
         var askFirst = 0f
         var askLast = 0f
         var priceY = 0f
+        var price: List<String> = emptyList()
+        var priceSize = 0f
     }
     private val paywallLaid = PaywallLayout()
 
@@ -5433,6 +5492,9 @@ class GameRenderer(images: ImageLoader) {
     private val handParts = Array(HAND_PARTS + 1) { RectF() }
 
     private companion object {
+        /** The paywall's ASK line (#31 review): pale blue, set apart from the white fine print and the gold price. */
+        val ASK_TINT = Color.rgb(160, 216, 255)
+
         /** The credits line's most lines under the credits flight's results, and the last one's foot (units). */
         const val THANKS_LINES = 3
         const val THANKS_FOOT = 99.5f

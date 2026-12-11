@@ -183,6 +183,35 @@ object TextFit {
         return out
     }
 
+    /**
+     * [label] in at most [most] lines of at most [room] pixels at [size], each line ending at a sentence's end
+     * (a full stop before a space): whole sentences packed in turn. Null when it needs more lines, or one
+     * sentence alone is wider than [room] (#31 review: "Ask a grown-up / first" broke the instruction in two).
+     */
+    fun sentences(label: String, size: Float, room: Float, most: Int, measure: TextMeasure): List<String>? {
+        val parts = ArrayList<String>()
+        var start = 0
+        for (i in label.indices) if (label[i] == '.' && i + 1 < label.length && label[i + 1] == ' ') {
+            parts += label.substring(start, i + 1)
+            start = i + 2
+        }
+        if (start < label.length) parts += label.substring(start)
+        val out = ArrayList<String>()
+        var line = ""
+        for (p in parts) {
+            val joined = if (line.isEmpty()) p else "$line $p"
+            if (measure(joined, size) <= room) {
+                line = joined
+            } else {
+                if (line.isEmpty() || measure(p, size) > room) return null
+                out += line
+                line = p
+            }
+        }
+        if (line.isNotEmpty()) out += line
+        return if (out.size <= most) out else null
+    }
+
     /** The index of the space nearest the middle of [s], or -1 when it has none. */
     fun splitAt(s: String): Int {
         var best = -1

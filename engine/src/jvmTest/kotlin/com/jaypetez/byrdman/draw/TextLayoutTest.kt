@@ -36,19 +36,19 @@ class TextLayoutTest {
     private val sizes = listOf(960 to 720, 960 to 540, 1920 to 1080, 2400 to 1080)
     private val today = LocalDate(2026, 3, 3)
 
-    private fun menu(t: TextSize, upTo: String = "3-5"): Menu {
+    private fun menu(t: TextSize, upTo: String = "3-5", price: String? = "$4.99"): Menu {
         val p = Progress()
         for (s in Content.default.stages) {
             p.record(StageResult(s.id, 1000, 40, 0, 3, 1, 0, 0))
             if (s.id == upTo) break
         }
         val m = Menu(Content.default, p, Settings(tutorialDone = true, textSize = t), { 0L }, { today })
-        m.setFullFlight(false, Entitlement.NONE, "$4.99")
+        m.setFullFlight(false, Entitlement.NONE, price)
         return m
     }
 
-    private fun paywall(t: TextSize): Menu {
-        val m = menu(t, "2-5")
+    private fun paywall(t: TextSize, price: String? = "$4.99"): Menu {
+        val m = menu(t, "2-5", price)
         m.press("play")
         m.press("stage:3-2")
         val gate = m.screen as Screen.ParentGate
@@ -350,6 +350,39 @@ class TextLayoutTest {
             }
         }
         assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * #31 review (legal): the price line is never drawn smaller than the fine print. It wraps onto two lines
+     * rather than shrink (at 1440x1080 it shrank from x4 to x3 to stay on one line); only a 540-pixel screen,
+     * with no room for two lines, may step it down, and then the fine print steps with it. With the usual
+     * price, a long local one and the offline text, at every size and TEXT SIZE, it is drawn whole, at least
+     * the fine print's step, above the buttons, and the ASK line breaks only at a sentence's end.
+     */
+    @Test
+    fun thePriceLineIsNeverSmallerThanTheFinePrint() {
+        val fineText = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE).joinToString(" ")
+        val ask = FullFlightRules.ASK_LINE
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+            val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
+            bad += problems(s)
+            val drawn = lines(s.boxes)
+            val priceText = FullFlightRules.priceLine(price)
+            val priceLines = drawn.filter { it.text.length > 3 && it.text in priceText && it.text !in fineText && it.text !in ask }
+            if (priceLines.joinToString(" ") { it.text } != priceText) bad += "${s.name}: price line not drawn whole: ${priceLines.map { it.text }}"
+            val fine = drawn.filter { it.text.length > 3 && it.text in fineText }
+            val priceStep = priceLines.minOfOrNull { PixelFont.scaleOf(it.size) } ?: 0
+            val fineStep = fine.maxOfOrNull { PixelFont.scaleOf(it.size) } ?: 0
+            if (priceStep < fineStep) bad += "${s.name}: price line x$priceStep under the fine print's x$fineStep"
+            val asked = PixelFont.scaleOf(TextFit.scaled(4.2f * h / 100f, t.scale, h / 100f))
+            if (h >= 1080 && priceStep < asked) bad += "${s.name}: price line shrunk to x$priceStep from x$asked (it wraps instead)"
+            for (b in priceLines) if (b.bottom > 80 * h / 100f) bad += "${s.name}: '${b.text}' runs into the buttons"
+            val askLines = drawn.filter { it.text.length > 3 && it.text in ask && it.text !in fineText }
+            if (askLines.joinToString(" ") { it.text } != ask) bad += "${s.name}: ASK line not drawn whole: ${askLines.map { it.text }}"
+            for (b in askLines) if (!b.text.endsWith(".")) bad += "${s.name}: ASK line broken mid-sentence: '${b.text}'"
+        }
+        assertEquals(emptyList(), bad.distinct())
     }
 
     /**
