@@ -141,7 +141,7 @@ final class Renderer {
             let h = Int(f.uploadHeight(i: Int32(i)))
             if uploadScratch.count < w * h { uploadScratch = [Int32](repeating: 0, count: w * h) }
             uploadScratch.withUnsafeMutableBufferPointer { buf in
-                f.copyUpload(i: Int32(i), dst: buf.baseAddress!)
+                f.fillUpload(i: Int32(i), dst: buf.baseAddress!)
                 t.replace(region: MTLRegionMake2D(Int(f.uploadX(i: Int32(i))), Int(f.uploadY(i: Int32(i))), w, h),
                           mipmapLevel: 0, withBytes: buf.baseAddress!, bytesPerRow: w * 4)
             }
@@ -248,11 +248,11 @@ final class Renderer {
         slot.verts = buffer(slot.verts, bytes: max(vfloats, 8) * 4)
         slot.params = buffer(slot.params, bytes: max(pfloats, 80) * 4)
         guard let verts = slot.verts, let params = slot.params else { return }
-        if vfloats > 0 { f.copyVertices(dst: verts.contents().assumingMemoryBound(to: Float.self)) }
-        if pfloats > 0 { f.copyParams(dst: params.contents().assumingMemoryBound(to: Float.self)) }
+        if vfloats > 0 { f.fillVertices(dst: verts.contents().assumingMemoryBound(to: Float.self)) }
+        if pfloats > 0 { f.fillParams(dst: params.contents().assumingMemoryBound(to: Float.self)) }
         let ncmd = Int(f.commandInts)
         if commands.count < ncmd { commands = [Int32](repeating: 0, count: ncmd * 3 / 2) }
-        commands.withUnsafeMutableBufferPointer { f.copyCommands(dst: $0.baseAddress!) }
+        commands.withUnsafeMutableBufferPointer { f.fillCommands(dst: $0.baseAddress!) }
 
         // How deep the layers go, for the targets.
         var depth = 0

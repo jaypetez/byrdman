@@ -45,17 +45,17 @@ class IosFrame internal constructor(internal val builder: GpuBuilder) {
     val commandInts: Int get() = f.cmdCount
     val paramFloats: Int get() = f.paramFloats
 
-    fun copyVertices(dst: CPointer<FloatVar>) {
+    fun fillVertices(dst: CPointer<FloatVar>) {
         val n = f.vertFloats
         if (n > 0) f.verts.usePinned { memcpy(dst, it.addressOf(0), (n * 4).convert()) }
     }
 
-    fun copyCommands(dst: CPointer<IntVar>) {
+    fun fillCommands(dst: CPointer<IntVar>) {
         val n = f.cmdCount
         if (n > 0) f.cmds.usePinned { memcpy(dst, it.addressOf(0), (n * 4).convert()) }
     }
 
-    fun copyParams(dst: CPointer<FloatVar>) {
+    fun fillParams(dst: CPointer<FloatVar>) {
         val n = f.paramFloats
         if (n > 0) f.params.usePinned { memcpy(dst, it.addressOf(0), (n * 4).convert()) }
     }
@@ -70,7 +70,7 @@ class IosFrame internal constructor(internal val builder: GpuBuilder) {
     fun pageHeight(page: Int): Int = atlas.pageHeight(page)
 
     /** Upload [i]'s pixels (premultiplied RGBA bytes, row by row, [uploadWidth] a row) into [dst]. */
-    fun copyUpload(i: Int, dst: CPointer<IntVar>) {
+    fun fillUpload(i: Int, dst: CPointer<IntVar>) {
         val n = atlas.uploadWidth(i) * atlas.uploadHeight(i)
         if (scratch.size < n) scratch = IntArray(n)
         atlas.writeUpload(i, scratch)
