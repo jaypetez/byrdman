@@ -163,7 +163,7 @@ class IosGame(private val clock: BootClock) {
 
     /** How many collections Kotlin/Native's GC has made (its last one's epoch; -1 before any, and with the noop GC). */
     @OptIn(kotlin.native.runtime.NativeRuntimeApi::class)
-    val gcEpoch: Long get() = kotlin.native.runtime.GCInfo.lastGCInfo?.epoch ?: -1L
+    val gcEpoch: Long get() = kotlin.native.runtime.GC.lastGCInfo?.epoch ?: -1L
 
     fun press(id: String) = host.pressId(id)
 
