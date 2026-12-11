@@ -1093,10 +1093,12 @@ class Menu(
             is Screen.PracticeStart -> practiceButtons(s, w, u)
             is Screen.WorldMap -> {
                 val stages = stagesIn(s.world)
-                // 20 units a card, narrower when a 4:3 screen has no room for five between the arrows.
+                // 20 units a card, narrower when a 4:3 screen has no room for five between the arrows: then
+                // the cards stand [NARROW_CARD_GAP] apart, so the target time still fits between a card's
+                // badges in the pixel font (#31; at 3 units apart it was cut to "1:…").
                 val room = w - 2 * 16 * u
-                val size = minOf(20 * u, (room - (stages.size - 1) * 3 * u) / stages.size)
-                val gap = if (size < 20 * u) 3 * u else minOf(6 * u, (room - stages.size * size) / maxOf(1, stages.size - 1))
+                val size = minOf(20 * u, (room - (stages.size - 1) * NARROW_CARD_GAP * u) / stages.size)
+                val gap = if (size < 20 * u) NARROW_CARD_GAP * u else minOf(6 * u, (room - stages.size * size) / maxOf(1, stages.size - 1))
                 val total = stages.size * size + (stages.size - 1) * gap
                 // Issue #98: when any card in the world shows IRON, every PRACTICE sits on the
                 // Iron layout's row, so the row never zig-zags between cards with and without Iron.
@@ -1947,6 +1949,9 @@ class Menu(
 
         /** From a card's bottom to its PRACTICE button's top when IRON sits between (the target time is on the card, #153). */
         const val IRON_TO_PRACTICE = 14f
+
+        /** Between a world map's stage cards when they are narrower than 20 units (a 4:3 screen), in units. */
+        const val NARROW_CARD_GAP = 1.5f
 
         private fun onOff(b: Boolean) = if (b) "ON" else "OFF"
 

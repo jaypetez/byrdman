@@ -57,7 +57,7 @@ class LockedTagTest {
         val narrow = lockedCards(1440f, 1080f)
         assertTrue("World 3 has locked cards", narrow.isNotEmpty())
         val width = narrow.minOf { it.right - it.left } / 10.8f
-        assertTrue("4:3 card is $width units", width < 18f)
+        assertTrue("4:3 card is $width units", width < 20f)
     }
 
     @Test

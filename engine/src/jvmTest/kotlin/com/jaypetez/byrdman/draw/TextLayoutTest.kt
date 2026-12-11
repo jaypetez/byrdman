@@ -13,6 +13,7 @@ import com.jaypetez.byrdman.ui.GoalsLayout
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Progress
+import com.jaypetez.byrdman.ui.SafeArea
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.Settings
 import com.jaypetez.byrdman.ui.TextFit
@@ -92,9 +93,10 @@ class TextLayoutTest {
     /** A results screen for stage 1-2 with one big coin of three (stars 1 and 3 lit, 2 dim). */
     private fun results(t: TextSize): Menu = cleared(t, 1, false, "play", "stage:1-2").apply { finished(StageResult("1-2", 1800, 24, 1, 3, 0, 0, 500)) }
 
-    private fun shoot(name: String, t: TextSize, w: Int, h: Int, cards: List<RectF>, draw: (GameRenderer, Canvas) -> Unit): Shot {
+    private fun shoot(name: String, t: TextSize, w: Int, h: Int, cards: List<RectF>, safe: SafeArea = SafeArea.NONE, draw: (GameRenderer, Canvas) -> Unit): Shot {
         val r = GameRenderer(JvmImages)
         r.textScale = t.scale
+        r.safe = safe
         val c = Canvas()
         c.begin(w, h)
         val log = ArrayList<Canvas.TextBox>()
@@ -255,6 +257,59 @@ class TextLayoutTest {
         }
         assertTrue(cards >= 10 * goalsSizes.size * TextSize.entries.size, "bonus cards drawn: $cards")
         assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * #31's device check: no line is cut short with an ellipsis on the title's daily card (its streak,
+     * "Streak 0 days" or "Streak 12 days", was "Streak 0…" at every size, with the render AVD's insets
+     * too, where the floor is big for the safe area's units), on a world map's stage cards
+     * (their target time was "1:…" on 4:3), or on the credits flight's results (its credits line was cut at
+     * both ends on 4:3, and with the Supporter Pack's thank-you on 16:9 too). Every other line still fits,
+     * and the credits line stays under the buttons.
+     */
+    @Test
+    fun theDailyStreakTargetTimesAndCreditsAreNeverCutShort() {
+        val bad = ArrayList<String>()
+        val shots = ArrayList<Shot>()
+        for ((w, h) in goalsSizes) for (t in TextSize.entries) {
+            for (streak in listOf(0, 12)) for (inset in listOf(false, true)) {
+                val m = menu(t)
+                val day = today.toEpochDays().toLong()
+                for (d in streak - 1 downTo 0) m.progress.daily.record(day - d, StageResult(com.jaypetez.byrdman.core.Daily.STAGE_ID, 500, 10, 0, 0, 0, 0, 0))
+                // The render AVD's landscape insets (a cutout and the bars): the menus' units shrink, the floor doesn't.
+                val k = h / 1080f
+                if (inset) m.safe = SafeArea(80 * k, 72 * k, 80 * k, 50 * k)
+                m.tick(30)
+                val daily = m.safe.toScreen(DailyLayout.card(m.safe.height(h.toFloat())))
+                shots += shoot("title streak $streak${if (inset) " inset" else ""}", t, w, h, listOf(RectF(daily.left, daily.top, daily.right, daily.bottom)), m.safe) { r, c -> r.drawMenu(c, m) }
+            }
+            for (world in listOf(1, 3, 10)) {
+                val m = cleared(t, 10, true, "play")
+                while ((m.screen as Screen.WorldMap).world > world) m.press("prevWorld")
+                val cards = m.buttons(w.toFloat(), h.toFloat()).filter { it.id.startsWith("stage:") }.map(::rect)
+                shots += shoot("map $world", t, w, h, cards) { r, c -> r.drawMenu(c, m) }
+            }
+            for (owner in listOf(false, true)) {
+                val m = cleared(t, 10, true)
+                if (owner) m.setSupporter(Entitlement.OWNED)
+                m.finished(StageResult(com.jaypetez.byrdman.core.Credits.STAGE_ID, 900, 30, 0, 0, 0, 0, 0))
+                shots += shoot("credits${if (owner) " supporter" else ""}", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
+            }
+        }
+        for (s in shots) {
+            bad += problems(s)
+            // With the Supporter Pack's thank-you (not on sale in 1.0) a 4:3 screen would need a fourth line,
+            // and under the buttons there is room for three: there it may still be cut short.
+            val narrow = s.w * 3 < s.h * 4 + 1
+            if (!(s.name.startsWith("credits supporter") && narrow)) {
+                for (b in lines(s.boxes)) if (b.text.endsWith(TextFit.ELLIPSIS)) bad += "${s.name}: '${b.text}' cut short"
+            }
+            // The credits line stays under FLY AGAIN and CONTINUE (their foot is at 86 units).
+            if (s.name.startsWith("credits")) for (b in lines(s.boxes)) if (b.bottom > 88 * s.h / 100f && b.top < 86 * s.h / 100f) bad += "${s.name}: '${b.text}' runs into the buttons"
+        }
+        assertTrue(shots.all { it.boxes.isNotEmpty() }, "every shot drew text")
+        assertEquals(emptyList(), bad.distinct())
+        assertTrue(shots.filter { it.name.startsWith("title streak 12") }.all { s -> s.boxes.any { "12" in it.text } }, "the 12-day streak is shown")
     }
 
     /** The Goals screens' sizes: a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */

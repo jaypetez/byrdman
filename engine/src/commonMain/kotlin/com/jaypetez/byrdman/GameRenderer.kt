@@ -443,6 +443,17 @@ class GameRenderer(images: ImageLoader) {
     private var creditsThanks = com.jaypetez.byrdman.ui.CreditsRoll.FINALE_LINE
     private var creditsThanksOwner = false
 
+    /**
+     * The credits line in lines filled word by word, when it is more than one line (#31: [fitText]'s two
+     * halves were each cut short on 4:3, and with the Supporter Pack's thank-you on 16:9 too). Made again
+     * only when its text, room or size change, not every frame.
+     */
+    private var thanksLines: List<String>? = null
+    private var thanksSize = 0f
+    private var thanksFor: String? = null
+    private var thanksRoom = -1f
+    private var thanksAsked = -1f
+
     /** The credits line at the bottom of those results, as last drawn, and how many times it was made (tests). */
     val creditsThanksDrawn: String get() = creditsThanks
     @Volatile var creditsThanksBuilt = 0
@@ -3137,7 +3148,7 @@ class GameRenderer(images: ImageLoader) {
                 text.textSize = 3.8f * u
                 fitText(c, creditsLine, w / 2, com.jaypetez.byrdman.ui.EndingRules.COINS_Y * u, w - 8 * u, com.jaypetez.byrdman.ui.EndingRules.COINS_SIZE * u, rimmed = true)
                 drawRunGoals(c, menu.progress.goals, w, u)
-                fitText(c, creditsThanks, w / 2, 97 * u, w - 8 * u, 2.8f * u, rimmed = true)
+                drawCreditsThanks(c, w, u)
             } else if (s.practice != null) {
                 // Practice: how it went, and nothing earned.
                 overlay(c, w)
@@ -4038,15 +4049,9 @@ class GameRenderer(images: ImageLoader) {
     /** The title's daily card: today's date, today's best, the streak and whether today's reward is claimed. */
     private fun drawDailyCard(c: Canvas, menu: Menu, u: Float) {
         val card = DailyLayout.card(height)
-        dst.set(card.left, card.top, card.right, card.bottom)
-        fill.color = Color.argb(215, 38, 43, 68)
-        c.drawRoundRect(dst, 2 * u, 2 * u, fill)
-        stroke.color = Color.rgb(62, 39, 49)
-        stroke.strokeWidth = 0.6f * u
-        c.drawRoundRect(dst, 2 * u, 2 * u, stroke)
-        val x = dst.centerX()
-        val room = dst.width() - 3 * u
-        val top = dst.top
+        val x = (card.left + card.right) / 2
+        val room = card.right - card.left - 3 * u
+        val pad = 1.2f * u
         val date = menu.today()
         val day = date.epochDay
         val daily = menu.progress.daily
@@ -4067,8 +4072,53 @@ class GameRenderer(images: ImageLoader) {
             if (daily.claimed(day)) dailyRows.add(daily.rewardLine(day), Color.rgb(180, 180, 190), 3f * u)
             else dailyRows.add(daily.rewardLine(day), Color.rgb(254, 231, 97), 3.2f * u)
         }
-        drawStack(c, dailyRows, x, top + 1.2f * u, dst.bottom - 1.2f * u, room, split = 0, short = "DAILY")
+        // The card is its usual height ([DailyLayout.USUAL_TOP] down) and grows upwards, to at most the
+        // space it holds, when its lines need more (#31): the safe area's units can be smaller than the floor's.
+        val need = layoutStack(dailyRows, card.bottom - card.top - 2 * pad, room, split = 0, short = "DAILY", gap = DailyLayout.LINE_GAP * u)
+        val top = (card.bottom - need - 2 * pad).coerceIn(card.top, DailyLayout.USUAL_TOP * u)
+        dst.set(card.left, top, card.right, card.bottom)
+        fill.color = Color.argb(215, 38, 43, 68)
+        c.drawRoundRect(dst, 2 * u, 2 * u, fill)
+        stroke.color = Color.rgb(62, 39, 49)
+        stroke.strokeWidth = 0.6f * u
+        c.drawRoundRect(dst, 2 * u, 2 * u, stroke)
+        drawStackLines(c, x, top + pad, card.bottom - pad)
         text.color = Color.WHITE
+    }
+
+    /**
+     * The credits line under the credits flight's results: one line at the foot when it fits ([fitText]),
+     * else filled word by word into at most [THANKS_LINES] lines (at its fitted size, else the floor),
+     * the last one's foot at [THANKS_FOOT] units, all of them below the buttons.
+     */
+    private fun drawCreditsThanks(c: Canvas, w: Float, u: Float) {
+        val room = w - 8 * u
+        val asked = TextFit.scaled(2.8f * u, menuScale, height / 100f)
+        if (thanksFor !== creditsThanks || thanksRoom != room || thanksAsked != asked) {
+            thanksFor = creditsThanks
+            thanksRoom = room
+            thanksAsked = asked
+            val min = PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f)
+            val fit = TextFit.fit(creditsThanks, asked, room, min, measureInked)
+            thanksLines = null
+            if (fit.second != null || fit.cut) {
+                for (s in listOf(fit.size, min)) {
+                    val lines = TextFit.wrap(creditsThanks, s, room, THANKS_LINES, measureInked) ?: continue
+                    thanksLines = lines
+                    thanksSize = s
+                    break
+                }
+            }
+        }
+        val lines = thanksLines
+        if (lines == null) {
+            fitText(c, creditsThanks, w / 2, 97 * u, room, 2.8f * u, rimmed = true)
+            return
+        }
+        text.textSize = thanksSize
+        val pitch = TextFit.pitch(thanksSize)
+        val last = THANKS_FOOT * u - (PixelFont.DESCENT + 1) * PixelFont.scaleOf(thanksSize)
+        for (i in lines.indices) outlined(c, lines[i], w / 2, last - (lines.size - 1 - i) * pitch)
     }
 
     /** Lines for [drawStack]: text, colour and asked size (before the menu text size). */
@@ -4090,18 +4140,25 @@ class GameRenderer(images: ImageLoader) {
     private val dailyRows = Rows()
 
     /**
-     * [rows] stacked down from [top] to [bottom], centred on [x] (#31): each one line, at its size times
+     * Lays out [rows] for [drawStackLines], in at most [room] pixels across and [high] down (#31): each one line, at its size times
      * the menu text size, stepped down whole pixel-font scales to fit [room] but never under the
-     * floor, and cut short with an ellipsis if even that is too wide. Row [split], too wide at the
-     * floor, takes two rows (split at a space) when the stack still fits, else becomes [short]. Rows
-     * are spaced by the height they draw (capitals and rim above the baseline, descenders and rim
-     * below) and the room left over is shared between them, so no row runs into the next.
+     * floor. A row too wide even at the floor takes two rows (split at the space nearest the middle)
+     * while the stack still fits with a font pixel between its lines: row [split] is the first to give
+     * way (it becomes [short]), then the others from the bottom up (cut short with an ellipsis). The
+     * device check of #31 found "Streak 0 days" and "Reward claimed" cut to "Streak 0…" and "Reward cl…"
+     * on the daily card when only [split] could take two rows. Rows are spaced by the height they draw
+     * (capitals and rim above the baseline, descenders and rim below) and the room left over is shared
+     * between them, so no row runs into the next. Returns the height the lines take with [gap] between
+     * them and above and below.
      */
-    private fun drawStack(c: Canvas, rows: Rows, x: Float, top: Float, bottom: Float, room: Float, split: Int, short: String) {
+    private fun layoutStack(rows: Rows, high: Float, room: Float, split: Int, short: String, gap: Float): Float {
         val min = PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f)
-        val lines = ArrayList<String>()
-        val sizes = ArrayList<Float>()
-        val colors = ArrayList<Int>()
+        val lines = stackLines
+        val sizes = stackSizes
+        val colors = stackColors
+        lines.clear()
+        sizes.clear()
+        colors.clear()
         fun sized(t: String, asked: Float): Float {
             text.textSize = asked
             val wide = text.measureText(t)
@@ -4112,29 +4169,84 @@ class GameRenderer(images: ImageLoader) {
             return text.measureText(t) <= room
         }
         fun tall(s: Float) = (PixelFont.CAP + 1 + PixelFont.DESCENT + 1) * PixelFont.scaleOf(s).toFloat()
-        for (i in rows.text.indices) {
+        val n = rows.text.size
+        // Each row's one-line size, its one-line form (itself, [short] for [split], or cut short), and its two halves when it may take two rows.
+        val single = arrayOfNulls<String>(n)
+        val singleSize = FloatArray(n)
+        val halves = arrayOfNulls<String>(2 * n)
+        val halfSize = FloatArray(2 * n)
+        val two = BooleanArray(n)
+        for (i in 0 until n) {
             val t = rows.text[i]
             val s = sized(t, menuSize(rows.size[i]))
-            if (i == split && !fits(t, s)) {
-                val at = TextFit.splitAt(t)
-                val a = if (at > 0) t.substring(0, at) else short
-                val b = if (at > 0) t.substring(at + 1) else ""
-                var rest = 0f
-                for (k in i + 1 until rows.text.size) rest += tall(sized(rows.text[k], menuSize(rows.size[k])))
-                val sa = sized(a, s)
-                val sb = sized(b, s)
-                if (at > 0 && fits(a, sa) && fits(b, sb) && tall(sa) + tall(sb) + rest <= bottom - top) {
-                    lines += a; sizes += sa; colors += rows.color[i]
-                    lines += b; sizes += sb; colors += rows.color[i]
-                } else {
-                    lines += short; sizes += sized(short, s); colors += rows.color[i]
-                }
+            if (fits(t, s)) {
+                single[i] = t
+                singleSize[i] = s
                 continue
             }
-            lines += if (fits(t, s)) t else TextFit.cut(t, s, room) { str, sz -> text.textSize = sz; text.measureText(str) }
-            sizes += s
-            colors += rows.color[i]
+            if (i == split) {
+                single[i] = short
+                singleSize[i] = sized(short, s)
+            } else {
+                single[i] = TextFit.cut(t, s, room) { str, sz -> text.textSize = sz; text.measureText(str) }
+                singleSize[i] = s
+            }
+            val at = TextFit.splitAt(t)
+            if (at <= 0) continue
+            val a = t.substring(0, at)
+            val b = t.substring(at + 1)
+            val sa = sized(a, s)
+            val sb = sized(b, s)
+            if (fits(a, sa) && fits(b, sb)) {
+                halves[2 * i] = a
+                halves[2 * i + 1] = b
+                halfSize[2 * i] = sa
+                halfSize[2 * i + 1] = sb
+                two[i] = true
+            }
         }
+        val pixel = PixelFont.scaleOf(min).toFloat()
+        fun stackHeight(): Float {
+            var total = 0f
+            var count = 0
+            for (i in 0 until n) {
+                if (two[i]) {
+                    total += tall(halfSize[2 * i]) + tall(halfSize[2 * i + 1])
+                    count += 2
+                } else {
+                    total += tall(singleSize[i])
+                    count++
+                }
+            }
+            return total + (count + 1) * pixel
+        }
+        // Too tall: [split] gives way first, then the others from the bottom up.
+        if (split in 0 until n && stackHeight() > high) two[split] = false
+        for (i in n - 1 downTo 0) if (stackHeight() > high) two[i] = false
+        for (i in 0 until n) {
+            if (two[i]) {
+                lines += halves[2 * i]!!; sizes += halfSize[2 * i]; colors += rows.color[i]
+                lines += halves[2 * i + 1]!!; sizes += halfSize[2 * i + 1]; colors += rows.color[i]
+            } else {
+                lines += single[i]!!; sizes += singleSize[i]; colors += rows.color[i]
+            }
+        }
+        var total = 0f
+        for (s in sizes) total += tall(s)
+        return total + (lines.size + 1) * gap
+    }
+
+    /** The lines [layoutStack] laid out, their sizes and colours. */
+    private val stackLines = ArrayList<String>()
+    private val stackSizes = ArrayList<Float>()
+    private val stackColors = ArrayList<Int>()
+
+    /** [layoutStack]'s lines from [top] to [bottom], centred on [x], the room left over shared between them. */
+    private fun drawStackLines(c: Canvas, x: Float, top: Float, bottom: Float) {
+        val lines = stackLines
+        val sizes = stackSizes
+        val colors = stackColors
+        fun tall(s: Float) = (PixelFont.CAP + 1 + PixelFont.DESCENT + 1) * PixelFont.scaleOf(s).toFloat()
         var total = 0f
         for (s in sizes) total += tall(s)
         val gap = maxOf(0f, (bottom - top - total) / (lines.size + 1))
@@ -5142,6 +5254,10 @@ class GameRenderer(images: ImageLoader) {
     private val handParts = Array(HAND_PARTS + 1) { RectF() }
 
     private companion object {
+        /** The credits line's most lines under the credits flight's results, and the last one's foot (units). */
+        const val THANKS_LINES = 3
+        const val THANKS_FOOT = 99.5f
+
         /** The tutorial hand's rounded parts: finger, two folded fingers, thumb, palm, wrist. */
         const val HAND_PARTS = 6
 

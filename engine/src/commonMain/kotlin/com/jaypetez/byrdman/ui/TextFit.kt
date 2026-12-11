@@ -113,6 +113,36 @@ object TextFit {
         return Fit(cut(label, floor, room, measure), null, floor, true, true)
     }
 
+    /**
+     * [label] in lines of at most [room] pixels at [size], filled word by word ([fit]'s two lines split
+     * near the middle instead), at most [most] of them: null when it needs more, or a word is wider
+     * than [room]. Runs of spaces inside a line are kept (the credits' "  •  "); a line never starts or
+     * ends with a space.
+     */
+    fun wrap(label: String, size: Float, room: Float, most: Int, measure: TextMeasure): List<String>? {
+        val out = ArrayList<String>()
+        var start = 0
+        while (start < label.length) {
+            while (start < label.length && label[start] == ' ') start++
+            if (start >= label.length) break
+            if (out.size == most) return null
+            // The longest run from [start] that ends at a word's end and fits.
+            var end = -1
+            var i = start
+            while (i <= label.length) {
+                if (i == label.length || label[i] == ' ') {
+                    if (i > start && label[i - 1] != ' ' && measure(label.substring(start, i), size) <= room) end = i
+                    else if (i > start && label[i - 1] != ' ') break
+                }
+                i++
+            }
+            if (end < 0) return null
+            out += label.substring(start, end)
+            start = end
+        }
+        return out
+    }
+
     /** The index of the space nearest the middle of [s], or -1 when it has none. */
     fun splitAt(s: String): Int {
         var best = -1
