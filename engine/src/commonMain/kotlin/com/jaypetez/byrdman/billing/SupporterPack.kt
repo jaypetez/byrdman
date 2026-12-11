@@ -11,9 +11,11 @@ class SupporterPack(
     saved: KeyValue,
     /** Sold now ([ON_SALE]; tests of the dormant screen pass true). */
     onSale: Boolean = ON_SALE,
+    /** The wall clock in milliseconds (see [OneTimeProduct]): spaces out counted misses (#22). */
+    now: () -> Long = OneTimeProduct.DEFAULT_NOW,
     /** Called (main thread) whenever [state], [price], [note] or [owned] may have changed. */
     private val onChange: (SupporterPack) -> Unit = {},
-) : OneTimeProduct(INFO, store, saved, onSale) {
+) : OneTimeProduct(INFO, store, saved, onSale, now) {
     /** Its skins, hats and credits line are the player's. */
     val owned get() = state == Entitlement.OWNED
 

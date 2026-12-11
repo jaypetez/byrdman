@@ -340,7 +340,8 @@ talk to Google Play; debug builds use a fake store and never reach Play. Before 
    opt-in link (or have it installed from Play once) for billing to work.
 5. **Check on a phone:** locked worlds show "ASK A GROWN-UP" and open the grown-up check, past which the paywall shows the local price (#32), a
    test purchase unlocks, Settings → Data → RESTORE PURCHASE (after the grown-up check) finds it after a reinstall, and a
-   refund in Order management clears it after three app sessions that don't find it (`OneTimeProduct.MISSES_TO_CLEAR`).
+   refund in Order management clears it after three checks that don't find it, at least 12 hours apart, so a day or more
+   (`OneTimeProduct.MISSES_TO_CLEAR`, `MISS_GAP_MS`, #22). To see it sooner, move the phone's clock on 12 hours between launches.
 6. **Licence key (owner step):** copy the app's base64 licence key from Play Console →
    Monetize with Play → Monetization setup → Licensing into `~/.gradle/gradle.properties` (outside the repo):
    `BYRDMAN_PLAY_LICENSE_KEY=MIIBIjANBgkq...`. Release builds then check each purchase's
@@ -382,8 +383,8 @@ so only the product itself is new. **Owner step:**
 2. **Check on a phone:** Settings → Data → SUPPORT BYRDMAN asks the grown-up question first (#32),
    then shows the local price; a test purchase shows the four looks in the shop (SKINS and HATS shelves,
    tagged SUPPORTER) and the thank-you in the credits; it does **not** unlock Full Flight; RESTORE
-   PURCHASE finds both products after a reinstall; a refund clears it after three app sessions
-   that don't find it.
+   PURCHASE finds both products after a reinstall; a refund clears it after three checks that don't find it,
+   at least 12 hours apart, so a day or more (#22).
 3. **Play Pass:** during the Play Pass application (#57), check how Play Pass treats this product.
    The app needs no change either way: a Play Pass grant arrives as an ordinary purchase.
 

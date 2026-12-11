@@ -25,6 +25,7 @@ class BillingPrefsGoldenTest {
         assertEquals("pending", OneTimeProduct.KEY_PENDING)
         assertEquals("misses", OneTimeProduct.KEY_MISSES)
         assertEquals("lapsed", OneTimeProduct.KEY_LAPSED)
+        assertEquals("added by #22", "missAt", OneTimeProduct.KEY_MISS_AT)
         assertEquals("installId", FullFlight.KEY_STALE_INSTALL_ID)
     }
 
@@ -76,5 +77,21 @@ class BillingPrefsGoldenTest {
         val stale = MemoryKeyValue().apply { map += mapOf("owned" to true, "installId" to "0f1e2d3c") }
         assertEquals(Entitlement.OWNED, FullFlight(play, stale).state)
         assertEquals(mapOf<String, Any>("owned" to true), stale.map)
+    }
+
+    @Test
+    fun `a Play build's file with misses and no miss time counts its next miss at once then spaces them - 22`() {
+        var now = 1_800_000_000_000L
+        // Written by 1.0.x: one miss counted, no "missAt" (it did not exist).
+        val kv = MemoryKeyValue().apply { map += mapOf("owned" to true, "pending" to false, "misses" to "1") }
+        FullFlight(play, kv, { now }).also { it.start() }.refresh()
+        assertEquals("the first miss after the update counts, as it did before", 2, FullFlight(play, kv).misses)
+        assertEquals(now.toString(), kv.getString("missAt"))
+        // A re-made activity a minute later: not counted.
+        now += 60_000
+        val again = FullFlight(play, kv, { now }).also { it.start() }
+        again.refresh()
+        assertEquals(Entitlement.OWNED, again.state)
+        assertEquals(mapOf<String, Any>("owned" to true, "pending" to false, "misses" to "2", "missAt" to (now - 60_000).toString()), kv.map)
     }
 }

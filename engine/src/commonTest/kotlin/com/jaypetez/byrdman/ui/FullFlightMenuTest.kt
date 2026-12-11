@@ -522,7 +522,7 @@ class FullFlightMenuTest {
         assertNull("the first call is the stored unlock: no thank-you each launch", owner.progress.goals.toast)
         owner.setFullFlight(true, Entitlement.OWNED, "$4.99")
         assertNull("no change, no toast", owner.progress.goals.toast)
-        // The checks cleared it (three sessions found nothing).
+        // The checks cleared it (three checks, half a day apart, found nothing).
         owner.setFullFlight(false, Entitlement.NONE, note = FullFlight.NOT_FOUND)
         assertEquals(Menu.LAPSED, owner.progress.goals.toast)
         assertTrue(Menu.LAPSED.contains("RESTORE"))
