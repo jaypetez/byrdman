@@ -82,7 +82,7 @@ class IosFrame internal constructor(internal val builder: GpuBuilder) {
  * The game for the iOS app (#33): a [GameHost] with the app's saves, pictures and clock, and the frame
  * it draws turned into GPU work ([gpu], by [step]). Called from the main thread only.
  */
-class IosGame {
+class IosGame(private val clock: BootClock) {
     private val atlas = GpuAtlas()
     private val builder = GpuBuilder(atlas)
     val gpu = IosFrame(builder)
@@ -94,8 +94,8 @@ class IosGame {
         if (Testing.resetRequested) Testing.resetSaves()
         host = HostSetup.create(
             IosImages,
-            HostSaves(DefaultsKeyValue(), BackupExcludedFiles.open(GATE_FILE), BackupExcludedFiles.open(UNLOCK_FILE)) { IosClock.millis() },
-            nanoTime = { IosClock.nanos() },
+            HostSaves(DefaultsKeyValue(), BackupExcludedFiles.open(GATE_FILE), BackupExcludedFiles.open(UNLOCK_FILE)) { clock.nanos() / 1_000_000L },
+            nanoTime = { clock.nanos() },
             licences = { IosImages.text(Licences.ASSET) },
         )
         host.onLink = { url -> NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null) } }
@@ -138,7 +138,7 @@ class IosGame {
     fun back(): Boolean = host.back()
 
     /** Monotonic nanoseconds since boot (the frame clock's time base). */
-    fun nowNanos(): Long = IosClock.nanos()
+    fun nowNanos(): Long = clock.nanos()
 
     // ------------------------------------------------------------------ tests (the app's TEST_HOOKS builds use these)
 

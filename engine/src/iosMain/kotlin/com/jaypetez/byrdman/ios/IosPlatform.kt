@@ -8,10 +8,7 @@ import com.jaypetez.byrdman.draw.ImageLoader
 import com.jaypetez.byrdman.host.KeyValueText
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.addressOf
 import platform.CoreGraphics.CGBitmapContextCreate
@@ -43,30 +40,14 @@ import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
 import platform.Foundation.stringWithContentsOfFile
 import platform.Foundation.writeToFile
-import platform.posix.mach_continuous_time
-import platform.posix.mach_timebase_info
-import platform.posix.mach_timebase_info_data_t
 
-/** The clocks the iOS app uses (#33): time since boot, counting sleep (`mach_continuous_time`). */
-internal object IosClock {
-    private val numer: Long
-    private val denom: Long
-
-    init {
-        val (n, d) = memScoped {
-            val info = alloc<mach_timebase_info_data_t>()
-            mach_timebase_info(info.ptr)
-            info.numer.toLong() to info.denom.toLong()
-        }
-        numer = n
-        denom = if (d == 0L) 1L else d
-    }
-
-    /** Nanoseconds since boot, counting sleep: monotonic, and not moved by changing the date. */
-    fun nanos(): Long = mach_continuous_time().toLong() * numer / denom
-
-    /** Milliseconds since boot (the grown-up check's wait, as Android's `elapsedRealtime`). */
-    fun millis(): Long = nanos() / 1_000_000L
+/**
+ * Time since boot, counting sleep (#33): the app passes `mach_continuous_time` (in Swift, where the
+ * Mach headers are), so the grown-up check's wait can't be skipped by changing the date.
+ */
+interface BootClock {
+    /** Nanoseconds since boot, counting sleep. */
+    fun nanos(): Long
 }
 
 /** Pictures from the app bundle's `assets/` folder (the same files as Android's assets), decoded by Core Graphics. */

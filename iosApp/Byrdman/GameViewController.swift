@@ -3,6 +3,25 @@ import QuartzCore
 import Metal
 import ByrdmanEngine
 
+/// Time since boot, counting sleep (`mach_continuous_time`): the game's clock for the grown-up check's
+/// wait, which changing the date can't skip (declared in PrivacyInfo.xcprivacy, reason 35F9.1).
+final class MachClock: NSObject, BootClock {
+    private let numer: UInt64
+    private let denom: UInt64
+
+    override init() {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        numer = UInt64(info.numer)
+        denom = UInt64(max(info.denom, 1))
+        super.init()
+    }
+
+    func nanos() -> Int64 {
+        Int64(mach_continuous_time() * numer / denom)
+    }
+}
+
 /// A view drawn by Metal.
 final class MetalView: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
@@ -81,7 +100,7 @@ final class GameViewController: UIViewController {
         #if TEST_HOOKS
         if ProcessInfo.processInfo.arguments.contains("-resetSaves") { Testing.shared.resetRequested = true }
         #endif
-        game = IosGame()
+        game = IosGame(clock: MachClock())
         super.init(nibName: nil, bundle: nil)
     }
 
