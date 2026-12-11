@@ -125,6 +125,27 @@ final class ControllerTests: XCTestCase {
         XCTAssertEqual(value("hidden"), 1, game.status())
     }
 
+    /// Esc on the app's view controller (the simulator's typeKey can't deliver Esc, so the UI test can't): it is a key
+    /// command ahead of the system's use of it, and it pauses a run and resumes it, one back a press.
+    func testEscIsAKeyCommandThatPausesAndResumesTheRun() throws {
+        let vc = GameViewController()
+        vc.loadViewIfNeeded()
+        let esc = try XCTUnwrap(vc.keyCommands?.first { $0.input == UIKeyCommand.inputEscape })
+        XCTAssertTrue(esc.wantsPriorityOverSystemBehavior)
+        XCTAssertEqual(esc.action, #selector(GameViewController.escapeCommand))
+        game = vc.game
+        game.startStage(id: "1-1", toBoss: false)
+        frames(5)
+        XCTAssertEqual(value("paused"), 0, game.status())
+        vc.escapeCommand()
+        frames(2)
+        XCTAssertEqual(value("paused"), 1, "Esc pauses: \(game.status())")
+        XCTAssertEqual(value("escCommands"), 1, game.status())
+        vc.escapeCommand()
+        frames(2)
+        XCTAssertEqual(value("paused"), 0, "Esc again resumes: \(game.status())")
+    }
+
     func testInfoPlistTakesTrackpadClicksAsTouchesAndListsControllers() throws {
         let info = Bundle.main.infoDictionary ?? [:]
         XCTAssertEqual(info["UIApplicationSupportsIndirectInputEvents"] as? Bool, true)

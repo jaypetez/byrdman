@@ -286,7 +286,7 @@ final class GameViewController: UIViewController {
         return [esc]
     }
 
-    @objc private func escapeCommand() {
+    @objc func escapeCommand() {
         game.noteEscape(byCommand: true)
         if CACurrentMediaTime() - lastEscapePress < 0.5 { return }
         lastEscapeCommand = CACurrentMediaTime()
@@ -394,11 +394,26 @@ final class GameViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    private var lastElements = ""
+    private var lastElements = "-" // never a real key, so the first update builds the list
+
+    /// The status element: one, kept, its label updated (#37). Rebuilt every few frames, as it was, a UI test's
+    /// read could miss it for seconds at a time on the iPhone while a run ticked (the #63 flake class).
+    private var statusElement: UIAccessibilityElement?
 
     /// The game's buttons as accessibility elements (the UI tests tap them by id), and its status.
     private func updateAccessibility(scale: CGFloat) {
-        var key = game.status()
+        let now = game.status()
+        let status: UIAccessibilityElement
+        if let e = statusElement {
+            status = e
+        } else {
+            status = UIAccessibilityElement(accessibilityContainer: gameView)
+            status.accessibilityIdentifier = "status"
+            status.accessibilityFrameInContainerSpace = CGRect(x: 0, y: 0, width: 2, height: 2)
+            statusElement = status
+        }
+        if status.accessibilityLabel != now { status.accessibilityLabel = now }
+        var key = ""
         let n = Int(game.buttonCount())
         var specs: [(String, CGRect)] = []
         for i in 0..<n {
@@ -412,12 +427,7 @@ final class GameViewController: UIViewController {
         }
         if key == lastElements { return }
         lastElements = key
-        var elements: [Any] = []
-        let status = UIAccessibilityElement(accessibilityContainer: gameView)
-        status.accessibilityIdentifier = "status"
-        status.accessibilityLabel = game.status()
-        status.accessibilityFrameInContainerSpace = CGRect(x: 0, y: 0, width: 2, height: 2)
-        elements.append(status)
+        var elements: [Any] = [status]
         for (id, r) in specs {
             let e = UIAccessibilityElement(accessibilityContainer: gameView)
             e.accessibilityIdentifier = id

@@ -1,7 +1,7 @@
 import XCTest
 
 /// A stage played with a hardware keyboard on the simulator (#37): no autopilot, no touches until the end. Space
-/// starts the run and jumps, Up and W jump, Down and S slide, Right throws, Esc pauses and resumes. While keys are
+/// starts the run and jumps, Up and W jump, Down and S slide, Right throws (Esc: see the note in the test). While keys are
 /// used the touch buttons are hidden; a tap brings them back. The status line says what the game saw.
 final class KeyboardUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -104,15 +104,9 @@ final class KeyboardUITests: XCTestCase {
         waitFor("slides", atLeast: slides + 2, timeout: 10)
         key(.rightArrow) // a throw (if the bird has seeds; the shared tests check it lands)
 
-        // Esc pauses; the pause menu shows its buttons.
-        key(.escape)
-        waitFor("paused=1", timeout: 10)
-        waitFor("drawn", atLeast: 1, timeout: 5)
-        shot("keys-paused")
-        // Esc again resumes (after the countdown the run goes on) with the buttons still hidden.
-        key(.escape)
-        waitFor("paused=0", timeout: 10)
-        waitFor("drawn=0", timeout: 10)
+        // No Esc here: XCUITest's typeKey(.escape) never reaches the app on the simulator (CI: neither
+        // pressesBegan nor the Esc key command saw it, escPresses=0 escCommands=0). Pause by Esc is covered by
+        // ControllerTests (the key command and the shared routing) and the JVM's GameHostKeysTest.
 
         // Keep playing by keyboard for a while: the run moves on.
         sleep(4)
