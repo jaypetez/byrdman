@@ -415,6 +415,9 @@ class Menu(
      * A restored or reinstalled owner's stored unlock reads "not owned" (`full_flight.xml` isn't
      * backed up), and a verified "not owned" on such a phone is not a lapse either: an empty answer
      * can be a store that hasn't caught up, so the missions stay dormant rather than lost.
+     * A lapse confirmed in an earlier session counts too (#19): the product remembers it
+     * ([setFullFlight]'s `lapsed`), so a verified "not owned" now retires what a save made before
+     * that lapse still holds. A restored phone never has it (`full_flight.xml` isn't backed up).
      */
     private var lapseConfirmed = false
 
@@ -441,6 +444,10 @@ class Menu(
      * [checked]: the store confirmed this state (the product's `verified`). Only a checked change
      * from owned to not owned (a lapse) lets a locked world retire missions (#267); the first call,
      * the stored unlock, never counts as checked.
+     *
+     * [lapsed]: the product remembers a lapse the store confirmed in an earlier session (the
+     * product's `lapsed`, never backed up). With a checked "not owned" it is a confirmed lapse too
+     * (#19): the progress save may be from before it, and no owned-to-not-owned change is seen again.
      */
     fun setFullFlight(
         unlocked: Boolean,
@@ -448,11 +455,13 @@ class Menu(
         price: String? = this.price,
         note: String? = purchaseNote,
         checked: Boolean = purchaseKnown,
+        lapsed: Boolean = false,
     ) {
         val was = purchase
         val news = purchaseKnown
         purchaseKnown = true
         if (news && checked && was == Entitlement.OWNED && state == Entitlement.NONE) lapseConfirmed = true
+        if (news && checked && lapsed && state == Entitlement.NONE) lapseConfirmed = true
         fullFlight = unlocked
         // Feathers behind a lapsed unlock can't be found: a feather mission needing them gives way.
         // Any other lock (the stored unlock at launch, offline, or a restored phone's verified

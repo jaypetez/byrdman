@@ -131,4 +131,31 @@ class RestoredOwnerMissionTest {
         assertEquals(listOf(MissionKind.FEATHERS, MissionKind.FEATHER_SET), p.goals.missions.take(2).map { it.def.kind })
         assertEquals(1, p.goals.missions[0].progress)
     }
+
+    @Test
+    fun `a lapse stored in an earlier session plus a verified not owned retires the paid world's mission - issue 19`() {
+        // The store confirmed the lapse last session, after the progress save: full_flight.xml says
+        // not owned and lapsed, while the save still holds World 5's mission.
+        val p = restored()
+        val m = Menu(Content.default, p, Settings(tutorialDone = true)) { day() }
+        m.setFullFlight(false, Entitlement.NONE, checked = false, lapsed = true)
+        assertKept(p)
+        // The store checks and says not owned: no owned-to-not-owned change is seen this session, but
+        // the stored lapse makes it a confirmed one.
+        m.setFullFlight(false, Entitlement.NONE, checked = true, lapsed = true)
+        assertTrue(p.goals.missions.none { it.def.needsFullFlight })
+    }
+
+    @Test
+    fun `a stored lapse alone - offline or the price arriving - retires nothing until the store answers - issue 19`() {
+        val p = restored()
+        val m = Menu(Content.default, p, Settings(tutorialDone = true)) { day() }
+        m.setFullFlight(false, Entitlement.NONE, checked = false, lapsed = true)
+        m.setFullFlight(false, Entitlement.NONE, price = "$4.99", checked = false, lapsed = true)
+        assertFalse(p.goals.retireStuck())
+        assertKept(p)
+        // Bought again on another phone: the store says owned, and the mission is still there.
+        m.setFullFlight(true, Entitlement.OWNED, checked = true, lapsed = false)
+        assertKept(p)
+    }
 }
