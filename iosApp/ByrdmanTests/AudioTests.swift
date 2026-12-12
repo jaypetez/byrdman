@@ -233,6 +233,35 @@ final class AudioTests: XCTestCase {
         XCTAssertGreaterThan(p.ahead, 0, "\(track): the queue is kept topped up")
     }
 
+
+    /// A main thread stalled for longer than the queue lasts (the node starves, its clock running on): once it is
+    /// back, one top-up refills the queue, and the queue doesn't grow by the stall's length, decoding it all at
+    /// once and keeping it queued for good.
+    func testAStallLongerThanTheQueueCostsOneTopUp() throws {
+        let file = try AVAudioFile(forReading: try XCTUnwrap(converted(sounds.MUSIC_DIR, "title"), "title"))
+        let engine = AVAudioEngine()
+        try engine.enableManualRenderingMode(.offline, format: file.processingFormat, maximumFrameCount: 4096)
+        let audio = GameAudio(engine: engine, live: false)
+        audio.update(dt: 1, track: "title", musicVolume: 1, sfxVolume: 0)
+        let p = try XCTUnwrap(audio.player("title"))
+        let slice: AVAudioFrameCount = 4096
+        let buf = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: slice))
+        // The stall: three seconds rendered with no frame's top-up, so the queue (two seconds) runs dry.
+        var stalled = 0
+        while stalled < 3 * 44_100 {
+            XCTAssertEqual(try engine.renderOffline(slice, to: buf), .success)
+            stalled += Int(slice)
+        }
+        let before = p.scheduled
+        // Back: ten game frames, a slice each.
+        for _ in 0..<10 {
+            audio.update(dt: Double(slice) / 44_100, track: "title", musicVolume: 1, sfxVolume: 0)
+            XCTAssertEqual(try engine.renderOffline(slice, to: buf), .success)
+        }
+        let added = p.scheduled - before
+        XCTAssertLessThanOrEqual(added, GameAudio.aheadFrames + Int64(GameAudio.chunkFrames) + 10 * Int64(slice),
+                                 "after the stall the queue was topped up once, not by the stall's length (added \(added))")
+    }
     func testTwoMusicTracksLoopWithNoGap() throws {
         try checkLoopIsGapless("title")
         try checkLoopIsGapless("moon")
