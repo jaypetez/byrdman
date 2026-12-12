@@ -82,8 +82,19 @@ enum class GameEvent {
     BELL, BOSS_PHASE,
 }
 
-/** Where an event happened, for effects (looks only: nothing in play reads it). */
-class Spot(val event: GameEvent, val x: Float, val y: Float)
+/**
+ * Where an event happened, for effects (looks only: nothing in play reads it). [Game.spots] are
+ * reused from step to step (#61: a coin's sparkle made one every pickup), so read one during the
+ * step it came from, and don't keep it.
+ */
+class Spot(event: GameEvent, x: Float, y: Float) {
+    var event: GameEvent = event
+        internal set
+    var x: Float = x
+        internal set
+    var y: Float = y
+        internal set
+}
 
 /** Axis-aligned box, y up, (x, y) is the bottom-left corner. */
 data class Box(val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -91,12 +102,24 @@ data class Box(val x: Float, val y: Float, val w: Float, val h: Float) {
     val top get() = y + h
 
     fun overlaps(o: Box) = x < o.right && right > o.x && y < o.top && top > o.y
+
+    /** [overlaps] the box at [ox], [oy], [ow] wide and [oh] high: the same sums, with no box made (#61). */
+    fun overlaps(ox: Float, oy: Float, ow: Float, oh: Float) = x < ox + ow && right > ox && y < oy + oh && top > oy
+
+    companion object {
+        /** `Box(ax, ay, aw, ah).overlaps(Box(bx, by, bw, bh))`, the same sums, with neither box made (#61). */
+        fun overlaps(ax: Float, ay: Float, aw: Float, ah: Float, bx: Float, by: Float, bw: Float, bh: Float) =
+            ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by
+    }
 }
 
 /** A [Box] that is set again instead of made anew: what drawing fills every frame, so a frame allocates nothing (#30). */
 class MutableBox(var x: Float = 0f, var y: Float = 0f, var w: Float = 0f, var h: Float = 0f) {
     val right get() = x + w
     val top get() = y + h
+
+    /** As [Box.overlaps] the box at [ox], [oy], [ow] wide and [oh] high. */
+    fun overlaps(ox: Float, oy: Float, ow: Float, oh: Float) = x < ox + ow && right > ox && y < oy + oh && top > oy
 
     fun set(x: Float, y: Float, w: Float, h: Float): MutableBox {
         this.x = x

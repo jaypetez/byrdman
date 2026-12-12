@@ -3,7 +3,6 @@ package com.jaypetez.byrdman.draw.gpu
 import com.jaypetez.byrdman.draw.Canvas
 import com.jaypetez.byrdman.draw.Color
 import com.jaypetez.byrdman.draw.DrawPlatform
-import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.GoldenScenes
 import com.jaypetez.byrdman.draw.JvmImages
 import com.jaypetez.byrdman.draw.Paint
@@ -22,10 +21,6 @@ import kotlin.test.assertTrue
  * A failing run writes its frames to `build/gpu-actual/`.
  */
 class GpuGoldenTest {
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private fun goldenDir(): File {
         val path = System.getProperty("goldenDir")
         assertTrue(path != null, "goldenDir is not set: run through Gradle")

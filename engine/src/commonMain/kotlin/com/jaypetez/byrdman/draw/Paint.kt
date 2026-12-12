@@ -206,11 +206,11 @@ class Paint(flags: Int = 0) : Resource() {
 
     fun clearShadowLayer() = setShadowLayer(0f, 0f, 0f, 0)
 
-    /** How wide [text] is drawn with this paint, measured by the platform's fonts ([DrawPlatform.text]). */
-    fun measureText(text: String): Float = DrawPlatform.text.measure(this, text, 0, text.length)
+    /** How wide [text] is drawn with this paint, in the pixel font ([PixelFont], #31: the same on every platform). */
+    fun measureText(text: String): Float = PixelFont.measure(this, text, 0, text.length)
 
     /** How wide [count] characters of [text] from [start] are drawn with this paint. */
-    fun measureText(text: CharArray, start: Int, count: Int): Float = DrawPlatform.text.measure(this, text, start, count)
+    fun measureText(text: CharArray, start: Int, count: Int): Float = PixelFont.measure(this, text, start, count)
 
     companion object {
         const val ANTI_ALIAS_FLAG = 1

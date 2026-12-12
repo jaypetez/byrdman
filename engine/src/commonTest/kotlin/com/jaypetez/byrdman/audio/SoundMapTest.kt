@@ -253,4 +253,35 @@ class SoundMapTest {
         val older = SoundMap.EVENT_SOUNDS.filterKeys { it.ordinal < GameEvent.MOUNT.ordinal }.values.toSet()
         for (e in listOf(GameEvent.MOUNT, GameEvent.FLIP, GameEvent.TRICK, GameEvent.DODGE)) assertTrue("$e", SoundMap.EVENT_SOUNDS.getValue(e) in older)
     }
+
+    @Test
+    fun `the effects come out as the set they were worked out with gave them - 61`() {
+        // The old way: a set kept in order of first sound, the hit's dropped on a death, and a run's end the jingle alone.
+        fun viaSet(events: List<GameEvent>, phase: Phase): List<String> {
+            if (events.isEmpty()) return emptyList()
+            val out = LinkedHashSet<String>()
+            for (e in events) SoundMap.EVENT_SOUNDS[e]?.let(out::add)
+            if (GameEvent.DIED in events) {
+                out -= SoundMap.EVENT_SOUNDS.getValue(GameEvent.HURT)
+                if (phase == Phase.GAME_OVER) {
+                    out -= SoundMap.EVENT_SOUNDS.getValue(GameEvent.DIED)
+                    out += SoundMap.GAME_OVER
+                }
+            }
+            return out.toList()
+        }
+        val r = kotlin.random.Random(61)
+        val all = GameEvent.entries
+        val into = ArrayList<String>()
+        for (n in 0 until 3000) {
+            val events = List(r.nextInt(0, 7)) { all[r.nextInt(all.size)] }
+            for (phase in Phase.entries) {
+                val want = viaSet(events, phase)
+                assertEquals("$events $phase", want, SoundMap.sfxFor(events, phase))
+                into += "left over"
+                SoundMap.sfxInto(events, phase, into)
+                assertEquals("$events $phase, into a list", want, into)
+            }
+        }
+    }
 }

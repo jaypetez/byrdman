@@ -2,17 +2,18 @@ name: ci
 
 # The paths the build reads: the modules, the Gradle files, and the docs, store files, scripts and
 # skill walkthrough that the JVM tests check (CREDITS.md, PUBLISHING.md, research/, the store listing
-# and graphics, the licence generator, the in-app products walkthrough). The job name `build-test` is
+# and graphics, the licence generator, the in-app products walkthrough), and any font file anywhere (the
+# repository hygiene check bans them outside store/graphics/tools/fonts/, #31). The job name `build-test` is
 # the required check in branch protection: keep it. `core-ios` runs :core's common tests on the iOS
 # simulator (#28) and `engine-ios` :engine's (#29); each filters on its own module's paths in a step, so it
 # always reports (it can be required). `ios-app` builds and tests the iOS app (#33) on the simulator; it is not
 # a required check.
 on:
   pull_request:
-    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".github/workflows/ci.yml"]
+    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml"]
   push:
     branches: [main]
-    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".github/workflows/ci.yml"]
+    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml"]
 
 permissions:
   contents: read
@@ -40,6 +41,10 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v5
+      # Repository hygiene: no signing key, app package or file over 10 MB, and no font file outside
+      # store/graphics/tools/fonts/ (#31 review: a font's name table can carry its author's contact details).
+      - name: Repository hygiene (banned files, fonts, sizes)
+        run: bash .claude/scripts/check-repo-size.sh
       # The release variant is compiled too (#262): a release-only compile error, or a fake billing
       # store compiled into release, fails here instead of at upload time. No key, no APK: cheaper
       # than assembleRelease.

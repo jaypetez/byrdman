@@ -5,7 +5,7 @@
 #
 # Fails if a tracked (or staged) file is larger than the limit, or if a file that must never be
 # tracked (signing keys, keystore passwords, SDK paths, service-account JSON, app packages) is
-# in the index.
+# in the index, or a font file (*.ttf, *.otf) outside the one folder allowed them. CI runs it.
 #
 # The damage is not undoable by a normal revert: once a keystore or a 50 MB AAB is in the object
 # database, every clone carries it, and removing it means rewriting history. A committed upload
@@ -34,6 +34,7 @@ Fails when:
   * any tracked or staged file matches a banned pattern:
         *.jks  *.keystore  *.p12  *.pfx  *.pepk  keystore.properties  local.properties
         google-services.json  *service-account*.json  *.apk  *.aab
+  * any tracked or staged font file (*.ttf, *.otf) outside store/graphics/tools/fonts/
 
 Options:
   --max-bytes <n>   Size limit in bytes. Default 10485760 (10 MB).
@@ -135,6 +136,33 @@ Untrack them (this keeps the file on disk):
 Then make sure .gitignore covers the pattern and commit that too. If the file is already in a
 pushed commit, untracking is not enough: the blob is in history. Rotate the secret first, then
 raise it before rewriting anything.
+EOF
+    printf '\n'
+fi
+
+# --- font files ------------------------------------------------------------
+# #31 review: a font's metadata can carry its author's contact details, and this repo is public.
+# The game's font ships only as generated glyph data (scripts/font/gen_pixel_font.py reads the
+# TTFs from outside the repo). The one allowed folder holds the store-graphics tool's Roboto Bold
+# (Apache-2.0, pinned by hash in StoreGraphics.java, checked by StoreGraphicsTest, never in the APK).
+
+FONT_ALLOWED_DIR='store/graphics/tools/fonts/'
+
+font_hits="$(git ls-files --cached -- ':(icase)*.ttf' ':(icase)*.otf' ":(exclude)${FONT_ALLOWED_DIR}*" || true)"
+
+if [ -n "${font_hits}" ]; then
+    printf 'Font files outside %s:\n\n' "${FONT_ALLOWED_DIR}"
+    while IFS= read -r path; do
+        [ -n "${path}" ] || continue
+        printf '  %s\n' "${path}"
+        violations=$((violations + 1))
+    done <<<"${font_hits}"
+    cat <<'EOF'
+
+Fonts are not committed (their name tables can carry personal contact details). For the game's
+font, keep the TTFs outside the repo and run scripts/font/gen_pixel_font.py on them
+(docs/research/FONT.md). Untrack it (this keeps the file on disk):
+  git rm --cached <path>
 EOF
     printf '\n'
 fi

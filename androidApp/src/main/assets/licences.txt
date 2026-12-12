@@ -106,6 +106,8 @@ Licence: Apache License 2.0.
 
 The art pack and every music track and sound effect from outside the game are CC0 (public domain dedication): no notice is needed, but thanks are given gladly. Kenney (Pixel Platformer, Interface Sounds, Music Jingles, Digital Audio), Juhani Junkala, Zane Little, MintoDog, HydroGene, Guy G. Gamerson, emanresU and nene. The credits name each piece. Byrdman himself, his birds, every boss and the critters made for Worlds 4 to 10 are the game's own art: they are not CC0. The critters of Worlds 1 to 3, some of which visit later worlds, are Kenney's (Pixel Platformer).
 
+The font is Pixel Operator by Jayvee Enaguas (HarvettFox96), CC0 1.0 (public domain dedication): no notice is needed, but thanks are given gladly.
+
 == OPEN-SOURCE PARTS INSIDE GOOGLE'S LIBRARIES ==
 
 The Google Play Billing Library and Google Play services say they include these open-source parts. A part whose notice is the Apache License 2.0 alone is only named here (that licence is given in full once, at the end). Every other notice follows in full, including the Android SDK License and notices that add other licences to Apache's. The Kotlin and J2ObjC notices are given in full as Google ships them. Of Kotlin, only the Kotlin standard library is in this game: it is under the Apache License 2.0, with some code under the 3-clause BSD licence (ThreeTen-BP, in kotlin.time) and the Boost Software License 1.0 (MathJVM.kt), whose notices are on this page (ThreeTen-BP's in the standard library's entry above, Boost's in Kotlin's notice below). No J2ObjC code is in this game.

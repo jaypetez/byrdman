@@ -5,8 +5,9 @@ package com.jaypetez.byrdman.core
  * exactly as BitSet did, `{1, 5, 9}` (`{}` when empty): [Game.fingerprint] prints it, and the
  * fingerprint is hashed into every saved ghost's stamp.
  */
-internal class Bits {
-    private var words = LongArray(1)
+internal class Bits(bits: Int = 64) {
+    /** Room for [bits] bits (at least 64) made up front: a game sizes its sets to its level, so marking a coin taken grows nothing (#61). */
+    private var words = LongArray(maxOf(1, (bits + 63) / 64))
 
     operator fun get(i: Int): Boolean {
         val w = i ushr 6
@@ -57,7 +58,20 @@ internal class Bits {
 internal class SortedFloats {
     private val items = ArrayList<Float>()
 
-    private fun indexOf(x: Float): Int = items.binarySearch { it.compareTo(x) }
+    /**
+     * Where [x] is, or -(insertion point + 1): `items.binarySearch { it.compareTo(x) }`, written out so no
+     * lambda is made (#61: a ride asks on mounting).
+     */
+    private fun indexOf(x: Float): Int {
+        var low = 0
+        var high = items.size - 1
+        while (low <= high) {
+            val mid = (low + high).ushr(1)
+            val cmp = items[mid].compareTo(x)
+            if (cmp < 0) low = mid + 1 else if (cmp > 0) high = mid - 1 else return mid
+        }
+        return -(low + 1)
+    }
 
     operator fun contains(x: Float): Boolean = indexOf(x) >= 0
 

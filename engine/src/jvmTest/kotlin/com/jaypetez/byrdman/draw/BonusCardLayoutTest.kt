@@ -19,10 +19,6 @@ import kotlin.test.assertTrue
  * LARGEST the title over a wrapped hint is taller than the card, so the block shrinks to fit.
  */
 class BonusCardLayoutTest {
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private val w = 854f
     private val h = 480f
     private val content = Content.default

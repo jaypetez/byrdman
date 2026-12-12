@@ -1,8 +1,6 @@
 package com.jaypetez.byrdman.host
 
 import com.jaypetez.byrdman.billing.KeyValue
-import com.jaypetez.byrdman.draw.DrawPlatform
-import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.JvmImages
 import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Progress
@@ -18,10 +16,6 @@ import kotlin.test.assertTrue
  * on the boot clock.
  */
 class HostSetupTest {
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private class Mem : KeyValue {
         val map = HashMap<String, Any>()
         override fun getBoolean(key: String, default: Boolean) = map[key] as? Boolean ?: default

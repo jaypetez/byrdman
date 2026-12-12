@@ -191,9 +191,10 @@ class Game private constructor(
         private set
     /**
      * The obstacles and enemies near the player this tick: one list, refilled every tick by
-     * [step], so a tick allocates no list. Not game state (a copy gets its own, empty).
+     * [step], so a tick allocates no list. Not game state (a copy gets its own, empty). Its room
+     * (like the per-step lists' below) is made with the game, not on the first busy tick (#61).
      */
-    private val nearbyScratch = ArrayList<Entity>()
+    private val nearbyScratch = ArrayList<Entity>(LIST_ROOM * 4)
 
     /** Zen: hazards touched (each would have cost a heart anywhere else). */
     var zenHits = 0
@@ -456,25 +457,50 @@ class Game private constructor(
         private set
 
     private var startX = 0f
-    private val broken = HashSet<Int>()
+    /**
+     * The broken blocks' tiles, by [key]: a set of plain ints, so [tileAt] boxes no key (#61). Sized to
+     * the level's tiles (a level built as he runs: [ENDLESS_COLUMNS] of them), so a break never grows it.
+     */
+    private val broken = Bits(maxOf(level.widthTiles, if (level.endless) ENDLESS_COLUMNS else 0) * Config.VIEW_ROWS)
+    /**
+     * [crumble]'s queue of tiles to look at, kept from one crumble to the next: room for the most a
+     * crumble can queue (each tile it breaks queues up to four, after the first), so it never grows.
+     */
+    private var crumbleTodo = IntArray(4 * MAX_CRUMBLE + 1)
     /** Crumbling tiles: key -> the tick they were first stood on. */
     private val crumbleStart = IntIntMap()
     /** Rocks that have started falling, by entity id. */
     private val rocks = IntObjMap<Rock>()
     /** Enemies defeated with seeds, by entity id. */
-    private val defeated = Bits()
+    private val defeated = Bits(bitsFor(level))
     /** Divers that have started their swoop: entity id -> tick. */
     private val diveStart = IntIntMap()
     /** Tumbleweeds that have started rolling: entity id -> tick. */
     private val rollStart = IntIntMap()
-    private val _enemyShots = ArrayList<EnemyShot>()
+    private val _enemyShots = ArrayList<EnemyShot>(LIST_ROOM)
     val enemyShots: List<EnemyShot> get() = _enemyShots
-    private val taken = Bits()
-    private val _seedsInFlight = ArrayList<Seed>()
-    private val _events = ArrayList<GameEvent>()
-    private val _spots = ArrayList<Spot>()
-    /** Where the last step's breaks, defeats and pickups happened (for effects). */
+    private val taken = Bits(bitsFor(level))
+    private val _seedsInFlight = ArrayList<Seed>(LIST_ROOM)
+    private val _events = ArrayList<GameEvent>(LIST_ROOM)
+    private val _spots = ArrayList<Spot>(LIST_ROOM)
+    /**
+     * Every [Spot] made so far, reused step after step: the first [_spots]`.size` are this step's (#61).
+     * A few are made with the game, so a run's first pickups make none either.
+     */
+    private val spotPool = ArrayList<Spot>(LIST_ROOM).apply { repeat(SPOTS_MADE) { add(Spot(GameEvent.COIN, 0f, 0f)) } }
+    /** Where the last step's breaks, defeats and pickups happened (for effects): good until the next step. */
     val spots: List<Spot> get() = _spots
+
+    /**
+     * Boxes the step fills in place of making new ones (#61: a step allocates nothing). Each has one
+     * job, so one never overwrites another still being read: an enemy's box being tested, an enemy's
+     * box for its defeat's spot, a boss's box.
+     */
+    private val enemyScratch = MutableBox()
+    private val defeatScratch = MutableBox()
+    private val bossScratch = MutableBox()
+    private val seedScratch = MutableBox()
+    private val reachScratch = MutableBox()
 
     val seedsInFlight: List<Seed> get() = _seedsInFlight
     /** What happened during the last [step]. */
@@ -495,6 +521,26 @@ class Game private constructor(
 
         /** A meteor hitting the ground this near (either way) is heard. */
         private const val METEOR_HEARD = 14 * Config.TILE
+
+        /** Room made up front in the per-step lists ([nearbyScratch] has four times this). */
+        private const val LIST_ROOM = 16
+        /** Spots made with a game, for [spotPool]. */
+        private const val SPOTS_MADE = 8
+
+        /** A player as made: [placePlayer] copies it. Never handed out or changed. */
+        private val FRESH_PLAYER = Player()
+
+        /** Bits made up front for an endless level's taken and defeated sets: it is built as he runs, so its size isn't known. */
+        private const val ENDLESS_BITS = 8192
+
+        /** Columns of broken-tile room made up front for a level built as he runs (its width isn't known). */
+        private const val ENDLESS_COLUMNS = 4096
+
+        /** How far a pickup's box sits in from its cell's edges ([Entity.pickupBox], [Feather.box]). */
+        private val PICKUP_INSET = (Config.TILE - Config.PICKUP_SIZE) / 2f
+
+        /** The fastest any drift (wind, ice, a current, a belt) can build a tick: worked out once, not as a vararg array a tick (#61). */
+        private val MAX_DRIFT_ACCEL = maxOf(maxOf(maxOf(Config.WIND_ACCEL, Config.ICE_ACCEL), Config.CURRENT_ACCEL), Config.CONVEYOR_ACCEL)
 
         /** Endless for [seed]; with [powerUps] on, its power-up pieces (always at standard strength: see [Game.powerUps]). */
         fun endless(seed: Long, content: Content = Content.default, assist: Assist = Assist.NONE, powerUps: PowerUps = PowerUps.NONE) =
@@ -662,7 +708,7 @@ class Game private constructor(
     /** The tile at [col], [row], counting blocks broken in this game. */
     fun tileAt(col: Int, row: Int): Tile {
         val t = level.tile(col, row)
-        if (t == Tile.BREAKABLE && key(col, row) in broken) return Tile.EMPTY
+        if (t == Tile.BREAKABLE && broken[key(col, row)]) return Tile.EMPTY
         if (t == Tile.CRUMBLE && crumbleProgress(col, row) >= 1f) return Tile.EMPTY
         if (t == Tile.GATE && gateOpen) return Tile.EMPTY
         return t
@@ -826,7 +872,7 @@ class Game private constructor(
     }
 
     /** Could the player stand up (full height) where they are? */
-    fun canStand(): Boolean = !boxHitsSolid(Box(player.x, player.y, Config.PLAYER_W, Config.PLAYER_H))
+    fun canStand(): Boolean = !boxHitsSolid(player.x, player.y, Config.PLAYER_W, Config.PLAYER_H)
 
     // ------------------------------------------------------------------ step
 
@@ -863,6 +909,17 @@ class Game private constructor(
             }
         }
         if (player.x > reachedX) reachedX = player.x
+    }
+
+    /** Adds this step's next [Spot]: one from [spotPool], set again, so a step makes none once warm (#61). */
+    private fun spot(event: GameEvent, x: Float, y: Float) {
+        val n = _spots.size
+        if (n == spotPool.size) spotPool += Spot(event, x, y)
+        val s = spotPool[n]
+        s.event = event
+        s.x = x
+        s.y = y
+        _spots += s
     }
 
     private fun runTick(input: Input, pressed: Boolean, released: Boolean) {
@@ -908,9 +965,10 @@ class Game private constructor(
         // Ahead, reach at least as far as a rock's or diver's trigger at this speed, and a shooter's range.
         // Triggers use the real speed (drift included); the drift can grow a little this tick, hence the WIND/ICE headroom.
         // A ride (no drift) may go faster than the run: up to a snowboard, or a bubble's dodge.
-        val fastest = if (ride == null) runSpeed + max(0f, p.drift) + maxOf(Config.WIND_ACCEL, Config.ICE_ACCEL, Config.CURRENT_ACCEL, Config.CONVEYOR_ACCEL)
+        val fastest = if (ride == null) runSpeed + max(0f, p.drift) + MAX_DRIFT_ACCEL
         else max(Config.BOARD_SPEED * speed, Config.BUBBLE_SPEED * speed + Config.BUBBLE_DASH_SPEED)
-        val ahead = maxOf(NEAR, Config.ROCK_LEAD_TICKS * fastest, Config.DIVER_LEAD_TICKS * fastest, Config.TUMBLE_LEAD_TICKS * fastest, Config.SHOT_RANGE) + Config.TILE
+        // Two at a time, in the order maxOf's varargs took them: no array made a tick (#61).
+        val ahead = maxOf(maxOf(maxOf(maxOf(NEAR, Config.ROCK_LEAD_TICKS * fastest), Config.DIVER_LEAD_TICKS * fastest), Config.TUMBLE_LEAD_TICKS * fastest), Config.SHOT_RANGE) + Config.TILE
         val nearby = nearbyScratch
         nearby.clear()
         for (i in level.indexAt(p.x - NEAR - level.widestEntity) until level.indexAt(p.x + ahead)) {
@@ -952,9 +1010,11 @@ class Game private constructor(
                 val k = toothUnder(e, hazardPrev)
                 carry(Motion.gearToothX(e, hazardTick, k) - Motion.gearToothX(e, hazardPrev, k), Motion.gearToothTop(e, hazardTick, k) - Motion.gearToothTop(e, hazardPrev, k))
             } else {
-                val was = Motion.platformBox(e, hazardPrev)
-                val now = Motion.platformBox(e, hazardTick)
-                carry(now.x - was.x, now.top - was.top)
+                // Its box's left edge and top then and now, worked out without the boxes (#61).
+                carry(
+                    Motion.platformX(e, hazardTick) - Motion.platformX(e, hazardPrev),
+                    (Motion.platformY(e, hazardTick) + Config.PLATFORM_THICKNESS) - (Motion.platformY(e, hazardPrev) + Config.PLATFORM_THICKNESS),
+                )
             }
         }
         if (riding == null) {
@@ -967,11 +1027,11 @@ class Game private constructor(
                 p.vy -= Config.SWIM_GRAVITY
                 p.vy *= if (p.vy > 0f) Config.SWIM_DRAG_UP else Config.SWIM_DRAG_DOWN
             } else {
-                val rising = ownJump && input.jumpHeld && p.vy > 0f && !touchesTile(p.box, Tile.UPDRAFT)
+                val rising = ownJump && input.jumpHeld && p.vy > 0f && !playerTouches(Tile.UPDRAFT)
                 // On the Moon (batch 38) the pull is weaker and the fall slower, for every bird alike.
                 val g = if (moon) Config.MOON_GRAVITY else Config.GRAVITY
                 p.vy = max(p.vy - (if (rising) g * Config.HOPPER_RISE else g), -maxFall())
-                if (touchesTile(p.box, Tile.UPDRAFT)) p.vy = max(p.vy, min(p.vy + Config.UPDRAFT_ACCEL, Config.UPDRAFT_MAX_RISE))
+                if (playerTouches(Tile.UPDRAFT)) p.vy = max(p.vy, min(p.vy + Config.UPDRAFT_ACCEL, Config.UPDRAFT_MAX_RISE))
                 // The glider holds a fall to a glide while jump is held (not on the tick of a fast-fall; a rocket flies itself below).
                 if (bird == Bird.GLIDER && input.jumpHeld && !input.slide && p.vy < -Config.GLIDE_FALL) p.vy = -Config.GLIDE_FALL
                 // A fuel can's jet burst lifts him (a rocket below flies itself instead).
@@ -1145,7 +1205,7 @@ class Game private constructor(
             p.bounced = false
             ownJump = false
             _events += GameEvent.SPLASH
-            _spots += Spot(GameEvent.SPLASH, p.centerX, Config.WATER_SURFACE)
+            spot(GameEvent.SPLASH, p.centerX, Config.WATER_SURFACE)
         }
     }
 
@@ -1168,7 +1228,7 @@ class Game private constructor(
 
         // --- hazards ---
         // Mega and a rocket are unhurtable (pits, a chasing wall and quicksand still kill, as through a shield).
-        if (invincibleTicks == 0 && megaTicks == 0 && rocketTicks == 0 && (touchesSpikes(p.box) || touchesObstacle(nearby) || touchesEnemy(nearby) || touchesBoss() || touchesFlood())) {
+        if (invincibleTicks == 0 && megaTicks == 0 && rocketTicks == 0 && (touchesSpikes(p.x, p.y, Config.PLAYER_W, p.height) || touchesObstacle(nearby) || touchesEnemy(nearby) || touchesBoss() || touchesFlood())) {
             if (zen) {
                 // No damage: a blink to show it touched, and nothing else.
                 zenHits++
@@ -1182,7 +1242,7 @@ class Game private constructor(
             die(DeathCause.FELL)
             return
         }
-        if (inLava(p.box)) {
+        if (inLava(p.x, p.y, Config.PLAYER_W, p.height)) {
             // Like a fall: no shield or blink saves you.
             die(DeathCause.BURNED)
             return
@@ -1230,7 +1290,7 @@ class Game private constructor(
                 EntityKind.COIN, EntityKind.BIG_COIN, EntityKind.SEEDS,
                 EntityKind.SHIELD, EntityKind.MAGNET, EntityKind.RAPID, EntityKind.HEART, EntityKind.MEGA, EntityKind.ROCKET,
                 EntityKind.AIR_BUBBLE, EntityKind.FUEL,
-                -> if (p.box.overlaps(e.pickupBox) && useful(e)) collect(e)
+                -> if (playerOverlaps(e.x + PICKUP_INSET, e.y + PICKUP_INSET, Config.PICKUP_SIZE, Config.PICKUP_SIZE) && useful(e)) collect(e)
                 EntityKind.CHECKPOINT -> if (mode != Mode.ENDLESS && p.x >= e.x) {
                     taken.set(e.id)
                     checkpointX = e.x + (Config.TILE - Config.PLAYER_W) / 2f
@@ -1252,14 +1312,14 @@ class Game private constructor(
 
     /** Picks up every feather of the run's tier the bird touches (one already found does nothing). */
     private fun collectFeathers() {
-        val box = player.box
         for (i in feathers.indices) {
             if (featherFound(i)) continue
             val f = feathers[i]
-            if (!box.overlaps(f.box)) continue
+            // Its box, as [Feather.box] (a coin's pickup box), with no box made (#61).
+            if (!playerOverlaps(f.x + PICKUP_INSET, f.y + PICKUP_INSET, Config.PICKUP_SIZE, Config.PICKUP_SIZE)) continue
             feathersTaken = feathersTaken or (1 shl i)
             _events += GameEvent.FEATHER
-            _spots += Spot(GameEvent.FEATHER, f.x + Config.TILE / 2, f.y + Config.TILE / 2)
+            spot(GameEvent.FEATHER, f.x + Config.TILE / 2, f.y + Config.TILE / 2)
         }
     }
 
@@ -1287,7 +1347,7 @@ class Game private constructor(
             p.platform = -1
             if (p.sliding && canStand()) p.sliding = false
             _events += GameEvent.AIR_BUBBLE
-            _spots += Spot(GameEvent.AIR_BUBBLE, e.x + Config.TILE / 2, e.y + Config.TILE / 2)
+            spot(GameEvent.AIR_BUBBLE, e.x + Config.TILE / 2, e.y + Config.TILE / 2)
             return
         }
         if (e.kind == EntityKind.FUEL) {
@@ -1301,10 +1361,10 @@ class Game private constructor(
             ownJump = false
             if (p.sliding && canStand()) p.sliding = false
             _events += GameEvent.FUEL
-            _spots += Spot(GameEvent.FUEL, e.x + Config.TILE / 2, e.y + Config.TILE / 2)
+            spot(GameEvent.FUEL, e.x + Config.TILE / 2, e.y + Config.TILE / 2)
             return
         }
-        _spots += Spot(if (e.kind == EntityKind.BIG_COIN) GameEvent.BIG_COIN else GameEvent.COIN, e.x + Config.TILE / 2, e.y + Config.TILE / 2)
+        spot(if (e.kind == EntityKind.BIG_COIN) GameEvent.BIG_COIN else GameEvent.COIN, e.x + Config.TILE / 2, e.y + Config.TILE / 2)
         when (e.kind) {
             EntityKind.COIN -> { coinsCollected++; _events += GameEvent.COIN }
             EntityKind.BIG_COIN -> { bigCoinsCollected++; _events += GameEvent.BIG_COIN }
@@ -1368,7 +1428,8 @@ class Game private constructor(
             }
             // Gears and pendulums (batch 39) carry only a bird on foot: a ride, or a rocket, keeps its own movement.
             val onFoot = ride == null && rocketTicks == 0
-            for (e in nearby) {
+            for (j in 0 until nearby.size) {
+                val e = nearby[j]
                 val teeth = when {
                     e.kind == EntityKind.GEAR -> if (onFoot) Config.GEAR_TEETH else 0
                     !e.kind.platform -> 0
@@ -1383,7 +1444,7 @@ class Game private constructor(
                     val wasTop = if (gear) Motion.gearToothTop(e, hazardPrev, k) else Motion.platformY(e, hazardPrev) + Config.PLATFORM_THICKNESS
                     val overlapsX = p.x < nowX + nowW && p.x + Config.PLAYER_W > nowX
                     // No head room on top of it (a ceiling)? Then it rises up through you instead.
-                    val headRoom = !boxHitsSolid(Box(p.x, nowTop, Config.PLAYER_W, p.height))
+                    val headRoom = !boxHitsSolid(p.x, nowTop, Config.PLAYER_W, p.height)
                     if (overlapsX && headRoom && ny <= nowTop && yBeforeCarry >= wasTop - EPS && nowTop >= ny - EPS) {
                         if (!landed || nowTop > ny) {
                             ny = nowTop
@@ -1425,11 +1486,11 @@ class Game private constructor(
         val p = player
         if (dx != 0f) {
             p.x += dx
-            if (boxHitsSolid(p.box)) p.x -= dx
+            if (boxHitsSolid(p.x, p.y, Config.PLAYER_W, p.height)) p.x -= dx
         }
         if (dy != 0f) {
             p.y += dy
-            if (boxHitsSolid(p.box)) {
+            if (boxHitsSolid(p.x, p.y, Config.PLAYER_W, p.height)) {
                 p.y -= dy
                 p.platform = -1
             }
@@ -1482,11 +1543,15 @@ class Game private constructor(
     /** Springs and speed strips under or around the player. */
     private fun triggerSurfaces() {
         val p = player
-        val b = p.box
-        for (c in Level.col(b.x + EPS)..Level.col(b.right - EPS)) {
-            for (r in Level.row(b.y + EPS)..Level.row(b.top - EPS)) {
+        // The bird's box as the scan starts, kept for the whole scan: a spring ends a slide (his height
+        // changes), and the columns after it are still judged by the box he had (PR #67 review).
+        val bx = p.x
+        val by = p.y
+        val bh = p.height
+        for (c in Level.col(bx + EPS)..Level.col(bx + Config.PLAYER_W - EPS)) {
+            for (r in Level.row(by + EPS)..Level.row(by + bh - EPS)) {
                 when (tileAt(c, r)) {
-                    Tile.SPRING -> if (p.vy <= 0f && b.overlaps(Box(c * Config.TILE + 1f, r * Config.TILE, Config.TILE - 2f, Config.TILE / 2f))) {
+                    Tile.SPRING -> if (p.vy <= 0f && Box.overlaps(bx, by, Config.PLAYER_W, bh, c * Config.TILE + 1f, r * Config.TILE, Config.TILE - 2f, Config.TILE / 2f)) {
                         p.vy = Config.SPRING_VELOCITY
                         ownJump = false
                         p.onGround = false
@@ -1526,9 +1591,9 @@ class Game private constructor(
 
     /**
      * The top of the highest ground (anything standable) in the columns under [from] to [to], at
-     * or below row [row], or null when there is none at all (a pit).
+     * or below row [row], or NaN when there is none at all (a pit): a plain float, not a boxed one a tick of a rocket (#61).
      */
-    private fun groundBelow(from: Float, to: Float, row: Int): Float? {
+    private fun groundBelow(from: Float, to: Float, row: Int): Float {
         var best = -1
         for (c in Level.col(from + EPS)..Level.col(to - EPS)) {
             for (r in min(row, Config.VIEW_ROWS - 1) downTo 0) {
@@ -1538,7 +1603,7 @@ class Game private constructor(
                 }
             }
         }
-        return if (best < 0) null else (best + 1) * Config.TILE
+        return if (best < 0) Float.NaN else (best + 1) * Config.TILE
     }
 
     /**
@@ -1551,7 +1616,7 @@ class Game private constructor(
     private fun rocketVy(): Float {
         val p = player
         val ground = groundBelow(p.x, p.x + Config.PLAYER_W + Config.ROCKET_LOOK_AHEAD * Config.TILE, Level.row(p.y + EPS) + 2)
-            ?: return 0f
+        if (ground.isNaN()) return 0f
         if (rocketTicks <= Config.ROCKET_LAND_TICKS) {
             val vy = ((ground - p.y) * Config.ROCKET_EASE).coerceIn(-Config.ROCKET_RISE, Config.ROCKET_RISE)
             // At or above the ground it always heads down, so it lands (a vy of exactly 0 would hover on it).
@@ -1574,18 +1639,19 @@ class Game private constructor(
      */
     private fun smash(nearby: List<Entity>, dx: Float) {
         val p = player
-        val reach = Box(p.x, p.y, Config.PLAYER_W + dx + Config.MEGA_REACH, Config.PLAYER_H * Config.MEGA_SCALE)
+        val reach = reachScratch.set(p.x, p.y, Config.PLAYER_W + dx + Config.MEGA_REACH, Config.PLAYER_H * Config.MEGA_SCALE)
         for (c in Level.col(reach.x + EPS)..Level.col(reach.right - EPS)) {
             for (r in max(0, Level.row(reach.y + EPS))..min(Config.VIEW_ROWS - 1, Level.row(reach.top - EPS))) {
                 if (tileAt(c, r) == Tile.BREAKABLE) {
                     crumble(c, r)
                     _events += GameEvent.BREAK
-                    _spots += Spot(GameEvent.BREAK, (c + 0.5f) * Config.TILE, (r + 0.5f) * Config.TILE)
+                    spot(GameEvent.BREAK, (c + 0.5f) * Config.TILE, (r + 0.5f) * Config.TILE)
                 }
             }
         }
-        for (e in nearby) {
-            if (e.kind.defeatable && !defeated[e.id] && enemyActive(e) && reach.overlaps(enemyBox(e))) defeat(e)
+        for (i in 0 until nearby.size) {
+            val e = nearby[i]
+            if (e.kind.defeatable && !defeated[e.id] && enemyActive(e) && enemyBoxInto(e, enemyScratch).let { reach.overlaps(it.x, it.y, it.w, it.h) }) defeat(e)
         }
     }
 
@@ -1594,7 +1660,7 @@ class Game private constructor(
         defeated.set(e.id)
         enemiesDefeated++
         _events += GameEvent.DEFEAT
-        enemyBox(e).let { box -> _spots += Spot(GameEvent.DEFEAT, box.x + box.w / 2, box.y + box.h / 2) }
+        enemyBoxInto(e, defeatScratch).let { box -> spot(GameEvent.DEFEAT, box.x + box.w / 2, box.y + box.h / 2) }
     }
 
     // ------------------------------------------------------------------ gimmicks
@@ -1613,22 +1679,25 @@ class Game private constructor(
      */
     private fun updateDrift(onIce: Boolean, onSand: Boolean) {
         val p = player
-        val wind = (if (touchesTile(p.box, Tile.WIND_FORWARD)) 1 else 0) - (if (touchesTile(p.box, Tile.WIND_BACK)) 1 else 0)
-        val current = (if (touchesTile(p.box, Tile.CURRENT_FORWARD)) 1 else 0) - (if (touchesTile(p.box, Tile.CURRENT_BACK)) 1 else 0)
+        val wind = (if (playerTouches(Tile.WIND_FORWARD)) 1 else 0) - (if (playerTouches(Tile.WIND_BACK)) 1 else 0)
+        val current = (if (playerTouches(Tile.CURRENT_FORWARD)) 1 else 0) - (if (playerTouches(Tile.CURRENT_BACK)) 1 else 0)
         // A conveyor belt (batch 39) drives him only while he stands on it (under either foot; forward wins a tie at a join).
         val belt = if (!p.onGround) 0 else if (standsOn(Tile.CONVEYOR_FORWARD)) 1 else if (standsOn(Tile.CONVEYOR_BACK)) -1 else 0
-        val (target, rate) = when {
+        // The speed it heads for and how fast it gets there: two plain floats, not a pair of boxed ones a tick (#61).
+        val target: Float
+        val rate: Float
+        when {
             // The UFO's tractor beam (batch 38) drags him back while he is in it, whatever else blows.
-            inBeam() -> -Config.BEAM_PULL to Config.BEAM_ACCEL
-            wind != 0 -> wind * Config.WIND_SPEED to Config.WIND_ACCEL
-            current != 0 -> current * Config.CURRENT_SPEED to Config.CURRENT_ACCEL
-            belt != 0 -> belt * Config.CONVEYOR_SPEED to Config.CONVEYOR_ACCEL
-            onIce -> Config.ICE_SPEED to Config.ICE_ACCEL
-            onSand -> -Config.QUICKSAND_SLOW to Config.QUICKSAND_ACCEL
-            p.onGround -> 0f to Config.GROUND_GRIP
+            inBeam() -> { target = -Config.BEAM_PULL; rate = Config.BEAM_ACCEL }
+            wind != 0 -> { target = wind * Config.WIND_SPEED; rate = Config.WIND_ACCEL }
+            current != 0 -> { target = current * Config.CURRENT_SPEED; rate = Config.CURRENT_ACCEL }
+            belt != 0 -> { target = belt * Config.CONVEYOR_SPEED; rate = Config.CONVEYOR_ACCEL }
+            onIce -> { target = Config.ICE_SPEED; rate = Config.ICE_ACCEL }
+            onSand -> { target = -Config.QUICKSAND_SLOW; rate = Config.QUICKSAND_ACCEL }
+            p.onGround -> { target = 0f; rate = Config.GROUND_GRIP }
             // The water holds a current's push a little after it, never as long as the air does.
-            swimming -> 0f to Config.WATER_GRIP
-            else -> 0f to Config.AIR_DRAG
+            swimming -> { target = 0f; rate = Config.WATER_GRIP }
+            else -> { target = 0f; rate = Config.AIR_DRAG }
         }
         p.drift = if (p.drift < target) min(p.drift + rate, target) else max(p.drift - rate, target)
     }
@@ -1656,7 +1725,8 @@ class Game private constructor(
     /** Tumbleweeds start rolling when you come near (at your real speed, like a rock's trigger). */
     private fun moveTumbleweeds(nearby: List<Entity>, runSpeed: Float) {
         val p = player
-        for (e in nearby) {
+        for (i in 0 until nearby.size) {
+            val e = nearby[i]
             if (e.kind != EntityKind.TUMBLEWEED || e.id in rollStart) continue
             if (e.x - p.x > Config.TUMBLE_LEAD_TICKS * runSpeed || e.x + Config.TILE < p.x) continue
             rollStart[e.id] = hazardTick
@@ -1755,7 +1825,7 @@ class Game private constructor(
                 coinsCollected += paid * Config.FLIP_COINS
                 paidRides += rideFrom
                 _events += GameEvent.TRICK
-                _spots += Spot(GameEvent.TRICK, p.centerX, p.y + p.height)
+                spot(GameEvent.TRICK, p.centerX, p.y + p.height)
             }
             // Landed mid-flip: a wobble, no coins (and no harm).
             flipTicks = 0
@@ -1768,7 +1838,10 @@ class Game private constructor(
         val x = player.x
         if (ride != null && !rideLanding && x >= rideTo) rideLanding = true
         if (ride != null && rideLanding && player.onGround) dismount()
-        for (r in level.rides) {
+        // By index: this runs every tick (#61).
+        val rides = level.rides
+        for (i in 0 until rides.size) {
+            val r = rides[i]
             if (r.from > x) break
             if (xBefore < r.from && x >= r.from) mount(r)
         }
@@ -1839,7 +1912,9 @@ class Game private constructor(
         if (level.wet && level.waterAt(xBefore + Config.PLAYER_W / 2) && !level.waterAt(player.centerX)) player.airJumpUsed = false
         if (floodTick >= 0 && xBefore < floodTo && x >= floodTo) floodTick = -1
         if (chasing && xBefore < chaseTo && x >= chaseTo) chasing = false
-        for (s in level.sections) {
+        val sections = level.sections
+        for (i in 0 until sections.size) {
+            val s = sections[i]
             if (s.from > x) break
             if (xBefore < s.from && x >= s.from) startSection(s, x)
         }
@@ -1867,7 +1942,8 @@ class Game private constructor(
     private fun resetSections(x: Float) {
         floodTick = -1
         chasing = false
-        for (s in level.sections) if (x in s) startSection(s, x)
+        val sections = level.sections
+        for (i in 0 until sections.size) if (x in sections[i]) startSection(sections[i], x)
     }
 
     /** The flood's water is over the player's feet (by more than [Config.FLOOD_GRACE]). */
@@ -1876,18 +1952,20 @@ class Game private constructor(
     /** A meteor hitting the ground in view this tick (batch 38): a thud (looks and sound only; [Motion] has its beat). */
     private fun meteorsLand(nearby: List<Entity>) {
         val p = player
-        for (e in nearby) {
+        for (i in 0 until nearby.size) {
+            val e = nearby[i]
             if (e.kind != EntityKind.METEOR || abs(e.x - p.x) > METEOR_HEARD || !hazardStep) continue
             if (Motion.meteorBeat(e, hazardTick) == Config.METEOR_PERIOD - Config.METEOR_IMPACT_TICKS) {
                 _events += GameEvent.METEOR
-                _spots += Spot(GameEvent.METEOR, e.x + Config.TILE / 2, e.y)
+                spot(GameEvent.METEOR, e.x + Config.TILE / 2, e.y)
             }
         }
     }
 
     private fun moveRocks(nearby: List<Entity>, runSpeed: Float) {
         val p = player
-        for (e in nearby) {
+        for (i in 0 until nearby.size) {
+            val e = nearby[i]
             if (e.kind != EntityKind.ROCK) continue
             var rock = rocks[e.id]
             if (rock == null) {
@@ -1902,7 +1980,8 @@ class Game private constructor(
             val inset = (Config.TILE - Config.ROCK_SIZE) / 2f
             val bottom = rock.y + inset + rock.vy
             val r = Level.row(bottom)
-            val hitGround = (Level.col(e.x + inset)..Level.col(e.x + inset + Config.ROCK_SIZE - EPS)).any { tileAt(it, r).standable }
+            var hitGround = false
+            for (c in Level.col(e.x + inset)..Level.col(e.x + inset + Config.ROCK_SIZE - EPS)) if (tileAt(c, r).standable) { hitGround = true; break }
             if (hitGround) {
                 // Rest on the ground: from now on it's something to jump over.
                 rock.y = (r + 1) * Config.TILE - inset
@@ -1918,7 +1997,9 @@ class Game private constructor(
     /** Divers start their swoop, shooters fire, enemy shots fly. */
     private fun moveEnemies(nearby: List<Entity>, runSpeed: Float) {
         val p = player
-        for (e in nearby) {
+        // By index, and the shots below too, removing in place as their iterator did (#61).
+        for (i in 0 until nearby.size) {
+            val e = nearby[i]
             if (!e.kind.enemy || defeated[e.id]) continue
             when (e.kind) {
                 EntityKind.DIVER -> if (e.id !in diveStart && e.x - p.x <= Config.DIVER_LEAD_TICKS * runSpeed && e.x + Config.TILE > p.x) {
@@ -1947,19 +2028,19 @@ class Game private constructor(
                 else -> Unit
             }
         }
-        val it = _enemyShots.iterator()
-        while (it.hasNext()) {
-            val s = it.next()
+        var k = 0
+        while (k < _enemyShots.size) {
+            val s = _enemyShots[k]
             if (s.beam) {
                 // The UFO's tractor beam stays where it was marked: its ring, the beam, gone.
                 s.travelled += 1f
-                if (Motion.beamPhase(s) == Motion.Beam.OVER || s.x + s.size < p.x - Config.CULL_SHOTS) it.remove()
+                if (Motion.beamPhase(s) == Motion.Beam.OVER || s.x + s.size < p.x - Config.CULL_SHOTS) _enemyShots.removeAt(k) else k++
                 continue
             }
             if (s.strike) {
                 // A storm eagle's strike stays where it was marked: warning, bolt, crackle, gone.
                 s.travelled += 1f
-                if (Motion.strikePhase(s) == Motion.Strike.OVER || s.x + s.size < p.x - Config.CULL_SHOTS) it.remove()
+                if (Motion.strikePhase(s) == Motion.Strike.OVER || s.x + s.size < p.x - Config.CULL_SHOTS) _enemyShots.removeAt(k) else k++
                 continue
             }
             if (s.falling) {
@@ -1981,7 +2062,7 @@ class Game private constructor(
                     on
                 }
                 if ((fire || coral) && !s.falling) s.vx = 0f // landed: it burns (or lies) where it is
-                if (s.y < Config.FALL_DEATH_Y || s.x + s.size < p.x - Config.CULL_SHOTS) it.remove()
+                if (s.y < Config.FALL_DEATH_Y || s.x + s.size < p.x - Config.CULL_SHOTS) _enemyShots.removeAt(k) else k++
                 continue
             }
             if (s.rolling) {
@@ -1989,22 +2070,22 @@ class Game private constructor(
                 s.x += s.vx
                 s.travelled += abs(s.vx)
                 s.y = Motion.gearSawY(s.travelled)
-                if (s.travelled > Config.SHOT_RANGE * 1.5f || s.x + s.size < p.x - Config.CULL_SHOTS) it.remove()
+                if (s.travelled > Config.SHOT_RANGE * 1.5f || s.x + s.size < p.x - Config.CULL_SHOTS) _enemyShots.removeAt(k) else k++
                 continue
             }
             if (s.burning) {
                 // A fireball on the ground burns a while, then goes out.
                 s.travelled += 1f
-                if (s.travelled > Config.FIRE_BURN_TICKS || s.x + s.size < p.x - Config.CULL_SHOTS) it.remove()
+                if (s.travelled > Config.FIRE_BURN_TICKS || s.x + s.size < p.x - Config.CULL_SHOTS) _enemyShots.removeAt(k) else k++
                 continue
             }
             s.x += s.vx
             s.travelled += abs(s.vx)
-            val b = s.box
-            val hitsWall = tileAt(Level.col(b.x), Level.row(b.y + b.h / 2)).solid
+            // Its box ([EnemyShot.box]) is x, y, size by size.
+            val hitsWall = tileAt(Level.col(s.x), Level.row(s.y + s.size / 2)).solid
             // A drummer's cork (batch 39) rolls off the end of its ledge and is gone: it only ever flies over the drummer's own ground.
-            val offLedge = s.kind == EntityKind.DRUMMER && !tileAt(Level.col(b.x + b.w / 2), Level.row(s.y - Config.CANNONBALL_HEIGHT) - 1).standable
-            if (hitsWall || offLedge || s.travelled > Config.SHOT_RANGE * 1.5f || b.right < p.x - Config.CULL_SHOTS) it.remove()
+            val offLedge = s.kind == EntityKind.DRUMMER && !tileAt(Level.col(s.x + s.size / 2), Level.row(s.y - Config.CANNONBALL_HEIGHT) - 1).standable
+            if (hitsWall || offLedge || s.travelled > Config.SHOT_RANGE * 1.5f || s.x + s.size < p.x - Config.CULL_SHOTS) _enemyShots.removeAt(k) else k++
         }
     }
 
@@ -2012,7 +2093,12 @@ class Game private constructor(
     private fun moveBoss(nearby: List<Entity>, runSpeed: Float) {
         val p = player
         if (bossId < 0) {
-            val e = nearby.firstOrNull { it.kind.boss && !defeated[it.id] && p.centerX + Config.BOSS_LEAD >= it.x + Config.TILE / 2 } ?: return
+            var e: Entity? = null
+            for (i in 0 until nearby.size) {
+                val n = nearby[i]
+                if (n.kind.boss && !defeated[n.id] && p.centerX + Config.BOSS_LEAD >= n.x + Config.TILE / 2) { e = n; break }
+            }
+            if (e == null) return
             bossId = e.id
             bossStart = hazardTick
             // A fight in phases (batch 39) starts again in the phase it reached, that phase's hearts full.
@@ -2028,8 +2114,9 @@ class Game private constructor(
         val e = level.entities[bossId]
         val shots = Motion.shotsAt(Motion.pattern(e.kind), bossPhase, bossStaggerAt, hazardTick - bossStart)
         if (shots.isEmpty()) return
-        val box = bossBox(e)
-        for (s in shots) {
+        val box = bossBoxInto(e, bossScratch)
+        for (i in 0 until shots.size) {
+            val s = shots[i]
             // The Crow King's old foes' attacks are made as theirs: they fly, land and burn exactly as they always did.
             val kind = Motion.shotKind(e.kind, s)
             _enemyShots += when (s) {
@@ -2093,10 +2180,10 @@ class Game private constructor(
         if (bossFlashing || bossStaggering || bossGuarding) return
         bossHp--
         bossHitTick = tick
-        val box = bossBox(e)
+        val box = bossBoxInto(e, bossScratch)
         if (bossHp > 0) {
             _events += GameEvent.BOSS_HIT
-            _spots += Spot(GameEvent.BOSS_HIT, box.x + box.w / 2, box.y + box.h / 2)
+            spot(GameEvent.BOSS_HIT, box.x + box.w / 2, box.y + box.h / 2)
             return
         }
         val pattern = Motion.pattern(e.kind)
@@ -2108,79 +2195,99 @@ class Game private constructor(
             bossHp = pattern.phases[bossPhase].hp
             _events += GameEvent.BOSS_HIT
             _events += GameEvent.BOSS_PHASE
-            _spots += Spot(GameEvent.BOSS_PHASE, box.x + box.w / 2, box.y + box.h / 2)
+            spot(GameEvent.BOSS_PHASE, box.x + box.w / 2, box.y + box.h / 2)
             return
         }
         defeated.set(e.id)
         bossesDefeated++
         bossId = -1
-        gateOpen = level.entities.none { it.kind.boss && !defeated[it.id] }
+        gateOpen = noBossLeft()
         _events += GameEvent.BOSS_DEFEATED
-        _spots += Spot(GameEvent.BOSS_DEFEATED, box.x + box.w / 2, box.y + box.h / 2)
+        spot(GameEvent.BOSS_DEFEATED, box.x + box.w / 2, box.y + box.h / 2)
         // Issue #190: its shots burst with it (flying, falling or lying), so the win is safe.
-        for (s in _enemyShots) _spots += Spot(GameEvent.DEFEAT, s.x + s.size / 2, s.y + s.size / 2)
+        for (i in 0 until _enemyShots.size) _enemyShots[i].let { s -> spot(GameEvent.DEFEAT, s.x + s.size / 2, s.y + s.size / 2) }
         _enemyShots.clear()
+    }
+
+    /** Every boss of the level is defeated (by index: no iterator, #61). */
+    private fun noBossLeft(): Boolean {
+        val entities = level.entities
+        for (i in 0 until entities.size) if (entities[i].kind.boss && !defeated[entities[i].id]) return false
+        return true
     }
 
     /** Touching a boss hurts (it can't be stomped: only seeds hurt it). */
     private fun touchesBoss(): Boolean {
         val e = boss ?: return false
-        val box = bossBox(e)
+        val box = bossBoxInto(e, bossScratch)
         val i = Config.HAZARD_INSET
-        return player.box.overlaps(Box(box.x + i, box.y + i, box.w - 2 * i, box.h - 2 * i))
+        return playerOverlaps(box.x + i, box.y + i, box.w - 2 * i, box.h - 2 * i)
     }
 
+    // The player's box in the checks below is his x, y, [Config.PLAYER_W] and height, as [Player.box],
+    // and each thing's box is its four numbers: the same sums as the boxes, with none made (#61). By
+    // index too, every tick: no iterator.
     private fun touchesEnemy(nearby: List<Entity>): Boolean {
-        val b = player.box
+        val p = player
         val i = Config.HAZARD_INSET
-        for (e in nearby) {
+        for (k in 0 until nearby.size) {
+            val e = nearby[k]
             if (!e.kind.enemy || defeated[e.id] || !enemyActive(e)) continue
-            val box = enemyBox(e)
-            if (b.overlaps(Box(box.x + i, box.y + i, box.w - 2 * i, box.h - 2 * i))) return true
+            val box = enemyBoxInto(e, enemyScratch)
+            if (playerOverlaps(box.x + i, box.y + i, box.w - 2 * i, box.h - 2 * i)) return true
         }
-        for (s in _enemyShots) {
+        for (k in 0 until _enemyShots.size) {
+            val s = _enemyShots[k]
             if (s.strike) {
-                if (Motion.strikeHurts(s, b)) return true
+                if (Motion.strikeHurts(s, p.x, p.y, Config.PLAYER_W, p.height)) return true
                 continue
             }
             if (s.beam) continue // a tractor beam drags; it never hurts
-            val box = s.box
-            if (b.overlaps(Box(box.x + 1f, box.y + 1f, box.w - 2f, box.h - 2f))) return true
+            // Its box ([EnemyShot.box]: x, y, size by size), 1 in from each edge.
+            if (playerOverlaps(s.x + 1f, s.y + 1f, s.size - 2f, s.size - 2f)) return true
         }
         return false
     }
 
     /** Does the player touch a saw, crusher, mace or rock? */
     private fun touchesObstacle(nearby: List<Entity>): Boolean {
-        val b = player.box
         val i = Config.HAZARD_INSET
-        for (e in nearby) {
+        for (k in 0 until nearby.size) {
+            val e = nearby[k]
             val hit = when (e.kind) {
-                EntityKind.SAW, EntityKind.SAW_MOVING -> Motion.sawCenter(e, hazardTick).let { (x, y) -> circleHits(x, y, Config.SAW_RADIUS, b) }
-                EntityKind.MACE -> Motion.maceBall(e, hazardTick).let { (x, y) -> circleHits(x, y, Config.MACE_RADIUS, b) }
-                EntityKind.CRUSHER -> Motion.crusherBox(e, hazardTick).let { b.overlaps(Box(it.x + i, it.y + i, it.w - 2 * i, it.h - 2 * i)) }
+                // A saw's centre ([Motion.sawCenter]) and a mace's ball ([Motion.maceBall]), a coordinate at a time.
+                EntityKind.SAW, EntityKind.SAW_MOVING -> circleHits(e.x + Config.TILE / 2, Motion.sawCenterY(e, hazardTick), Config.SAW_RADIUS)
+                EntityKind.MACE -> circleHits(Motion.maceBallX(e, hazardTick), Motion.maceBallY(e, hazardTick), Config.MACE_RADIUS)
+                // [Motion.crusherBox]: x, its bottom, its width, a tile high.
+                EntityKind.CRUSHER -> playerOverlaps(e.x + i, Motion.crusherY(e, hazardTick) + i, e.width - 2 * i, Config.TILE - 2 * i)
                 EntityKind.ROCK -> {
                     val rock = rocks[e.id]
                     val y = rock?.y ?: e.y
                     val inset = (Config.TILE - Config.ROCK_SIZE) / 2f
-                    rock?.gone != true && b.overlaps(Box(e.x + inset, y + inset, Config.ROCK_SIZE, Config.ROCK_SIZE))
+                    rock?.gone != true && playerOverlaps(e.x + inset, y + inset, Config.ROCK_SIZE, Config.ROCK_SIZE)
                 }
-                EntityKind.TUMBLEWEED -> !tumbleGone(e) && tumbleBox(e).let { b.overlaps(Box(it.x + i, it.y + i, it.w - 2 * i, it.h - 2 * i)) }
+                EntityKind.TUMBLEWEED -> !tumbleGone(e) && rollStartTick(e).let { start ->
+                    // [tumbleBox], a coordinate at a time.
+                    playerOverlaps(
+                        Motion.tumbleX(e, hazardTick, start) + i, Motion.tumbleY(e, hazardTick, start) + i,
+                        Config.TUMBLE_SIZE - 2 * i, Config.TUMBLE_SIZE - 2 * i,
+                    )
+                }
                 // Only its flame hurts: the sputter before it is the warning.
                 EntityKind.FIRE_SPOUT -> Motion.spoutState(e, hazardTick) == Motion.Spout.FLAME &&
-                    b.overlaps(Box(Motion.spoutFlameX(e) + i, e.y, Config.SPOUT_W - 2 * i, Config.SPOUT_HEIGHT - i))
+                    playerOverlaps(Motion.spoutFlameX(e) + i, e.y, Config.SPOUT_W - 2 * i, Config.SPOUT_HEIGHT - i)
                 // Only the bolt hurts, from the ground up to its cloud: the glow before it is the warning.
                 EntityKind.LIGHTNING -> Motion.lightningState(e, hazardTick) == Motion.Lightning.STRIKE &&
-                    b.overlaps(Box(Motion.lightningBoltX(e) + i, e.y, Config.LIGHTNING_W - 2 * i, Config.LIGHTNING_HEIGHT - i))
+                    playerOverlaps(Motion.lightningBoltX(e) + i, e.y, Config.LIGHTNING_W - 2 * i, Config.LIGHTNING_HEIGHT - i)
                 // Likewise only a chimney's puff of soot: its wisps before it are the tell.
                 EntityKind.SMOKE -> Motion.smokeState(e, hazardTick) == Motion.Spout.FLAME &&
-                    b.overlaps(Box(Motion.smokeX(e) + i, e.y, Config.SMOKE_W - 2 * i, Config.SMOKE_HEIGHT - i))
+                    playerOverlaps(Motion.smokeX(e) + i, e.y, Config.SMOKE_W - 2 * i, Config.SMOKE_HEIGHT - i)
                 // And only a meteor's impact: its growing shadow while it falls is the warning.
                 EntityKind.METEOR -> Motion.meteorState(e, hazardTick) == Motion.Meteor.IMPACT &&
-                    b.overlaps(Box(Motion.meteorX(e) + i, e.y, Config.METEOR_W - 2 * i, Config.METEOR_HEIGHT - i))
+                    playerOverlaps(Motion.meteorX(e) + i, e.y, Config.METEOR_W - 2 * i, Config.METEOR_HEIGHT - i)
                 // A piston (batch 39) only while it is shot out: its steam before is the warning.
                 EntityKind.PISTON -> Motion.pistonState(e, hazardTick) == Motion.Spout.FLAME &&
-                    b.overlaps(Box(Motion.pistonX(e) + i, Motion.pistonY(e, pistonFromCeiling(e)) + i, Config.PISTON_W - 2 * i, Config.PISTON_REACH - 2 * i))
+                    playerOverlaps(Motion.pistonX(e) + i, Motion.pistonY(e, pistonFromCeiling(e)) + i, Config.PISTON_W - 2 * i, Config.PISTON_REACH - 2 * i)
                 else -> false
             }
             if (hit) return true
@@ -2188,63 +2295,86 @@ class Game private constructor(
         return false
     }
 
-    private fun circleHits(cx: Float, cy: Float, r: Float, b: Box): Boolean {
-        val nx = cx.coerceIn(b.x, b.right)
-        val ny = cy.coerceIn(b.y, b.top)
+    /** Does the circle at [cx], [cy] of radius [r] (less [Config.HAZARD_INSET]) touch the player's box? */
+    private fun circleHits(cx: Float, cy: Float, r: Float): Boolean {
+        val p = player
+        val nx = cx.coerceIn(p.x, p.x + Config.PLAYER_W)
+        val ny = cy.coerceIn(p.y, p.y + p.height)
         val dx = cx - nx
         val dy = cy - ny
         val rr = r - Config.HAZARD_INSET
         return dx * dx + dy * dy < rr * rr
     }
 
-    /** Are [b]'s feet sunk into lava, [Config.LAVA_SURFACE] or more under its top? */
-    private fun inLava(b: Box): Boolean {
-        for (c in Level.col(b.x + EPS)..Level.col(b.right - EPS)) {
-            for (r in Level.row(b.y + EPS)..Level.row(b.top - EPS)) {
-                if (tileAt(c, r) == Tile.LAVA && b.y < (r + 1) * Config.TILE - Config.LAVA_SURFACE) return true
+    /** Does the player's box ([Player.box]) overlap the box at [x], [y], [w] wide and [h] high? No box made. */
+    private fun playerOverlaps(x: Float, y: Float, w: Float, h: Float): Boolean {
+        val p = player
+        return Box.overlaps(p.x, p.y, Config.PLAYER_W, p.height, x, y, w, h)
+    }
+
+    /** Does the player's box touch a [kind] tile? */
+    private fun playerTouches(kind: Tile): Boolean = touchesTile(player.x, player.y, Config.PLAYER_W, player.height, kind)
+
+    /** Are the feet of the box at [x], [y] ([w] by [h]) sunk into lava, [Config.LAVA_SURFACE] or more under its top? */
+    private fun inLava(x: Float, y: Float, w: Float, h: Float): Boolean {
+        for (c in Level.col(x + EPS)..Level.col(x + w - EPS)) {
+            for (r in Level.row(y + EPS)..Level.row(y + h - EPS)) {
+                if (tileAt(c, r) == Tile.LAVA && y < (r + 1) * Config.TILE - Config.LAVA_SURFACE) return true
             }
         }
         return false
     }
 
-    private fun touchesTile(b: Box, kind: Tile): Boolean {
-        for (c in Level.col(b.x + EPS)..Level.col(b.right - EPS)) {
-            for (r in Level.row(b.y + EPS)..Level.row(b.top - EPS)) if (tileAt(c, r) == kind) return true
+    private fun touchesTile(x: Float, y: Float, w: Float, h: Float, kind: Tile): Boolean {
+        for (c in Level.col(x + EPS)..Level.col(x + w - EPS)) {
+            for (r in Level.row(y + EPS)..Level.row(y + h - EPS)) if (tileAt(c, r) == kind) return true
         }
         return false
     }
 
+    /** [enemyBox] into [into]: nothing made (#61). */
+    private fun enemyBoxInto(e: Entity, into: MutableBox): MutableBox =
+        Motion.enemyBox(e, hazardTick, diveStart.get(e.id, Motion.NO_START), into)
+
+    /** [bossBox] into [into], as [bossBox] with a box does it. */
+    private fun bossBoxInto(e: Entity, into: MutableBox): MutableBox = bossBox(e, into)
+
     private fun moveSeeds(nearby: List<Entity>) {
-        val it = _seedsInFlight.iterator()
-        while (it.hasNext()) {
-            val s = it.next()
+        // By index, removing in place as the iterator did (#61: no iterator a tick).
+        var k = 0
+        while (k < _seedsInFlight.size) {
+            val s = _seedsInFlight[k]
             s.x += s.vx
             s.travelled += abs(s.vx)
             var gone = s.travelled > Config.SEED_RANGE
-            val b = s.box
+            // The seed's box ([Seed.box]), filled in place.
+            val b = seedScratch.set(s.x, s.y, Config.SEED_SIZE, Config.SEED_SIZE)
             var hitEnemy = false
             boss?.let { e ->
-                if (b.overlaps(bossBox(e))) {
+                if (bossBoxInto(e, bossScratch).let { b.overlaps(it.x, it.y, it.w, it.h) }) {
                     hitEnemy = true
                     gone = true
                     hitBoss(e)
                 }
             }
-            for (e in nearby) {
-                if (hitEnemy || !e.kind.enemy || defeated[e.id] || !enemyActive(e) || !b.overlaps(enemyBox(e))) continue
+            for (j in 0 until nearby.size) {
+                val e = nearby[j]
+                if (hitEnemy || !e.kind.enemy || defeated[e.id] || !enemyActive(e) || !enemyBoxInto(e, enemyScratch).let { b.overlaps(it.x, it.y, it.w, it.h) }) continue
                 hitEnemy = true // cannons are armoured: the seed just stops
                 gone = true
                 if (e.kind.defeatable) defeat(e)
             }
             // A bell (batch 39) rings when a seed meets it (one resting after a ring just stops the seed).
-            if (!hitEnemy) for (e in nearby) {
-                if (e.kind != EntityKind.BELL || !b.overlaps(Motion.bellBox(e))) continue
+            // Its box is [Motion.bellBox]'s, and the King's bell's [Motion.kingBellBox]'s, a number at a time.
+            if (!hitEnemy) for (j in 0 until nearby.size) {
+                val e = nearby[j]
+                if (e.kind != EntityKind.BELL || !b.overlaps(e.x + 2f, e.y - Config.BELL_ROPE, Config.TILE - 4f, Config.TILE - 1f + Config.BELL_ROPE)) continue
                 hitEnemy = true
                 gone = true
                 ring(e.id, e.x + Config.TILE / 2, e.y + Config.TILE / 2)
             }
             // The Crow King's phase-3 bell, hung over his arena ahead of you.
-            if (!hitEnemy && kingBellUp && b.overlaps(Motion.kingBellBox(player.centerX))) {
+            if (!hitEnemy && kingBellUp && b.overlaps(Motion.kingBellX(player.centerX), Config.KING_BELL_Y, Config.KING_BELL_SIZE, Config.KING_BELL_SIZE)) {
                 hitEnemy = true
                 gone = true
                 ring(bossId, Motion.kingBellX(player.centerX) + Config.KING_BELL_SIZE / 2, Config.KING_BELL_Y + Config.KING_BELL_SIZE / 2)
@@ -2255,7 +2385,7 @@ class Game private constructor(
                         Tile.BREAKABLE -> {
                             crumble(c, r)
                             _events += GameEvent.BREAK
-                            _spots += Spot(GameEvent.BREAK, (c + 0.5f) * Config.TILE, (r + 0.5f) * Config.TILE)
+                            spot(GameEvent.BREAK, (c + 0.5f) * Config.TILE, (r + 0.5f) * Config.TILE)
                             gone = true
                         }
                         Tile.SOLID, Tile.ICE, Tile.QUICKSAND, Tile.RAMPART, Tile.CHIMNEY, Tile.CONVEYOR_BACK, Tile.CONVEYOR_FORWARD -> gone = true
@@ -2263,7 +2393,7 @@ class Game private constructor(
                     }
                 }
             }
-            if (gone) it.remove()
+            if (gone) _seedsInFlight.removeAt(k) else k++
         }
     }
 
@@ -2273,53 +2403,66 @@ class Game private constructor(
         bellRung[id] = tick
         slowTicks = Config.BELL_SLOW_TICKS
         _events += GameEvent.BELL
-        _spots += Spot(GameEvent.BELL, x, y)
+        spot(GameEvent.BELL, x, y)
     }
 
-    /** A seed crumbles the whole connected breakable block it hits (up to [MAX_CRUMBLE] tiles). */
+    /**
+     * A seed crumbles the whole connected breakable block it hits (up to [MAX_CRUMBLE] tiles). The
+     * tiles to look at wait in [crumbleTodo], first in first out, as plain ints (#61: no boxed queue).
+     */
     private fun crumble(col: Int, row: Int) {
-        val todo = ArrayDeque<Int>()
-        todo += key(col, row)
+        var head = 0
+        var tail = crumbleTodo(0, key(col, row))
         var count = 0
-        while (todo.isNotEmpty() && count < MAX_CRUMBLE) {
-            val k = todo.removeFirst()
+        while (head < tail && count < MAX_CRUMBLE) {
+            val k = crumbleTodo[head++]
             val c = k / Config.VIEW_ROWS
             val r = k % Config.VIEW_ROWS
-            if (k in broken || level.tile(c, r) != Tile.BREAKABLE) continue
-            broken += k
+            if (broken[k] || level.tile(c, r) != Tile.BREAKABLE) continue
+            broken.set(k)
             count++
-            if (r + 1 < Config.VIEW_ROWS) todo += key(c, r + 1)
-            if (r > 0) todo += key(c, r - 1)
-            todo += key(c + 1, r)
-            if (c > 0) todo += key(c - 1, r)
+            if (r + 1 < Config.VIEW_ROWS) tail = crumbleTodo(tail, key(c, r + 1))
+            if (r > 0) tail = crumbleTodo(tail, key(c, r - 1))
+            tail = crumbleTodo(tail, key(c + 1, r))
+            if (c > 0) tail = crumbleTodo(tail, key(c - 1, r))
         }
     }
 
-    private fun boxHitsSolid(b: Box): Boolean {
-        for (c in Level.col(b.x + EPS)..Level.col(b.right - EPS)) {
-            for (r in Level.row(b.y + EPS)..Level.row(b.top - EPS)) {
+    /** Puts [k] at [tail] of [crumbleTodo] (growing it when full); returns the new tail. */
+    private fun crumbleTodo(tail: Int, k: Int): Int {
+        if (tail == crumbleTodo.size) crumbleTodo = crumbleTodo.copyOf(crumbleTodo.size * 2)
+        crumbleTodo[tail] = k
+        return tail + 1
+    }
+
+    /** Does the box at [x], [y] ([w] by [h]) touch anything solid? */
+    private fun boxHitsSolid(x: Float, y: Float, w: Float, h: Float): Boolean {
+        for (c in Level.col(x + EPS)..Level.col(x + w - EPS)) {
+            for (r in Level.row(y + EPS)..Level.row(y + h - EPS)) {
                 if (tileAt(c, r).solid) return true
             }
         }
         return false
     }
 
-    private fun touchesSpikes(b: Box): Boolean {
-        for (c in Level.col(b.x)..Level.col(b.right - EPS)) {
-            for (r in Level.row(b.y)..Level.row(b.top - EPS)) {
-                val x = c * Config.TILE + Config.SPIKE_INSET_X
-                val w = Config.TILE - 2 * Config.SPIKE_INSET_X
+    /** Does the box at [x], [y] ([w] by [h]) touch a spike's or cactus's hurting part? Each is its four numbers: no box made (#61). */
+    private fun touchesSpikes(x: Float, y: Float, w: Float, h: Float): Boolean {
+        for (c in Level.col(x)..Level.col(x + w - EPS)) {
+            for (r in Level.row(y)..Level.row(y + h - EPS)) {
+                val sx = c * Config.TILE + Config.SPIKE_INSET_X
+                val sw = Config.TILE - 2 * Config.SPIKE_INSET_X
                 val hit = when (tileAt(c, r)) {
-                    Tile.SPIKE_UP -> Box(x, r * Config.TILE, w, Config.SPIKE_HEIGHT)
-                    Tile.SPIKE_DOWN -> Box(x, (r + 1) * Config.TILE - Config.SPIKE_HEIGHT, w, Config.SPIKE_HEIGHT)
+                    Tile.SPIKE_UP -> Box.overlaps(x, y, w, h, sx, r * Config.TILE, sw, Config.SPIKE_HEIGHT)
+                    Tile.SPIKE_DOWN -> Box.overlaps(x, y, w, h, sx, (r + 1) * Config.TILE - Config.SPIKE_HEIGHT, sw, Config.SPIKE_HEIGHT)
                     // A stacked cactus hurts all the way up; only the top one is shorter than its tile.
-                    Tile.CACTUS -> Box(
+                    Tile.CACTUS -> Box.overlaps(
+                        x, y, w, h,
                         c * Config.TILE + Config.CACTUS_INSET_X, r * Config.TILE, Config.TILE - 2 * Config.CACTUS_INSET_X,
                         if (tileAt(c, r + 1) == Tile.CACTUS) Config.TILE else Config.CACTUS_HEIGHT,
                     )
-                    else -> null
+                    else -> false
                 }
-                if (hit != null && b.overlaps(hit)) return true
+                if (hit) return true
             }
         }
         return false
@@ -2436,7 +2579,9 @@ class Game private constructor(
         seeds = if (phaseReached > 0) Config.MAX_SEEDS else max(seeds, Config.START_SEEDS)
         // Seed pouches and power-ups past the checkpoint are back, so every retry has the same
         // ammo as the first try (a boss arena could otherwise run dry for good). Coins stay taken.
-        for (e in level.entities) {
+        val entities = level.entities
+        for (i in 0 until entities.size) {
+            val e = entities[i]
             if (e.x >= checkpointX - Config.TILE && (e.kind == EntityKind.SEEDS || e.kind.powerUp || e.kind == EntityKind.AIR_BUBBLE || e.kind == EntityKind.FUEL)) taken.clear(e.id)
             // Cuckoos past it are back in their clocks too (batch 39).
             if (e.kind == EntityKind.CUCKOO && e.x >= checkpointX - Config.TILE) defeated.clear(e.id)
@@ -2593,7 +2738,9 @@ class Game private constructor(
         // As [hitBoss] leaves them: the gate opens once every boss is beaten.
         bossesDefeated = level.entities.count { it.kind.boss && defeated[it.id] }
         gateOpen = bossesDefeated > 0 && level.entities.none { it.kind.boss && !defeated[it.id] }
-        for (e in level.entities) {
+        val entities = level.entities
+        for (i in 0 until entities.size) {
+            val e = entities[i]
             if (e.x >= checkpointX - Config.TILE && (e.kind == EntityKind.SEEDS || e.kind.powerUp || e.kind == EntityKind.AIR_BUBBLE || e.kind == EntityKind.FUEL)) taken.clear(e.id)
             if (e.kind == EntityKind.CUCKOO && e.x >= checkpointX - Config.TILE) defeated.clear(e.id)
         }
@@ -2612,7 +2759,7 @@ class Game private constructor(
     }
 
     private fun placePlayer(x: Float, y: Float) {
-        player.copyFrom(Player())
+        player.copyFrom(FRESH_PLAYER) // as a new Player, with none made (#61: a respawn is a tick)
         player.x = x
         player.y = y
         player.onGround = true
@@ -2632,6 +2779,9 @@ class Game private constructor(
     }
 
     private fun key(col: Int, row: Int) = col * Config.VIEW_ROWS + row
+
+    /** Room for the entity-id sets of a game on [level]: its entities, or for one built as he runs (Endless, the daily) a level's worth to come. */
+    private fun bitsFor(level: Level): Int = if (level.endless) maxOf(ENDLESS_BITS, level.entities.size) else level.entities.size
 
     /** Endless and the daily speed up as the run goes on; stages and remixes keep the stage speed. */
     private val ramps get() = mode == Mode.ENDLESS || mode == Mode.DAILY
@@ -2653,7 +2803,7 @@ class Game private constructor(
         g.heartsLost = heartsLost; g.deaths = deaths; g.score = score; g.best = best; g.voidRunIndex = voidRunIndex
         g.deathCause = deathCause; g.result = result; g.lastHeld = lastHeld
         g.checkpointX = checkpointX; g.checkpointY = checkpointY; g.startX = startX
-        g.broken.addAll(broken)
+        g.broken.or(broken)
         g.taken.or(taken)
         g.crumbleStart.copyFrom(crumbleStart)
         g.rocks.copyFrom(rocks) { it.copy() }
@@ -2685,7 +2835,7 @@ class Game private constructor(
         append("coins=$coinsCollected big=$bigCoinsCollected lost=$heartsLost deaths=$deaths ")
         append("score=$score best=$best death=$deathCause held=$lastHeld cp=(${checkpointX.text},${checkpointY.text}) ")
         // Not the level's built width: look-ahead copies share the level and may build further.
-        append("start=${startX.text} broken=${broken.sorted()} taken=$taken flying=$_seedsInFlight result=$result ")
+        append("start=${startX.text} broken=${broken.toList()} taken=$taken flying=$_seedsInFlight result=$result ")
         append("boost=$boostTicks crumble=$crumbleStart rocks=$rocks ")
         append("shield=$shield magnet=$magnetTicks rapid=$rapidTicks defeated=$defeated/$enemiesDefeated ")
         append("dives=$diveStart shots=$_enemyShots ")
