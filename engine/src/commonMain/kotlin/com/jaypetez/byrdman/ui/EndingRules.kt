@@ -1,5 +1,7 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.draw.PixelFont
+
 /**
  * The finale (batch 40, #115): the wordless ending panels, the credits flight and the gold Byrdman.
  * Pure Kotlin, so the JVM tests drive it with [Menu]; the painter only draws what it says.
@@ -63,6 +65,22 @@ object EndingRules {
      */
     const val COINS_Y = 54f
     const val COINS_SIZE = 3.8f
+
+    /** The credits line's most lines under the credits flight's results, and the last one's foot (units). */
+    const val THANKS_LINES = 3
+    const val THANKS_FOOT = 99.5f
+
+    /**
+     * The credits flight's results buttons' foot, in pixels (#76): 86 units, or higher where the credits line's
+     * [THANKS_LINES] lines at the pixel font's floor would reach up into them (854 x 480 and 960 x 540, where the
+     * floor is over 4.5 units), half a unit clear of its first line's capitals.
+     */
+    fun creditsButtonsBottom(u: Float): Float {
+        val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
+        val scale = PixelFont.scaleOf(floor)
+        val firstTop = THANKS_FOOT * u - (PixelFont.DESCENT + 1) * scale - (THANKS_LINES - 1) * TextFit.pitch(floor) - (PixelFont.CAP + 1) * scale
+        return minOf(86 * u, firstTop - 0.5f * u)
+    }
 }
 
 /**

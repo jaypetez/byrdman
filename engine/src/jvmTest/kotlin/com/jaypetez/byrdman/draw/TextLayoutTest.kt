@@ -28,12 +28,12 @@ import kotlin.test.assertTrue
 /**
  * #31: in the pixel font every line of text is drawn at whole-pixel sizes, so a layout made for the
  * system font can crowd. On the title (with its daily card), the paywall, the results banners, a
- * stage's results screen, the Goals missions and every achievements page, at 4:3, 16:9 and 20:9 and
+ * stage's results screen, the Goals missions and every achievements page, at 854 x 480 (#76), 4:3, 16:9 and 20:9 and
  * every TEXT SIZE, the lines drawn ([Canvas.textLog], their ink boxes with the rim) never overlap one
  * another, never leave the screen, and stay inside the card they sit on (the daily card, a badge).
  */
 class TextLayoutTest {
-    private val sizes = listOf(960 to 720, 960 to 540, 1920 to 1080, 2400 to 1080)
+    private val sizes = listOf(854 to 480, 960 to 720, 960 to 540, 1920 to 1080, 2400 to 1080)
     private val today = LocalDate(2026, 3, 3)
 
     private fun menu(t: TextSize, upTo: String = "3-5", price: String? = "$4.99"): Menu {
@@ -143,7 +143,7 @@ class TextLayoutTest {
     private fun shots(): List<Shot> {
         val out = ArrayList<Shot>()
         for ((w, h) in sizes) for (t in TextSize.entries) {
-            val daily = DailyLayout.card(h.toFloat())
+            val daily = DailyLayout.widest(h.toFloat(), w.toFloat())
             out += shoot("title", t, w, h, listOf(RectF(daily.left, daily.top, daily.right, daily.bottom))) { r, c -> r.drawMenu(c, menu(t).also { it.tick(30) }) }
             out += shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
             out += shoot("gate", t, w, h, emptyList()) { r, c -> r.drawMenu(c, gate(t)) }
@@ -293,7 +293,7 @@ class TextLayoutTest {
                 val k = h / 1080f
                 if (inset) m.safe = SafeArea(80 * k, 72 * k, 80 * k, 50 * k)
                 m.tick(30)
-                val daily = m.safe.toScreen(DailyLayout.card(m.safe.height(h.toFloat())))
+                val daily = m.safe.toScreen(DailyLayout.widest(m.safe.height(h.toFloat()), m.safe.width(w.toFloat())))
                 shots += shoot("title streak $streak${if (inset) " inset" else ""}", t, w, h, listOf(RectF(daily.left, daily.top, daily.right, daily.bottom)), m.safe) { r, c -> r.drawMenu(c, m) }
             }
             for (world in listOf(1, 3, 10)) {
@@ -312,13 +312,15 @@ class TextLayoutTest {
         for (s in shots) {
             bad += problems(s)
             // With the Supporter Pack's thank-you (not on sale in 1.0) a 4:3 screen would need a fourth line,
-            // and under the buttons there is room for three: there it may still be cut short.
-            val narrow = s.w * 3 < s.h * 4 + 1
+            // and under the buttons there is room for three: there it may still be cut short. So may it at 854 x 480
+            // (#76), even in the narrower Regular face.
+            val narrow = s.w * 3 < s.h * 4 + 1 || s.h <= 480
             if (!(s.name.startsWith("credits supporter") && narrow)) {
                 for (b in lines(s.boxes)) if (b.text.endsWith(TextFit.ELLIPSIS)) bad += "${s.name}: '${b.text}' cut short"
             }
-            // The credits line stays under FLY AGAIN and CONTINUE (their foot is at 86 units).
-            if (s.name.startsWith("credits")) for (b in lines(s.boxes)) if (b.bottom > 88 * s.h / 100f && b.top < 86 * s.h / 100f) bad += "${s.name}: '${b.text}' runs into the buttons"
+            // The credits line stays under FLY AGAIN and CONTINUE (their foot at 86 units, higher on the smallest screens, #76).
+            val foot = com.jaypetez.byrdman.ui.EndingRules.creditsButtonsBottom(s.h / 100f)
+            if (s.name.startsWith("credits")) for (b in lines(s.boxes)) if (b.bottom > foot + 2 * s.h / 100f && b.top < foot) bad += "${s.name}: '${b.text}' runs into the buttons"
         }
         assertTrue(shots.all { it.boxes.isNotEmpty() }, "every shot drew text")
         assertEquals(emptyList(), bad.distinct())
@@ -490,7 +492,7 @@ class TextLayoutTest {
      * every world's bonus card, locked and open, the shop's power-ups, event and feathers tabs and the
      * birds, each with its preview), at every TEXT SIZE, no two lines overlap or leave the screen, and each
      * line stays in its card (a mission, a stat row, the bonus card, an item or bird card, the preview).
-     * Its own size list: other screens at 854 x 480 are #76.
+     * (Every other screen here runs at 854 x 480 too, #76.)
      */
     @Test
     fun theSmallestScreenStacksWrappedLines() {
@@ -576,8 +578,26 @@ class TextLayoutTest {
         assertEquals(emptyList(), bad)
     }
 
+    /**
+     * #76: [com.jaypetez.byrdman.ui.StageCard.TIME_WIDE], what a stage card's width at the floor is made from, holds
+     * every target time a card prints, in the Bold face at every whole scale.
+     */
+    @Test
+    fun everyTargetTimeFitsTheCardsTimeWidth() {
+        val r = GameRenderer(JvmImages)
+        val bad = ArrayList<String>()
+        val ids = Content.default.stages.map { it.id }.filter { com.jaypetez.byrdman.ui.StageCard.targetTicks(it) > 0 }
+        assertTrue(ids.size >= 40, "stages with a target time: ${ids.size}")
+        for (id in ids) for (scale in 1..4) {
+            val time = com.jaypetez.byrdman.core.TargetTimes.format(com.jaypetez.byrdman.ui.StageCard.targetTicks(id))
+            val wide = r.menuTextWidth(time, PixelFont.sizeOf(scale), bold = true)
+            if (wide > com.jaypetez.byrdman.ui.StageCard.TIME_WIDE * scale) bad += "$id '$time' x$scale: $wide"
+        }
+        assertEquals(emptyList(), bad)
+    }
+
     /** The Goals screens' sizes: a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
-    private val goalsSizes = listOf(960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
+    private val goalsSizes = listOf(854 to 480, 960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
 
     @Test
     fun theCheckSeesAnOverlap() {

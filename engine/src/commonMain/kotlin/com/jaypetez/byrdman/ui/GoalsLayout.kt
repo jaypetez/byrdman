@@ -260,7 +260,7 @@ object GoalsLayout {
      * the reward's row, beside it; the description steps down to the floor; everything goes to the floor;
      * the description, then the name too, takes the narrower Regular face ([light]); a world's name
      * (joined by [Words.NO_BREAK]) may break; and last, the description keeps the lines there is room
-     * for, the last cut short with an ellipsis.
+     * for, the last cut short with an ellipsis, or none when not one fits (#76: a locked badge at 854 x 480).
      */
     fun badgeCard(card: Button, u: Float, scale: Float, name: String, text: String, tag: String?, reward: String, bold: TextMeasure, light: TextMeasure): BadgeCard {
         val slots = badgeSlots(card)
@@ -297,7 +297,7 @@ object GoalsLayout {
             val tagRow = if (tag == null || besideReward) 0f else stripHeight(tagSize)
             val lastRow = if (tag != null && besideReward) maxOf(stripHeight(tagSize), PixelFont.lineHeight(rewardSize)) else PixelFont.lineHeight(rewardSize)
             val fixed = height(names.size, nameSize) + tagRow + lastRow
-            val groups = if (tag != null && !besideReward) 4 else 3
+            var groups = if (tag != null && !besideReward) 4 else 3
             // Each gap between groups at least a font pixel of the biggest size.
             val gap = PixelFont.scaleOf(maxOf(nameSize, size, rewardSize, tagSize)).toFloat()
             val words = if (breakNames) text.replace(Words.NO_BREAK, ' ') else text
@@ -310,8 +310,14 @@ object GoalsLayout {
                     desc = kept.take(n - 1) + TextFit.cut(kept[n - 1], size, room, dm)
                 }
                 desc = desc.map { TextFit.cut(it, size, room, dm) }
+                // #76: not even one line fits (a locked badge with a two-line name at 854 x 480): the description goes,
+                // so the tag and the reward stay in the card.
+                if (fixed + (groups - 1) * gap + height(1, size) > avail) {
+                    desc = emptyList()
+                    groups--
+                }
             } else if (!fits(desc, size, dm)) return null
-            val used = fixed + (groups - 1) * gap + height(desc.size, size)
+            val used = fixed + (groups - 1) * gap + if (desc.isEmpty()) 0f else height(desc.size, size)
             if (used > avail && !cut) return null
             // What room is left, shared out evenly above, between and below the groups.
             val spare = maxOf(0f, avail - used) / (groups + 1)
@@ -319,7 +325,7 @@ object GoalsLayout {
             val nameBase = y + cap(nameSize)
             y += height(names.size, nameSize) + gap + spare
             val descBase = y + cap(size)
-            y += height(desc.size, size) + gap + spare
+            if (desc.isNotEmpty()) y += height(desc.size, size) + gap + spare
             var strip: Button? = null
             var tagBase = 0f
             var rewardX = cx

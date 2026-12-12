@@ -453,6 +453,8 @@ class GameRenderer(images: ImageLoader) {
     private var thanksFor: String? = null
     private var thanksRoom = -1f
     private var thanksAsked = -1f
+    /** #76: the credits line in the narrower Regular face, a unit from each side (Bold took more than its lines). */
+    private var thanksLight = false
 
     /** The credits line at the bottom of those results, as last drawn, and how many times it was made (tests). */
     val creditsThanksDrawn: String get() = creditsThanks
@@ -3043,7 +3045,7 @@ class GameRenderer(images: ImageLoader) {
                     text.textSize = size
                 }
                 drawWallet(c, menu.progress.goals.wallet, w - 4 * u, 96 * u, u, Paint.Align.RIGHT)
-                drawDailyCard(c, menu, u)
+                drawDailyCard(c, menu, w, u)
                 // The event banner shows whether or not decorations are on: it is the way to its missions.
                 menu.eventNow()?.let { drawEventCard(c, menu, it, w, u) }
             }
@@ -3712,23 +3714,27 @@ class GameRenderer(images: ImageLoader) {
         // Under RESTORE (top right): what it is for. Room to the screen edge (but a unit): the pixel font's
         // floor size (#31) is wider than 30 units. Too wide even so: two lines downwards, clear of the button above.
         val caption = lay.caption
+        // #76: on the smallest screens everything but the title and heading is in the narrower Regular face.
+        text.isFakeBoldText = !lay.light
         text.textSize = caption.size
         outlined(c, caption.first, lay.captionX, 19.5f * u)
         caption.second?.let { outlined(c, it, lay.captionX, 19.5f * u + TextFit.pitch(caption.size)) }
+        text.isFakeBoldText = true
         text.color = Color.rgb(255, 214, 92)
         fitText(c, lay.heading, w / 2, lay.headingY, w - 8 * u, lay.headingSize, rimmed = true, scaled = !lay.squeezed)
         text.color = Color.WHITE
+        text.isFakeBoldText = !lay.light
         // The worlds by name (issue #209), as many lines as the names need at the floor, broken only between
         // two names, all at one size: the biggest every line fits at, never shrunk below the fine print.
         var y = lay.listFirst
         for (f in lay.list) {
             text.textSize = f.size
             outlined(c, f.first, w / 2, y)
-            if (recordFits) recordFit(f.first, TextFit.inked(text.measureText(f.first), f.size), w - 8 * u, f.size, w / 2, y)
+            if (recordFits) recordFit(f.first, TextFit.inked(text.measureText(f.first), f.size), lay.room, f.size, w / 2, y)
             y += lay.listPitch
             val second = f.second ?: continue
             outlined(c, second, w / 2, y)
-            if (recordFits) recordFit(second, TextFit.inked(text.measureText(second), f.size), w - 8 * u, f.size, w / 2, y)
+            if (recordFits) recordFit(second, TextFit.inked(text.measureText(second), f.size), lay.room, f.size, w / 2, y)
             y += lay.listPitch
         }
         // #31: the fine print, then the ASK line over the price line (each as many lines as it takes), above the buttons.
@@ -3736,7 +3742,7 @@ class GameRenderer(images: ImageLoader) {
         val finePitch = lay.finePitch
         y = lay.fineFirst
         for (line in lay.fine) {
-            fitText(c, line, w / 2, y, w - 8 * u, fineSize, rimmed = true, scaled = false)
+            fitText(c, line, w / 2, y, lay.room, fineSize, rimmed = true, scaled = false)
             y += finePitch
         }
         // The trailer (#277) where the bird stood, under the fine print, when it leaves the room; else neither.
@@ -3751,8 +3757,8 @@ class GameRenderer(images: ImageLoader) {
         outlined(c, ask.first, w / 2, lay.askFirst)
         ask.second?.let { outlined(c, it, w / 2, lay.askLast) }
         if (recordFits) {
-            recordFit(ask.first, TextFit.inked(text.measureText(ask.first), ask.size), w - 8 * u, ask.size, w / 2, lay.askFirst)
-            ask.second?.let { recordFit(it, TextFit.inked(text.measureText(it), ask.size), w - 8 * u, ask.size, w / 2, lay.askLast) }
+            recordFit(ask.first, TextFit.inked(text.measureText(ask.first), ask.size), lay.room, ask.size, w / 2, lay.askFirst)
+            ask.second?.let { recordFit(it, TextFit.inked(text.measureText(it), ask.size), lay.room, ask.size, w / 2, lay.askLast) }
         }
         text.color = Color.rgb(255, 214, 92)
         // The price line at its own size (#31 review: never smaller than the fine print), on two lines when it must.
@@ -3761,8 +3767,9 @@ class GameRenderer(images: ImageLoader) {
         for ((i, line) in lay.price.withIndex()) {
             val py = lay.priceY - (lay.price.size - 1 - i) * pricePitch
             outlined(c, line, w / 2, py)
-            if (recordFits) recordFit(line, TextFit.inked(text.measureText(line), lay.priceSize), w - 8 * u, lay.priceSize, w / 2, py)
+            if (recordFits) recordFit(line, TextFit.inked(text.measureText(line), lay.priceSize), lay.room, lay.priceSize, w / 2, py)
         }
+        text.isFakeBoldText = true
         text.color = Color.WHITE
         val note = menu.paywallNote
         if (note != null) fitText(c, note, w / 2, Menu.PAYWALL_NOTE_Y * u, w - 8 * u, 3.2f * u, rimmed = true)
@@ -3902,14 +3909,17 @@ class GameRenderer(images: ImageLoader) {
      * list takes three lines rather than shrink; a bigger TEXT SIZE's line wider than that steps down to fit,
      * [TextFit.fit]); made again only when either changes.
      */
-    private fun paywallWorldLines(size: Float, room: Float): List<String> {
-        if (size != paywallWorldLinesSize || room != paywallWorldLinesRoom || paywallWorldLinesFit.isEmpty()) {
-            paywallWorldLinesFit = FullFlightRules.worldListLines(paywallWorldNames, room) { measureInked(it, size) }
+    private fun paywallWorldLines(size: Float, room: Float, light: Boolean = false): List<String> {
+        if (size != paywallWorldLinesSize || room != paywallWorldLinesRoom || light != paywallWorldLinesLight || paywallWorldLinesFit.isEmpty()) {
+            val measure = if (light) measureLight else measureInked
+            paywallWorldLinesFit = FullFlightRules.worldListLines(paywallWorldNames, room) { measure(it, size) }
             paywallWorldLinesSize = size
             paywallWorldLinesRoom = room
+            paywallWorldLinesLight = light
         }
         return paywallWorldLinesFit
     }
+    private var paywallWorldLinesLight = false
     private val paywallFreeLine = FullFlightRules.freeLine()
 
     /**
@@ -3938,7 +3948,10 @@ class GameRenderer(images: ImageLoader) {
         l.height = height
         l.worlds = worlds
         l.heading = "$worlds MORE WORLDS"
-        val room = w - 8 * u
+        // #76: when nothing fits in the Bold face, a second pass in the narrower Regular, a unit from each side.
+        var light = false
+        var room = w - 8 * u
+        var m: TextMeasure = measureInked
         val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
         val fineAsked = menuSize(FullFlightRules.FINE_PRINT_SIZE * u)
         // The price line (#31 review): at its own size, wrapped onto a second line rather than shrunk. Only when
@@ -3950,8 +3963,8 @@ class GameRenderer(images: ImageLoader) {
         fun priceAt(size: Float) {
             var at = size
             while (true) {
-                price = TextFit.wrap(priceLine, at, room, 2, measureInked) ?: listOf(priceLine)
-                if (price.all { measureInked(it, at) <= room } || at <= floor) break
+                price = TextFit.wrap(priceLine, at, room, 2, m) ?: listOf(priceLine)
+                if (price.all { m(it, at) <= room } || at <= floor) break
                 at = maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(at) - 1)))
             }
             priceSize = at
@@ -3959,9 +3972,14 @@ class GameRenderer(images: ImageLoader) {
         }
         priceAt(priceSize)
         val worldSize = menuSize(FullFlightRules.WORLD_LIST_SIZE * u)
-        val worldLines = paywallWorldLines(maxOf(floor, TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u)), room)
+        var worldLines = emptyList<String>()
         var listTop = worldSize
-        for (line in worldLines) listTop = minOf(listTop, TextFit.fit(line, worldSize, room, floor, measureInked).size)
+        fun listAt() {
+            worldLines = paywallWorldLines(maxOf(floor, TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u)), room, light)
+            listTop = worldSize
+            for (line in worldLines) listTop = minOf(listTop, TextFit.fit(line, worldSize, room, floor, m).size)
+        }
+        listAt()
         val separate = listOf(FullFlightRules.WHAT_LINE, paywallFreeLine, FullFlightRules.ORDER_LINE)
         val paragraph = listOf(separate.joinToString(" "))
         val priceHigh = 75 * u
@@ -3970,16 +3988,16 @@ class GameRenderer(images: ImageLoader) {
         fun close(size: Float) = lh(size) + PixelFont.scaleOf(size)
         // One try with the world list at [listSize]: true when everything fits (and [l] holds it).
         fun place(listSize: Float): Boolean {
-        val list = worldLines.map { TextFit.fit(it, listSize, room, floor, measureInked) }
+        val list = worldLines.map { TextFit.fit(it, listSize, room, floor, m) }
         val listCount = list.sumOf { it.lines }
         for (level in 0..2) {
             // 1: the top closed up; 2: and the heading at the floor too.
             val squeeze = level > 0
             // The top: the caption under RESTORE, the heading, the world list.
             val caption = if (squeeze) {
-                TextFit.fit(FullFlightRules.RESTORE_CAPTION, floor, 44 * u, floor, measureInked)
+                TextFit.fit(FullFlightRules.RESTORE_CAPTION, floor, 44 * u, floor, m)
             } else {
-                TextFit.fit(FullFlightRules.RESTORE_CAPTION, menuSize(2.8f * u), 36 * u, floor, measureInked)
+                TextFit.fit(FullFlightRules.RESTORE_CAPTION, menuSize(2.8f * u), 36 * u, floor, m)
             }
             val captionBottom = 19.5f * u + (caption.lines - 1) * TextFit.pitch(caption.size) + lh(caption.size) * 4 / 14
             val headingSize = if (level == 2) floor else 6 * u
@@ -4008,7 +4026,7 @@ class GameRenderer(images: ImageLoader) {
                         }
                         var askSize = s
                         while (true) {
-                            val ask = askFit(askSize, room, floor, askSize <= floor)
+                            val ask = askFit(askSize, room, floor, askSize <= floor, m)
                             if (ask != null) {
                                 val askPitch = if (tight) close(ask.size) else TextFit.pitch(ask.size)
                                 val askLast = minOf(priceY - priceUp - 6.5f * u, priceY - priceUp - lh(priceSize) * 10 / 14 - lh(ask.size) * 4 / 14 - 0.6f * u)
@@ -4021,7 +4039,7 @@ class GameRenderer(images: ImageLoader) {
                                     val lines = ArrayList<String>()
                                     var whole = true
                                     for (part in parts) {
-                                        val wrapped = TextFit.wrap(part, s, room, 8, measureInked)
+                                        val wrapped = TextFit.wrap(part, s, room, 8, m)
                                         if (wrapped == null) whole = false else lines += wrapped
                                     }
                                     if (!whole || start + (lines.size - 1) * pitch + lh(s) * 4 / 14 > bottom) continue
@@ -4043,6 +4061,8 @@ class GameRenderer(images: ImageLoader) {
                                     l.priceY = priceY
                                     l.price = price
                                     l.priceSize = priceSize
+                                    l.light = light
+                                    l.room = room
                                     return true
                                 }
                             }
@@ -4062,6 +4082,17 @@ class GameRenderer(images: ImageLoader) {
         // under the fine print's own step, nor under the list's NORMAL step (#209: the list is never shrunk; a
         // bigger TEXT SIZE may only give back what it added).
         // The price steps down (the fine print with it, never over it) only when nothing fits at its own size.
+        // #76: at 854 x 480 nothing fits in Bold at the floor (the floor rounds up to 5.2 units): a second pass in
+        // the narrower Regular face, a unit from each side, takes the caption to one line, the world list to two
+        // and the ASK line to one, so all three fine-print lines fit above the buttons.
+        for (pass in 0..1) {
+        if (pass == 1) {
+            light = true
+            m = measureLight
+            room = w - 2 * u
+            priceAt(menuSize(4.2f * u))
+            listAt()
+        }
         val listLeast = minOf(PixelFont.scaleOf(listTop), maxOf(PixelFont.scaleOf(floor), PixelFont.scaleOf(TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u))))
         while (true) {
             var best = -1
@@ -4083,12 +4114,13 @@ class GameRenderer(images: ImageLoader) {
             if (priceSize <= floor) break
             priceAt(maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(priceSize) - 1))))
         }
+        }
         val listSize = listTop
-        val list = worldLines.map { TextFit.fit(it, listSize, room, floor, measureInked) }
+        val list = worldLines.map { TextFit.fit(it, listSize, room, floor, m) }
         val listCount = list.sumOf { it.lines }
         // Nothing fits (no screen the game supports): the last try, closed up all the way, overlapping if it must.
         l.squeezed = true
-        l.caption = TextFit.fit(FullFlightRules.RESTORE_CAPTION, floor, 44 * u, floor, measureInked)
+        l.caption = TextFit.fit(FullFlightRules.RESTORE_CAPTION, floor, 44 * u, floor, m)
         l.captionX = w - 23 * u
         l.headingSize = floor
         l.headingY = closedHeadingY(u, floor)
@@ -4097,15 +4129,17 @@ class GameRenderer(images: ImageLoader) {
         l.listFirst = maxOf(l.headingY + PixelFont.scaleOf(floor), 19.5f * u + (l.caption.lines - 1) * TextFit.pitch(floor) + lh(floor) * 4 / 14) + 0.5f * u + lh(listSize) * 10 / 14
         l.fineSize = floor
         l.finePitch = close(floor)
-        l.fine = separate.flatMap { TextFit.wrap(it, floor, room, 8, measureInked) ?: listOf(it) }
+        l.fine = separate.flatMap { TextFit.wrap(it, floor, room, 8, m) ?: listOf(it) }
         l.fineFirst = l.listFirst + (listCount - 1) * l.listPitch + lh(listSize) * 4 / 14 + 0.5f * u + lh(floor) * 10 / 14
-        l.ask = askFit(floor, room, floor, true)!!
+        l.ask = askFit(floor, room, floor, true, m)!!
         val priceLow = priceLow()
         l.priceY = priceLow
         l.price = price
         l.priceSize = priceSize
         l.askLast = priceLow - priceUp - lh(priceSize) * 10 / 14 - lh(floor) * 4 / 14 - 0.6f * u
         l.askFirst = l.askLast - (l.ask.lines - 1) * close(floor)
+        l.light = light
+        l.room = room
         return l
     }
 
@@ -4114,12 +4148,12 @@ class GameRenderer(images: ImageLoader) {
      * ends ("A one-time purchase. Ask a grown-up first." over "No ads, no subscription."); else null, so the
      * caller tries a step smaller, or, when [last], as [TextFit.fit].
      */
-    private fun askFit(size: Float, room: Float, floor: Float, last: Boolean): TextFit.Fit? {
+    private fun askFit(size: Float, room: Float, floor: Float, last: Boolean, measure: TextMeasure = measureInked): TextFit.Fit? {
         val ask = FullFlightRules.ASK_LINE
-        if (measureInked(ask, size) <= room) return TextFit.Fit(ask, null, size, false, false)
-        val lines = TextFit.sentences(ask, size, room, 2, measureInked)
+        if (measure(ask, size) <= room) return TextFit.Fit(ask, null, size, false, false)
+        val lines = TextFit.sentences(ask, size, room, 2, measure)
         if (lines != null && lines.size == 2) return TextFit.Fit(lines[0], lines[1], size, false, false)
-        return if (last) TextFit.fit(ask, size, room, floor, measureInked) else null
+        return if (last) TextFit.fit(ask, size, room, floor, measure) else null
     }
 
     /**
@@ -4156,6 +4190,9 @@ class GameRenderer(images: ImageLoader) {
         var priceY = 0f
         var price: List<String> = emptyList()
         var priceSize = 0f
+        /** #76: the caption, list, fine print, ASK and price lines in the narrower Regular face, [room] wide. */
+        var light = false
+        var room = 0f
     }
     private val paywallLaid = PaywallLayout()
 
@@ -4262,10 +4299,8 @@ class GameRenderer(images: ImageLoader) {
     // ------------------------------------------------------------------ the daily challenge
 
     /** The title's daily card: today's date, today's best, the streak and whether today's reward is claimed. */
-    private fun drawDailyCard(c: Canvas, menu: Menu, u: Float) {
-        val card = DailyLayout.card(height)
-        val x = (card.left + card.right) / 2
-        val room = card.right - card.left - 3 * u
+    private fun drawDailyCard(c: Canvas, menu: Menu, w: Float, u: Float) {
+        var card = DailyLayout.card(height)
         val pad = 1.2f * u
         val date = menu.today()
         val day = date.epochDay
@@ -4289,7 +4324,18 @@ class GameRenderer(images: ImageLoader) {
         }
         // The card is its usual height ([DailyLayout.USUAL_TOP] down) and grows upwards, to at most the
         // space it holds, when its lines need more (#31): the safe area's units can be smaller than the floor's.
-        val need = layoutStack(dailyRows, card.bottom - card.top - 2 * pad, room, split = 0, short = "DAILY", gap = DailyLayout.LINE_GAP * u)
+        var need = layoutStack(dailyRows, card.bottom - card.top - 2 * pad, card.right - card.left - 3 * u, split = 0, short = "DAILY", gap = DailyLayout.LINE_GAP * u)
+        // #76: a line still cut short (854 x 480, where the floor is over 5 units): the card widens to the right, as
+        // far as its widest line needs, up to [DailyLayout.widest].
+        if (stackLines.any { it.endsWith(TextFit.ELLIPSIS) }) {
+            val widest = DailyLayout.widest(height, w)
+            val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
+            var wide = 0f
+            for (i in dailyRows.text.indices) wide = maxOf(wide, measureAt(dailyRows.text[i], maxOf(floor, menuSize(dailyRows.size[i]))))
+            card = card.copy(right = (card.left + wide + 3 * u).coerceIn(card.right, widest.right))
+            need = layoutStack(dailyRows, card.bottom - card.top - 2 * pad, card.right - card.left - 3 * u, split = 0, short = "DAILY", gap = DailyLayout.LINE_GAP * u)
+        }
+        val x = (card.left + card.right) / 2
         val top = (card.bottom - need - 2 * pad).coerceIn(card.top, DailyLayout.USUAL_TOP * u)
         dst.set(card.left, top, card.right, card.bottom)
         fill.color = Color.argb(215, 38, 43, 68)
@@ -4304,7 +4350,8 @@ class GameRenderer(images: ImageLoader) {
     /**
      * The credits line under the credits flight's results: one line at the foot when it fits ([fitText]),
      * else filled word by word into at most [THANKS_LINES] lines (at its fitted size, else the floor),
-     * the last one's foot at [THANKS_FOOT] units, all of them below the buttons.
+     * the last one's foot at [THANKS_FOOT] units, all of them below the buttons. Too long for that in Bold at
+     * the floor (#76: the Supporter Pack's thank-you at 854 x 480): the narrower Regular, a unit from each side.
      */
     private fun drawCreditsThanks(c: Canvas, w: Float, u: Float) {
         val room = w - 8 * u
@@ -4316,12 +4363,23 @@ class GameRenderer(images: ImageLoader) {
             val min = PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f)
             val fit = TextFit.fit(creditsThanks, asked, room, min, measureInked)
             thanksLines = null
+            thanksLight = false
             if (fit.second != null || fit.cut) {
                 for (s in listOf(fit.size, min)) {
                     val lines = TextFit.wrap(creditsThanks, s, room, THANKS_LINES, measureInked) ?: continue
                     thanksLines = lines
                     thanksSize = s
                     break
+                }
+                if (thanksLines == null) {
+                    // Even so too long (the Supporter Pack's thank-you, not on sale in 1.0): its last line cut short.
+                    val wide = w - 2 * u
+                    val all = TextFit.wrap(creditsThanks, min, wide, 8, measureLight)
+                    if (all != null) {
+                        thanksLines = all.take(THANKS_LINES - 1) + TextFit.cut(all.drop(THANKS_LINES - 1).joinToString(" "), min, wide, measureLight)
+                        thanksSize = min
+                        thanksLight = true
+                    }
                 }
             }
         }
@@ -4333,7 +4391,9 @@ class GameRenderer(images: ImageLoader) {
         text.textSize = thanksSize
         val pitch = TextFit.pitch(thanksSize)
         val last = THANKS_FOOT * u - (PixelFont.DESCENT + 1) * PixelFont.scaleOf(thanksSize)
+        text.isFakeBoldText = !thanksLight
         for (i in lines.indices) outlined(c, lines[i], w / 2, last - (lines.size - 1 - i) * pitch)
+        text.isFakeBoldText = true
     }
 
     /** Lines for [drawStack]: text, colour and asked size (before the menu text size). */
@@ -5766,8 +5826,8 @@ class GameRenderer(images: ImageLoader) {
         val ASK_TINT = Color.rgb(160, 216, 255)
 
         /** The credits line's most lines under the credits flight's results, and the last one's foot (units). */
-        const val THANKS_LINES = 3
-        const val THANKS_FOOT = 99.5f
+        const val THANKS_LINES = com.jaypetez.byrdman.ui.EndingRules.THANKS_LINES
+        const val THANKS_FOOT = com.jaypetez.byrdman.ui.EndingRules.THANKS_FOOT
 
         /** The tutorial hand's rounded parts: finger, two folded fingers, thumb, palm, wrist. */
         const val HAND_PARTS = 6

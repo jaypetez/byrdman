@@ -206,7 +206,16 @@ class ResumeAndCardsTest {
             assertTrue("clear of the Iron badge", right - room >= ironRight)
             assertTrue("on the card", baseline - textSize * 0.74f >= card.top && baseline < card.bottom)
             // The stage's name is drawn at 7.4 (feathers) or 9 units down, 4.4 or 5 units tall.
-            assertTrue("above the stage's name, with a gap", baseline + 0.5f * u <= card.top + (7.4f - 4.4f * 0.74f) * u)
+            val floorCaps = (com.jaypetez.byrdman.draw.PixelFont.CAP * com.jaypetez.byrdman.draw.PixelFont.scaleOf(com.jaypetez.byrdman.draw.PixelFont.atLeast(TextFit.MIN_UNITS * u))).toFloat()
+            if (floorCaps <= StageCard.TARGET_BASELINE * u) {
+                assertTrue("above the stage's name, with a gap", baseline + 0.5f * u <= card.top + (7.4f - 4.4f * 0.74f) * u)
+            } else {
+                // #76: at 854 x 480 the floor's capitals are taller than the room above the name: the time's
+                // capitals start at the card's top and end where the name's (drawn at whole pixels) begin.
+                val nameTop = card.top + kotlin.math.round(7.4f * u) - com.jaypetez.byrdman.draw.PixelFont.CAP * com.jaypetez.byrdman.draw.PixelFont.scaleOf(4.4f * u)
+                assertTrue("on the card at the floor", baseline - floorCaps >= card.top)
+                assertTrue("not into the stage's name", baseline <= nameTop)
+            }
             assertTrue("room for a time like 1:16 on a full-size card", size < 20f || measure("1:16") * textSize <= room)
         }
     }

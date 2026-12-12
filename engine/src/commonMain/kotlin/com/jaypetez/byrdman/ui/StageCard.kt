@@ -1,5 +1,7 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.draw.PixelFont
+
 /**
  * Where a world map's stage card puts its Iron badge, its time star's clock badge and the target
  * time (#153: on the card, beside the clock it earns, rather than under the IRON button, where it
@@ -27,10 +29,23 @@ object StageCard {
         val right = card.right - (BADGE_INSET + BADGE_R + TARGET_GAP) * u
         val left = card.left + (BADGE_INSET + BADGE_R + TARGET_GAP) * u
         out[RIGHT] = right
-        out[BASELINE] = card.top + TARGET_BASELINE * u
+        // #76: never so high that the floor's capitals stand above the card's top.
+        out[BASELINE] = card.top + maxOf(TARGET_BASELINE * u, (PixelFont.CAP * PixelFont.scaleOf(floor(u))).toFloat())
         out[ROOM] = maxOf(0f, right - left)
         out[SIZE] = TARGET_SIZE * u
     }
+
+    /** The pixel font's floor at [u] ([TextFit.MIN_UNITS] rounded up to a whole scale). */
+    private fun floor(u: Float) = PixelFont.atLeast(TextFit.MIN_UNITS * u)
+
+    /** The widest target time ("m:ss" in the Bold face), in font pixels: "1:16" is 30 (`TextLayoutTest` checks every one). */
+    const val TIME_WIDE = 30
+
+    /**
+     * The narrowest a stage card may be (#76): its target time at the floor between its two badges. Over 20 units
+     * only where the floor is big for the screen (854 x 480 and 960 x 540, where "1:16" was cut to "1…").
+     */
+    fun leastWidth(u: Float): Float = TIME_WIDE * PixelFont.scaleOf(floor(u)) + 2 * (BADGE_INSET + BADGE_R + TARGET_GAP) * u
 
     /**
      * The target time printed on stage [id]'s card, in ticks (0: none): the one the run its PLAY
