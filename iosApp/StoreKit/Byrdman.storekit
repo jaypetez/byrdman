@@ -1,0 +1,38 @@
+{
+  "identifier" : "6E0C4A51-3B7F-4C55-9E86-35F1A0B7C0D2",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : false,
+      "internalID" : "35000001",
+      "localizations" : [
+        {
+          "description" : "Unlocks the rest of World 3 (its first stage is free), Worlds 4 to 10, the ending and remix. One-time purchase.",
+          "displayName" : "Full Flight",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "full_flight",
+      "referenceName" : "Full Flight",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}
