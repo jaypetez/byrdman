@@ -37,6 +37,16 @@ object BonusRules {
         return "Find every ${com.jaypetez.byrdman.art.FeatherArt.name(1)} feather in $worldName: $found/$total"
     }
 
+    /**
+     * [hint] without the world's name (the map's heading already says it), e.g. "Find every Sky feather: 12/25":
+     * the card shows it when the whole hint would wrap (#16: at 854 x 480 the pixel font's floor is 25 px,
+     * and a title over a two-row hint is taller than the card).
+     */
+    fun shortHint(world: Int, progress: Progress): String {
+        val (found, total) = progress.feathers.foundInWorld(1, world)
+        return "Find every ${com.jaypetez.byrdman.art.FeatherArt.name(1)} feather: $found/$total"
+    }
+
     /** The open card's second line: the coin best, or what is in it before the first clear. */
     fun bestLine(world: Int, progress: Progress): String = bestLine(progress.bonus.total(world), progress.bonus.best(world))
 
@@ -49,8 +59,13 @@ object BonusRules {
 
     // ------------------------------------------------------------------ layout (units of h/100)
 
-    /** The card under the stage cards, centred: below the lowest PRACTICE button (87), above the bottom edge. */
-    const val TOP = 88.5f
+    /**
+     * The card under the stage cards, centred: below the lowest PRACTICE button (82: a 20 unit card
+     * at 40, Iron's 14, PRACTICE's 8), above the bottom edge. 14.5 units, so the title over one row of
+     * hint fits at the pixel font's 25 px floor on an 854 x 480 screen, rows and capitals' rims inside
+     * the card (#16: at 10 units the hint ran onto the card's edge; at 12, under it).
+     */
+    const val TOP = 84f
     const val BOTTOM = 98.5f
 
     /**

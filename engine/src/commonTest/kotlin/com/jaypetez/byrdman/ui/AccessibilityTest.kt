@@ -229,32 +229,17 @@ class AccessibilityTest {
     private val h = 480f
     private val density = 1.5f
 
-    private fun screens(touchPx: Float = TouchTargets.MIN_DP * density): List<Pair<String, Menu>> {
-        val out = ArrayList<Pair<String, Menu>>()
-        fun menu(cleared: Int, vararg ids: String): Menu {
-            val m = Menu(Content.default, Progress(), Settings(tutorialDone = true))
-            for (s in Content.default.stages.filter { Progress.worldOf(it.id) <= cleared }) m.progress.record(StageResult(s.id, 100, 0, 3, 3, 0, 0, 0))
-            m.minTouchPx = touchPx
-            for (id in ids) m.press(id)
-            return m
-        }
-        out += "title new" to menu(0)
-        out += "title" to menu(3)
-        for (t in Menu.TABS) out += "settings $t" to menu(1, "settings", "tab:$t")
-        out += "map" to menu(2, "play")
-        out += "shop" to menu(3, "shop")
-        out += "goals" to menu(3, "goals")
-        out += "licences" to menu(1, "settings", "tab:about", "set:licences")
-        return out
-    }
+    /** Every screen ([EveryScreen]) with 48 dp touch targets at [touchPx] pixels. */
+    private fun screens(touchPx: Float = TouchTargets.MIN_DP * density) = EveryScreen.all(touchPx)
 
     @Test
     fun `every enabled button takes taps over at least 48 dp each way on the smallest screen - 147`() {
         val min = TouchTargets.MIN_DP * density
         val reach = min / 2 - 1f
         var checked = 0
-        for ((name, m) in screens()) {
-            val all = m.buttons(w, h)
+        for (e in screens()) {
+            val name = e.name
+            val all = e.open().buttons(w, h)
             for (b in all.filter { it.enabled && !it.info }) {
                 val cx = (b.left + b.right) / 2
                 val cy = (b.top + b.bottom) / 2
@@ -263,8 +248,7 @@ class AccessibilityTest {
                     if (all.any { it !== b && (x to y) in it }) continue
                     // Nor may a point be nearer another button (the gap between two small ones is shared).
                     if (all.any { it !== b && it.enabled && !it.info && TouchTargets.distance2(it, x, y) < TouchTargets.distance2(b, x, y) }) continue
-                    val copy = screens().first { it.first == name }.second
-                    val got = copy.tap(x, y, w, h)
+                    val got = e.open().tap(x, y, w, h)
                     assertTrue("$name: ${b.id} at ($x, $y) gave $got", got == b.id || got == b.id + Menu.STEP_DOWN)
                     checked++
                 }
@@ -275,9 +259,9 @@ class AccessibilityTest {
 
     @Test
     fun `a tap on a button itself always goes to that button never a neighbour's grown target - 147`() {
-        for ((name, m) in screens()) {
-            for (b in m.buttons(w, h).filter { it.enabled && !it.info }) {
-                assertEquals(name, b, TouchTargets.nearest(listOf(b), (b.left + b.right) / 2, (b.top + b.bottom) / 2, 72f))
+        for (e in screens()) {
+            for (b in e.open().buttons(w, h).filter { it.enabled && !it.info }) {
+                assertEquals(e.name, b, TouchTargets.nearest(listOf(b), (b.left + b.right) / 2, (b.top + b.bottom) / 2, 72f))
                 assertEquals(b, TouchTargets.target(b, 0f))
             }
         }
@@ -289,7 +273,9 @@ class AccessibilityTest {
         // grown to 48 dp at xxxhdpi (192 px) on the same small layout: then they do, and the rule must hold.
         val touchPx = TouchTargets.MIN_DP * 4f
         var checked = 0
-        for ((name, m) in screens(touchPx)) {
+        for (e in screens(touchPx)) {
+            val name = e.name
+            val m = e.open()
             val all = m.buttons(w, h)
             for (g in all.filter { !it.enabled && !it.info && m.lockedHint(it.id) != null }) {
                 // Points across the greyed button that an enabled neighbour's grown target also covers.
@@ -298,7 +284,7 @@ class AccessibilityTest {
                     val y = g.top + (g.bottom - g.top) * j / 10
                     if (all.any { it.enabled && (x to y) in it }) continue
                     val neighbour = TouchTargets.nearest(all, x, y, touchPx) ?: continue
-                    val copy = screens(touchPx).first { it.first == name }.second
+                    val copy = e.open()
                     assertEquals("$name: ${g.id} at ($x, $y) went to ${neighbour.id}", Menu.HINT + g.id, copy.tap(x, y, w, h))
                     checked++
                 }
