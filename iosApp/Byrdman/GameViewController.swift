@@ -79,6 +79,7 @@ final class GameViewController: UIViewController {
     private let gameView = MetalView()
     private var renderer: Renderer?
     private var link: CADisplayLink?
+    private var controllers: Controllers?
     private var lastTimestamp: CFTimeInterval = 0
     private var frames = 0
     let stats = FrameStats()
@@ -133,6 +134,8 @@ final class GameViewController: UIViewController {
         gameView.isMultipleTouchEnabled = true
         gameView.isExclusiveTouch = false
         view.addSubview(gameView)
+        // Pads and keyboards (#37): handlers set as each connects.
+        controllers = Controllers(game: game)
         guard let device = MTLCreateSystemDefaultDevice(), let r = Renderer(device: device) else { return }
         renderer = r
         let layer = gameView.metalLayer
@@ -278,13 +281,76 @@ final class GameViewController: UIViewController {
         for t in touches { game.touchCancel(id: id(t)) }
     }
 
-    // A keyboard's Escape (iPad with a keyboard) is back.
-    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        if presses.contains(where: { $0.key?.keyCode == .keyboardEscape }) {
-            _ = game.back()
-            return
+    // MARK: - Keys (#37)
+
+    // A hardware keyboard's keys also come through UIKit. GCKeyboard (Controllers) reports them too, and is the
+    // one used while it is connected; these are then only kept from the chain. Keys the game doesn't use go on up it.
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        becomeFirstResponder()
+    }
+
+    private func keys(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
+        var rest = Set<UIPress>()
+        for p in presses {
+            let usage = Int32(truncatingIfNeeded: p.key?.keyCode.rawValue ?? 0)
+            guard p.key != nil, game.isGameKey(usage: usage) else {
+                rest.insert(p)
+                continue
+            }
+            if usage == Self.escape {
+                game.noteEscape(byCommand: false)
+                // The key command had this press already (it can come first): keep it from the chain only.
+                if now() - lastEscapeCommand < 0.5 { continue }
+                if down { lastEscapePress = now() }
+            }
+            _ = game.keyboardKey(usage: usage, down: down, fromUIKit: true)
         }
-        super.pressesBegan(presses, with: event)
+        return rest
+    }
+
+    private static let escape = Int32(UIKeyboardHIDUsage.keyboardEscape.rawValue)
+    private var lastEscapePress: CFTimeInterval = -10
+    private var lastEscapeCommand: CFTimeInterval = -10
+
+    /// The clock the Esc dedupe reads (tests set their own).
+    var now: () -> CFTimeInterval = { CACurrentMediaTime() }
+
+    // Esc also as a key command, ahead of the system's own use of it, in case UIKit keeps it from
+    // pressesBegan. When pressesBegan had it (just now), the command does nothing: one press is one back.
+    // A key command has no release: it is one press, down and up. It doesn't repeat while Esc is held, and a
+    // command within 0.5 s of the last one is dropped too: each would be a fresh back (pause, unpause, ...).
+    override var keyCommands: [UIKeyCommand]? {
+        let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapeCommand))
+        esc.wantsPriorityOverSystemBehavior = true
+        esc.repeatBehavior = .nonRepeatable
+        return [esc]
+    }
+
+    @objc func escapeCommand() {
+        game.noteEscape(byCommand: true)
+        let t = now()
+        if t - lastEscapePress < 0.5 || t - lastEscapeCommand < 0.5 { return }
+        lastEscapeCommand = t
+        _ = game.keyboardKey(usage: Self.escape, down: true, fromUIKit: true)
+        _ = game.keyboardKey(usage: Self.escape, down: false, fromUIKit: true)
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = keys(presses, down: true)
+        if !rest.isEmpty { super.pressesBegan(rest, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = keys(presses, down: false)
+        if !rest.isEmpty { super.pressesEnded(rest, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = keys(presses, down: false)
+        if !rest.isEmpty { super.pressesCancelled(rest, with: event) }
     }
 
     // MARK: - Lifecycle
@@ -379,11 +445,26 @@ final class GameViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    private var lastElements = ""
+    private var lastElements = "-" // never a real key, so the first update builds the list
+
+    /// The status element: one, kept, its label updated (#37). Rebuilt every few frames, as it was, a UI test's
+    /// read could miss it for seconds at a time on the iPhone while a run ticked (the #63 flake class).
+    private var statusElement: UIAccessibilityElement?
 
     /// The game's buttons as accessibility elements (the UI tests tap them by id), and its status.
     private func updateAccessibility(scale: CGFloat) {
-        var key = game.status()
+        let now = game.status()
+        let status: UIAccessibilityElement
+        if let e = statusElement {
+            status = e
+        } else {
+            status = UIAccessibilityElement(accessibilityContainer: gameView)
+            status.accessibilityIdentifier = "status"
+            status.accessibilityFrameInContainerSpace = CGRect(x: 0, y: 0, width: 2, height: 2)
+            statusElement = status
+        }
+        if status.accessibilityLabel != now { status.accessibilityLabel = now }
+        var key = ""
         let n = Int(game.buttonCount())
         var specs: [(String, CGRect)] = []
         for i in 0..<n {
@@ -397,12 +478,7 @@ final class GameViewController: UIViewController {
         }
         if key == lastElements { return }
         lastElements = key
-        var elements: [Any] = []
-        let status = UIAccessibilityElement(accessibilityContainer: gameView)
-        status.accessibilityIdentifier = "status"
-        status.accessibilityLabel = game.status()
-        status.accessibilityFrameInContainerSpace = CGRect(x: 0, y: 0, width: 2, height: 2)
-        elements.append(status)
+        var elements: [Any] = [status]
         for (id, r) in specs {
             let e = UIAccessibilityElement(accessibilityContainer: gameView)
             e.accessibilityIdentifier = id
