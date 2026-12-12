@@ -170,7 +170,11 @@ final class GameAudio {
             let c = consumedFrames
             lock.unlock()
             var t: Int64 = 0
-            if let nodeTime = node.lastRenderTime, let pt = node.playerTime(forNodeTime: nodeTime), pt.isSampleTimeValid {
+            // `playerTime(forNodeTime:)` raises (an Objective-C exception, not a Swift error) on a time with neither
+            // a sample nor a host time, which `lastRenderTime` gives before the engine has rendered anything (an
+            // offline engine not yet pulled, a node just attached): only a valid time is asked about.
+            if let nodeTime = node.lastRenderTime, nodeTime.isSampleTimeValid || nodeTime.isHostTimeValid,
+               let pt = node.playerTime(forNodeTime: nodeTime), pt.isSampleTimeValid {
                 t = max(0, pt.sampleTime)
             }
             played = min(scheduled, max(played, c, t))
