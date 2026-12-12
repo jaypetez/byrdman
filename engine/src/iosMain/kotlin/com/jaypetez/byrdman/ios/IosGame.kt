@@ -5,7 +5,6 @@ package com.jaypetez.byrdman.ios
 import com.jaypetez.byrdman.draw.Canvas
 import com.jaypetez.byrdman.draw.Color
 import com.jaypetez.byrdman.draw.DrawPlatform
-import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.GoldenScenes
 import com.jaypetez.byrdman.draw.Paint
 import com.jaypetez.byrdman.draw.gpu.GoldenDiff
@@ -95,7 +94,6 @@ class IosGame(private val clock: BootClock) {
     private val host: GameHost
 
     init {
-        DrawPlatform.text = FixedTextMeasurer
         DrawPlatform.release = { atlas.release(it) }
         if (Testing.resetRequested) Testing.resetSaves()
         host = HostSetup.create(
@@ -227,11 +225,6 @@ class IosGoldens {
     private val builder = GpuBuilder(atlas)
     val gpu = IosFrame(builder)
     private var last = ""
-
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     val count: Int get() = GoldenScenes.all.size
     fun name(i: Int): String = GoldenScenes.all[i].name
     fun width(i: Int): Int = GoldenScenes.all[i].width

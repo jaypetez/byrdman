@@ -1,5 +1,7 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.draw.PixelFont
+
 /**
  * Where things go on the Goals screen (pure Kotlin, so tests can check that everything fits on
  * 16:9 and 4:3 screens). [buttons] are tappable; [cells] are the cards the renderer fills in.
@@ -217,6 +219,152 @@ object GoalsLayout {
             tagText = Line(at(0.765f), 0.11f * ch),
             reward = Line(at(0.94f), 0.12f * ch),
         )
+    }
+
+    /**
+     * A badge card's lines as drawn (#31), on a card whose top left is (0, 0): the name's [nameLines] (one,
+     * or two when it is too wide), the description's [lines], the tag strip [tag] with its words' baseline
+     * (null: no tag), and the reward line centred on [rewardX]. Each group's first baseline; each next
+     * line one [pitch] of its size below. [nameBold] and [bold]: the Bold face, else the narrower Regular.
+     */
+    class BadgeCard(
+        val nameLines: List<String>, val nameSize: Float, val nameBold: Boolean, val nameBaseline: Float,
+        val lines: List<String>, val size: Float, val bold: Boolean, val baseline: Float,
+        val tag: Button?, val tagSize: Float, val tagBaseline: Float,
+        val rewardSize: Float, val rewardBaseline: Float, val rewardX: Float,
+    )
+
+    /** From one line's baseline to the next at [size] in the pixel font: its drawn height and a font pixel. */
+    fun pitch(size: Float): Float = PixelFont.lineHeight(size) + PixelFont.scaleOf(size)
+
+    /** The tag strip's gap above and below its words, and either side of its lock and words (units). */
+    const val TAG_PAD = 0.15f
+    const val TAG_SIDE = 0.3f
+
+    /** The tag strip's lock, as a share of the strip's height, and its gap from the words (units). */
+    const val TAG_LOCK = 0.8f
+    const val TAG_LOCK_GAP = 0.6f
+
+    /** The gap between the tag strip and the reward beside it (units). */
+    private const val BESIDE_GAP = 0.6f
+
+    /** The card's margin above its first line and below its last (units). */
+    private const val CARD_MARGIN = 0.25f
+
+    /**
+     * Lays out badge card [card] (#31) as a stack, top to bottom: the [name], the description [text], the
+     * tag strip saying [tag] (null: none) and the [reward] line, each line [PixelFont.lineHeight] tall
+     * (the rim included) and a font pixel from the next, so no two lines overlap and none leaves the
+     * card. Sizes are asked from [badgeSlots] at the menu text [scale] ([TextFit.scaled]), in whole
+     * pixel-font steps. When the stack is too tall or a line too wide, in turn: the tag strip moves onto
+     * the reward's row, beside it; the description steps down to the floor; everything goes to the floor;
+     * the description, then the name too, takes the narrower Regular face ([light]); a world's name
+     * (joined by [Words.NO_BREAK]) may break; and last, the description keeps the lines there is room
+     * for, the last cut short with an ellipsis.
+     */
+    fun badgeCard(card: Button, u: Float, scale: Float, name: String, text: String, tag: String?, reward: String, bold: TextMeasure, light: TextMeasure): BadgeCard {
+        val slots = badgeSlots(card)
+        val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
+        fun whole(size: Float) = maxOf(floor, PixelFont.sizeOf(PixelFont.scaleOf(TextFit.scaled(size, scale, u))))
+        val room = card.right - card.left - 2 * u
+        val cx = (card.left + card.right) / 2
+        val top = card.top + CARD_MARGIN * u
+        val avail = card.bottom - CARD_MARGIN * u - top
+        val nameAsked = whole(slots.name.size)
+        val descAsked = whole(slots.description.first().size)
+        val tagAsked = whole(slots.tagText.size)
+        val rewardAsked = whole(slots.reward.size)
+
+        fun lines(s: String, size: Float, m: TextMeasure, most: Int): List<String> = wrap(s, room, most) { m(it, size) }
+        fun fits(ls: List<String>, size: Float, m: TextMeasure) = ls.all { m(it, size) <= room }
+        fun height(n: Int, size: Float) = n * PixelFont.lineHeight(size) + (n - 1) * PixelFont.scaleOf(size)
+        fun stripHeight(size: Float) = PixelFont.lineHeight(size) + 2 * TAG_PAD * u
+        fun stripWidth(size: Float) = TAG_LOCK * stripHeight(size) + TAG_LOCK_GAP * u + bold(tag ?: "", size) + 2 * TAG_SIDE * u
+        fun cap(size: Float) = ((PixelFont.CAP + 1) * PixelFont.scaleOf(size)).toFloat()
+
+        // One try: null when a line is too wide or the stack too tall ([cut]: the description is cut to fit instead).
+        fun attempt(nameSize: Float, nameBold: Boolean, size: Float, descBold: Boolean, breakNames: Boolean, tagSize: Float, rewardSize: Float, besideReward: Boolean, cut: Boolean): BadgeCard? {
+            val nm = if (nameBold) bold else light
+            val dm = if (descBold) bold else light
+            var names = lines(name, nameSize, nm, 2)
+            if (!fits(names, nameSize, nm)) {
+                if (!cut) return null
+                names = names.map { TextFit.cut(it, nameSize, room, nm) }
+            }
+            val rewardWide = bold(reward, rewardSize)
+            // The tag beside the reward: the two side by side, centred.
+            if (tag != null && besideReward && stripWidth(tagSize) + BESIDE_GAP * u + rewardWide > room) return null
+            val tagRow = if (tag == null || besideReward) 0f else stripHeight(tagSize)
+            val lastRow = if (tag != null && besideReward) maxOf(stripHeight(tagSize), PixelFont.lineHeight(rewardSize)) else PixelFont.lineHeight(rewardSize)
+            val fixed = height(names.size, nameSize) + tagRow + lastRow
+            val groups = if (tag != null && !besideReward) 4 else 3
+            // Each gap between groups at least a font pixel of the biggest size.
+            val gap = PixelFont.scaleOf(maxOf(nameSize, size, rewardSize, tagSize)).toFloat()
+            val words = if (breakNames) text.replace(Words.NO_BREAK, ' ') else text
+            var desc = lines(words, size, dm, 8)
+            if (cut) {
+                var n = desc.size
+                while (n > 1 && fixed + (groups - 1) * gap + height(n, size) > avail) n--
+                if (n < desc.size) {
+                    val kept = lines(words, size, dm, n)
+                    desc = kept.take(n - 1) + TextFit.cut(kept[n - 1], size, room, dm)
+                }
+                desc = desc.map { TextFit.cut(it, size, room, dm) }
+            } else if (!fits(desc, size, dm)) return null
+            val used = fixed + (groups - 1) * gap + height(desc.size, size)
+            if (used > avail && !cut) return null
+            // What room is left, shared out evenly above, between and below the groups.
+            val spare = maxOf(0f, avail - used) / (groups + 1)
+            var y = top + spare
+            val nameBase = y + cap(nameSize)
+            y += height(names.size, nameSize) + gap + spare
+            val descBase = y + cap(size)
+            y += height(desc.size, size) + gap + spare
+            var strip: Button? = null
+            var tagBase = 0f
+            var rewardX = cx
+            val rewardBase: Float
+            if (tag != null && besideReward) {
+                val sw = stripWidth(tagSize)
+                val left = cx - (sw + BESIDE_GAP * u + rewardWide) / 2
+                val sTop = y + (lastRow - stripHeight(tagSize)) / 2
+                strip = Button("tag", left, sTop, left + sw, sTop + stripHeight(tagSize), enabled = false)
+                tagBase = sTop + TAG_PAD * u + cap(tagSize)
+                rewardX = left + sw + BESIDE_GAP * u + rewardWide / 2
+                rewardBase = y + (lastRow - PixelFont.lineHeight(rewardSize)) / 2 + cap(rewardSize)
+            } else {
+                if (tag != null) {
+                    val inset = 0.04f * (card.bottom - card.top)
+                    strip = Button("tag", card.left + inset, y, card.right - inset, y + stripHeight(tagSize), enabled = false)
+                    tagBase = y + TAG_PAD * u + cap(tagSize)
+                    y += stripHeight(tagSize) + gap + spare
+                }
+                rewardBase = y + cap(rewardSize)
+            }
+            return BadgeCard(names, nameSize, nameBold, nameBase, desc, size, descBold, descBase, strip, tagSize, tagBase, rewardSize, rewardBase, rewardX)
+        }
+
+        fun either(nameSize: Float, nameBold: Boolean, size: Float, descBold: Boolean, breakNames: Boolean, tagSize: Float, rewardSize: Float, cut: Boolean = false) =
+            attempt(nameSize, nameBold, size, descBold, breakNames, tagSize, rewardSize, false, cut)
+                ?: if (tag != null) attempt(nameSize, nameBold, size, descBold, breakNames, tagSize, rewardSize, true, cut) else null
+
+        // The last resort: cut to fit, the tag beside the reward when it goes there (a row saved), else on its own.
+        fun cutDown(nameBold: Boolean): BadgeCard =
+            (if (tag != null) attempt(floor, nameBold, floor, false, true, floor, floor, true, true) else null)
+                ?: attempt(floor, nameBold, floor, false, true, floor, floor, false, true)!!
+
+        var size = descAsked
+        while (true) {
+            either(nameAsked, true, size, true, false, tagAsked, rewardAsked)?.let { return it }
+            if (size <= floor) break
+            size = maxOf(floor, PixelFont.sizeOf(PixelFont.scaleOf(size) - 1))
+        }
+        return either(floor, true, floor, true, false, floor, floor)
+            ?: either(floor, true, floor, false, false, floor, floor)
+            ?: either(floor, true, floor, false, true, floor, floor)
+            ?: either(floor, false, floor, false, true, floor, floor)
+            ?: cutDown(true).takeIf { it.nameLines.none { l -> l.endsWith(TextFit.ELLIPSIS) } }
+            ?: cutDown(false)
     }
 
     /**

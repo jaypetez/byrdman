@@ -21,8 +21,8 @@ import kotlinx.datetime.LocalDate
  * stage from worlds 1, 4, 5, 8 and 9, the bosses of worlds 3 and 10, an ending panel. The JVM
  * reference backend's frames of these are the golden PNGs (`engine/src/jvmTest/resources/golden/`,
  * `GoldenFramesTest`); the iOS app draws the same scenes with Metal on the simulator and compares its
- * frames with those files (`iosApp`, #33). Text is measured with [FixedTextMeasurer], so every
- * platform lays them out alike.
+ * frames with those files (`iosApp`, #33). Text is drawn and measured in the pixel font ([PixelFont],
+ * #31), the same on every platform, so every platform lays them out alike.
  */
 object GoldenScenes {
     class Scene(val name: String, val width: Int, val height: Int, internal val draw: (GameRenderer, Canvas) -> Unit)
@@ -94,7 +94,6 @@ object GoldenScenes {
 
     /** [scene]'s frame recorded into a fresh draw list, by a fresh renderer drawing [images]. */
     fun record(scene: Scene, images: ImageLoader): Canvas {
-        DrawPlatform.text = FixedTextMeasurer
         val r = GameRenderer(images)
         val canvas = Canvas()
         canvas.begin(scene.width, scene.height)
@@ -104,15 +103,4 @@ object GoldenScenes {
 
     const val W = 960
     const val H = 540
-}
-
-/**
- * A text measure that is the same on every machine: each character 0.55 of the size (0.6 bold). The
- * golden frames are laid out with it, and the iOS app measures with it until the pixel font (#31).
- * It allocates nothing, so the allocation tests count the renderer alone.
- */
-object FixedTextMeasurer : TextMeasurer {
-    private fun per(p: Paint) = p.textSize * if (p.isFakeBoldText) 0.6f else 0.55f
-    override fun measure(paint: Paint, text: CharSequence, start: Int, count: Int): Float = count * per(paint)
-    override fun measure(paint: Paint, text: CharArray, start: Int, count: Int): Float = count * per(paint)
 }

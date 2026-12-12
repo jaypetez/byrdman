@@ -3,8 +3,6 @@ package com.jaypetez.byrdman.draw.gpu
 import com.jaypetez.byrdman.draw.Bitmap
 import com.jaypetez.byrdman.draw.Canvas
 import com.jaypetez.byrdman.draw.Color
-import com.jaypetez.byrdman.draw.DrawPlatform
-import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.Paint
 import com.jaypetez.byrdman.draw.RectF
 import kotlin.test.Test
@@ -14,10 +12,6 @@ import kotlin.test.assertTrue
 
 /** The atlas's contract with a backend (#33): who owns a picture's place, and when an upload is done. */
 class GpuAtlasTest {
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private fun picture(color: Int, n: Int = 8): Bitmap = Bitmap.createBitmap(IntArray(n * n) { color }, n, n, Bitmap.Config.ARGB_8888)
 
     @Test

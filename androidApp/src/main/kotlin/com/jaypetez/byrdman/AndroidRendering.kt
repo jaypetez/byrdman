@@ -6,8 +6,6 @@ import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.draw.Bitmap
 import com.jaypetez.byrdman.draw.DrawPlatform
 import com.jaypetez.byrdman.draw.ImageLoader
-import com.jaypetez.byrdman.draw.Paint
-import com.jaypetez.byrdman.draw.TextMeasurer
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.TutorialStep
@@ -19,7 +17,7 @@ import com.jaypetez.byrdman.ui.TutorialStep
  * the view and the device tests draw as they always did.
  */
 
-/** Android's side of the shared drawing: fonts measured with Android's `Paint`, bitmaps freed with `recycle`. */
+/** Android's side of the shared drawing: bitmaps freed with `recycle` (text is the engine's pixel font, #31). */
 object AndroidDraw {
     private var installed = false
 
@@ -27,38 +25,9 @@ object AndroidDraw {
     @Synchronized
     fun install() {
         if (installed) return
-        DrawPlatform.text = AndroidTextMeasurer
         DrawPlatform.release = { (it as? android.graphics.Bitmap)?.recycle() }
         installed = true
     }
-}
-
-/**
- * Text measured exactly as the backend will draw it: with the engine paint's own Android measuring
- * paint, set to its text state (flags, size), kept beside its drawing paint and set again only when it changes.
- */
-object AndroidTextMeasurer : TextMeasurer {
-    private fun measuring(p: Paint): android.graphics.Paint {
-        val slot = AndroidCanvasBackend.slot(p)
-        val m = slot.measure
-        if (slot.measureVersion != p.version) {
-            slot.measureVersion = p.version
-            val tri = p.triFlags
-            if ((tri shr Paint.AA_SHIFT) and 3 != 0) m.isAntiAlias = p.isAntiAlias
-            if ((tri shr Paint.FILTER_SHIFT) and 3 != 0) m.isFilterBitmap = p.isFilterBitmap
-            if ((tri shr Paint.BOLD_SHIFT) and 3 != 0) m.isFakeBoldText = p.isFakeBoldText
-            if ((tri shr Paint.DITHER_SHIFT) and 3 != 0) m.isDither = p.isDither
-            if (!p.textSizeSet.isNaN()) m.textSize = p.textSizeSet
-            if (p.alignSet >= 0) m.textAlign = android.graphics.Paint.Align.entries[p.alignSet]
-        }
-        return m
-    }
-
-    override fun measure(paint: Paint, text: CharSequence, start: Int, count: Int): Float =
-        if (text is String && start == 0 && count == text.length) measuring(paint).measureText(text)
-        else measuring(paint).measureText(text, start, start + count)
-
-    override fun measure(paint: Paint, text: CharArray, start: Int, count: Int): Float = measuring(paint).measureText(text, start, count)
 }
 
 /** The app's pictures from `assets/`, decoded as before (no density scaling), with their pixels for the renderer. */

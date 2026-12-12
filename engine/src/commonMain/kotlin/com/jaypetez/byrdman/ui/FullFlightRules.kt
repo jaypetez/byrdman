@@ -179,6 +179,22 @@ object FullFlightRules {
         return listOf(names.take(half).joinToString("  •  "), names.drop(half).joinToString("  •  "))
     }
 
+    /**
+     * The worlds by name in as few lines as fit [room] (pixels, as [measure] measures a line), two at
+     * the least ([worldListLines]), the names shared out evenly and every break between two names
+     * (#31: in the pixel font, at the floor size, a 4:3 phone holds only three names a line; wrapped at
+     * a space instead, a line ended in a dangling dot). When even one name a line won't fit, one a line.
+     */
+    fun worldListLines(names: List<String>, room: Float, measure: (String) -> Float): List<String> {
+        val two = worldListLines(names)
+        if (two.all { measure(it) <= room }) return two
+        for (n in 3..names.size) {
+            val lines = names.chunked((names.size + n - 1) / n).map { it.joinToString("  •  ") }
+            if (lines.all { measure(it) <= room }) return lines
+        }
+        return names
+    }
+
     /** The world list's text size and line pitch (units of h/100): above the fine print's 3.4. */
     const val WORLD_LIST_SIZE = 4f
     const val WORLD_LIST_PITCH = 4.5f
