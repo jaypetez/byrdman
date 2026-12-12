@@ -35,10 +35,6 @@ class RendererAllocationTest {
 
     private fun allocated(): Long = threads.currentThreadAllocatedBytes
 
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private class Scene(val name: String, val world: Int, val game: Game) {
         /** The menu over a run: GameView draws it (its pause button) on every playing frame. */
         val menu = Menu(Content.default, Progress(), Settings(tutorialDone = true), { 0L }, { LocalDate(2026, 3, 3) }).also {

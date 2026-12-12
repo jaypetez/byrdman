@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.draw.PixelFont
 import kotlin.math.abs
 
 /** How a plain menu button's label is laid out (pure, so tests can check it fits). */
@@ -46,25 +47,37 @@ object ButtonText {
     fun fitSize(b: Button, u: Float, label: String, measure: TextMeasure, scale: Float = 1f): Float {
         val arrows = if (b.stepper) 2 * STEPPER_INSET * u else 0f
         val room = (b.right - b.left) - 2 * PAD * u - arrows
-        val size = labelSize(b, u, scale)
-        val wide = measure(label, size)
-        return if (wide > room && room > 0f) size * room / wide else size
+        var size = labelSize(b, u, scale)
+        // Whole pixel-font steps (#31); a measure not in proportion to them takes a step or two more.
+        repeat(3) {
+            val wide = measure(label, size)
+            if (wide <= room || room <= 0f) return size
+            size = PixelFont.fit(size, wide, room)
+        }
+        return size
     }
 
     /** True when [a] and [b] sit in one row: the same top and bottom. */
     fun sameRow(a: Button, b: Button) = abs(a.top - b.top) < 0.5f && abs(a.bottom - b.bottom) < 0.5f
 
+    /** True when [a] and [b] are sized as one: one row, or both keys of the grown-up check's keypad (#31). */
+    fun sameGroup(a: Button, b: Button) = sameRow(a, b) || (a.id.startsWith(GATE_KEY) && b.id.startsWith(GATE_KEY))
+
+    /** The grown-up check's keys' id prefix ([ParentGate.id]): its two rows of identical keys share one size. */
+    private const val GATE_KEY = "gate:"
+
     /**
      * Issue #162: the label size of plain button [b] among [all] the buttons on its screen: the
-     * smallest [fitSize] of the plain buttons in its row, so a row of tabs or buttons shares one
-     * text size (CONTROLS no smaller than AUDIO), and every label keeps [PAD] clear of its sides.
+     * smallest [fitSize] of the plain buttons in its group ([sameGroup]), so a row of tabs or buttons shares
+     * one text size (CONTROLS no smaller than AUDIO), the keypad's 1 to 5 no smaller than its 6 to 0, and
+     * every label keeps [PAD] clear of its sides.
      * [labelOf] is the text a button shows. Nothing is allocated (it runs every frame).
      */
     fun rowSize(b: Button, all: List<Button>, u: Float, labelOf: (Button) -> String, measure: TextMeasure, scale: Float = 1f): Float {
         var size = fitSize(b, u, labelOf(b), measure, scale)
         for (i in all.indices) {
             val o = all[i]
-            if (o === b || !plain(o) || !sameRow(o, b)) continue
+            if (o === b || !plain(o) || !sameGroup(o, b)) continue
             size = minOf(size, fitSize(o, u, labelOf(o), measure, scale))
         }
         return size
@@ -90,7 +103,7 @@ object ButtonText {
         val room = (b.right - b.left) - 2 * PAD * u
         var size = labelSize(b, u)
         val wide = measure(label, size)
-        if (wide + lock + gap > room && room > lock + gap) size *= (room - lock - gap) / wide
+        if (wide + lock + gap > room && room > lock + gap) size = PixelFont.fit(size, wide, room - lock - gap)
         val textWidth = measure(label, size)
         val lockLeft = (b.left + b.right) / 2 - (lock + gap + textWidth) / 2
         return Locked(label, size, lockLeft, lock, lockLeft + lock + gap, textWidth)

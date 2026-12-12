@@ -178,23 +178,26 @@ object Motion {
     fun enemyBox(e: Entity, tick: Int, diveStart: Int?): Box = enemyBox(e, tick, diveStart ?: NO_START)
 
     /** [enemyBox] with [diveStart] [NO_START] for none: nothing boxed (#23). */
-    fun enemyBox(e: Entity, tick: Int, diveStart: Int): Box = when (e.kind) {
-        EntityKind.SQUIRREL, EntityKind.CANNON -> Box(e.x + 2f, e.y, T - 4f, T - 4f)
-        EntityKind.SCORPION -> Box(scorpionX(e, tick), e.y, Config.SCORPION_W, Config.SCORPION_H)
-        EntityKind.ROVER -> Box(roverX(e, tick), e.y, Config.ROVER_W, Config.ROVER_H)
+    fun enemyBox(e: Entity, tick: Int, diveStart: Int): Box = enemyBox(e, tick, diveStart, MutableBox()).let { Box(it.x, it.y, it.w, it.h) }
+
+    /** [enemyBox] into [into]: the same sums, and no box made (#61: the sim asks for every enemy near, every tick). */
+    fun enemyBox(e: Entity, tick: Int, diveStart: Int, into: MutableBox): MutableBox = when (e.kind) {
+        EntityKind.SQUIRREL, EntityKind.CANNON -> into.set(e.x + 2f, e.y, T - 4f, T - 4f)
+        EntityKind.SCORPION -> into.set(scorpionX(e, tick), e.y, Config.SCORPION_W, Config.SCORPION_H)
+        EntityKind.ROVER -> into.set(roverX(e, tick), e.y, Config.ROVER_W, Config.ROVER_H)
         // World 10: a cuckoo's box is where it pokes out at head height (it is only there while out: [enemyActive]).
-        EntityKind.CUCKOO -> Box(e.x + T - Config.CUCKOO_W, e.y + Config.CUCKOO_Y, Config.CUCKOO_W, Config.CUCKOO_H)
-        EntityKind.BEETLE -> Box(beetleX(e, tick), e.y, Config.BEETLE_W, Config.BEETLE_H)
-        EntityKind.DRUMMER -> Box(e.x + (T - Config.DRUMMER_W) / 2, e.y, Config.DRUMMER_W, Config.DRUMMER_H)
-        EntityKind.PIGEON -> Box(pigeonX(e, tick), e.y + pigeonLift(e, tick), Config.PIGEON_W, Config.PIGEON_H)
-        EntityKind.JELLYFISH -> Box(e.x + (T - Config.JELLY_W) / 2, e.y + (T - Config.JELLY_H) / 2 + jellyLift(e, tick), Config.JELLY_W, Config.JELLY_H)
+        EntityKind.CUCKOO -> into.set(e.x + T - Config.CUCKOO_W, e.y + Config.CUCKOO_Y, Config.CUCKOO_W, Config.CUCKOO_H)
+        EntityKind.BEETLE -> into.set(beetleX(e, tick), e.y, Config.BEETLE_W, Config.BEETLE_H)
+        EntityKind.DRUMMER -> into.set(e.x + (T - Config.DRUMMER_W) / 2, e.y, Config.DRUMMER_W, Config.DRUMMER_H)
+        EntityKind.PIGEON -> into.set(pigeonX(e, tick), e.y + pigeonLift(e, tick), Config.PIGEON_W, Config.PIGEON_H)
+        EntityKind.JELLYFISH -> into.set(e.x + (T - Config.JELLY_W) / 2, e.y + (T - Config.JELLY_H) / 2 + jellyLift(e, tick), Config.JELLY_W, Config.JELLY_H)
         EntityKind.PUFFER -> {
             val big = pufferState(e, tick) == Puffer.PUFFED
             val w = if (big) Config.PUFFER_BIG else Config.PUFFER_SMALL_W
             val h = if (big) Config.PUFFER_BIG else Config.PUFFER_SMALL_H
-            Box(e.x + T / 2 - w / 2, pufferCenterY(e, tick) - h / 2, w, h)
+            into.set(e.x + T / 2 - w / 2, pufferCenterY(e, tick) - h / 2, w, h)
         }
-        else -> Box(enemyCenterX(e, tick) - Config.FLYER_W / 2, enemyCenterY(e, tick, diveStart) - Config.FLYER_H / 2, Config.FLYER_W, Config.FLYER_H)
+        else -> into.set(enemyCenterX(e, tick) - Config.FLYER_W / 2, enemyCenterY(e, tick, diveStart) - Config.FLYER_H / 2, Config.FLYER_W, Config.FLYER_H)
     }
 
     /** The centre of a flyer's, hoverer's or diver's box ([enemyBox]), without allocating. */
@@ -547,7 +550,16 @@ object Motion {
          * doesn't change. Empty for every other boss.
          */
         val guards: IntArray = intArrayOf(),
-    )
+    ) {
+        /** [shots] by tick of the beat (none: an empty list): looked up with no boxed key, every tick of a fight (#61). */
+        internal val shotsByTick: Array<List<BossShot>> = Array(period) { shots[it] ?: emptyList() }
+
+        /** What it fires at [fightTick] of its beat: `shots[fightTick % period] ?: emptyList()`, with no boxed key. */
+        internal fun shotsAt(fightTick: Int): List<BossShot> {
+            val c = fightTick % period
+            return if (c < 0) emptyList() else shotsByTick[c]
+        }
+    }
 
     /** Is a boss in [phase] of its fight guarding at [fightTick] (seeds bounce off)? */
     fun guarding(p: BossPattern, phase: Int, fightTick: Int): Boolean {
@@ -724,6 +736,8 @@ object Motion {
     /** Where the crab tosses a coral chunk from (its bottom-left), given its [box]: over its shell. */
     fun coralStartX(box: Box) = box.x + (box.w - Config.CORAL_SIZE) / 2
     fun coralStartY(box: Box) = box.top
+    fun coralStartX(box: MutableBox) = box.x + (box.w - Config.CORAL_SIZE) / 2
+    fun coralStartY(box: MutableBox) = box.top
 
     /**
      * Where a coral chunk tossed from ([x], [y]) lands on flat ground whose top is [groundTop] (its
@@ -803,6 +817,8 @@ object Motion {
     /** Where the UFO drops a probe from (its bottom-left), given its [box]: its hatch, underneath. */
     fun probeStartX(box: Box) = box.x + (box.w - Config.PROBE_SIZE) / 2
     fun probeStartY(box: Box) = kotlin.math.max(box.y, 2 * T)
+    fun probeStartX(box: MutableBox) = box.x + (box.w - Config.PROBE_SIZE) / 2
+    fun probeStartY(box: MutableBox) = kotlin.math.max(box.y, 2 * T)
 
     /** The ray's bottom as it flies: at head height, through a standing head, over a slide. */
     const val RAY_Y = 2 * T + Config.RING_HEIGHT
@@ -900,7 +916,7 @@ object Motion {
     fun shotsAt(p: BossPattern, phase: Int, staggerAt: Int, fightTick: Int): List<BossShot> {
         if (staggering(p, phase, staggerAt, fightTick)) return emptyList()
         val q = phaseOf(p, phase)
-        return q.shots[fightTick % q.period] ?: emptyList()
+        return q.shotsAt(fightTick)
     }
 
     fun pattern(kind: EntityKind) = when (kind) {
@@ -968,11 +984,14 @@ object Motion {
      * its bolt, from where it lands right up out of the level; then the crackle on the ground,
      * [Config.STRIKE_CHARGE_H] high.
      */
-    fun strikeHurts(s: EnemyShot, b: Box): Boolean {
+    fun strikeHurts(s: EnemyShot, b: Box): Boolean = strikeHurts(s, b.x, b.y, b.w, b.h)
+
+    /** [strikeHurts] the box at [x], [y], [w] wide and [h] high: the same sums, with no box made (#61). */
+    fun strikeHurts(s: EnemyShot, x: Float, y: Float, w: Float, h: Float): Boolean {
         val i = Config.HAZARD_INSET
         return when (strikePhase(s)) {
-            Strike.BOLT -> b.x < s.x + s.size - i && b.right > s.x + i && b.top > maxOf(s.y, 0f)
-            Strike.CHARGED -> b.overlaps(Box(s.x + i, s.y, s.size - 2 * i, Config.STRIKE_CHARGE_H - i))
+            Strike.BOLT -> x < s.x + s.size - i && x + w > s.x + i && y + h > maxOf(s.y, 0f)
+            Strike.CHARGED -> Box.overlaps(x, y, w, h, s.x + i, s.y, s.size - 2 * i, Config.STRIKE_CHARGE_H - i)
             else -> false
         }
     }
@@ -1024,6 +1043,8 @@ object Motion {
     /** Where a boss throws a fireball from (its bottom-left), given its [box] when it throws. */
     fun fireStartX(box: Box) = box.x + (box.w - Config.FIRE_SIZE) / 2
     fun fireStartY(box: Box) = kotlin.math.max(box.y, 2 * T)
+    fun fireStartX(box: MutableBox) = box.x + (box.w - Config.FIRE_SIZE) / 2
+    fun fireStartY(box: MutableBox) = kotlin.math.max(box.y, 2 * T)
 
     /**
      * A sonic ring's bottom as it flies: [BossShot.RING] at head height (through a standing head,
@@ -1179,7 +1200,7 @@ object Motion {
     /** What a boss fires on this tick of its fight. */
     fun bossShots(kind: EntityKind, fightTick: Int): List<BossShot> {
         val p = pattern(kind)
-        return p.shots[fightTick % p.period] ?: emptyList()
+        return p.shotsAt(fightTick)
     }
 
     /** Centre of a mace's ball, swinging below its pivot. */

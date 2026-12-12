@@ -6,8 +6,6 @@ import com.jaypetez.byrdman.draw.Color
 import com.jaypetez.byrdman.draw.ColorMatrix
 import com.jaypetez.byrdman.draw.ColorMatrixColorFilter
 import com.jaypetez.byrdman.draw.DashPathEffect
-import com.jaypetez.byrdman.draw.DrawPlatform
-import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.LightingColorFilter
 import com.jaypetez.byrdman.draw.LinearGradient
 import com.jaypetez.byrdman.draw.Matrix
@@ -33,10 +31,6 @@ import kotlin.test.assertTrue
  * dashes, caps and joins, arcs, rotated and flipped sprites, colour filters, gradients.
  */
 class GpuFeatureTest {
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private val w = 320
     private val h = 240
 

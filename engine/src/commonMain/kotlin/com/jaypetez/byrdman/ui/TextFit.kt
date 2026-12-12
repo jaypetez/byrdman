@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.draw.PixelFont
 import kotlin.math.abs
 
 /**
@@ -15,6 +16,10 @@ fun interface TextMeasure {
  * (times the player's [TextSize]), shrunk to fit, but never below [MIN_UNITS]. A line that still
  * doesn't fit at the floor is wrapped onto two lines, and a half that still doesn't fit is cut
  * short with an ellipsis. Text never runs out of its room.
+ *
+ * In the pixel font (#31) text comes in whole-pixel steps ([PixelFont.scaleOf]): shrinking steps down
+ * whole scales ([PixelFont.fit]), and the floor is [MIN_UNITS] rounded up to a whole scale
+ * ([PixelFont.atLeast]), so text drawn at the floor is never under it.
  */
 object TextFit {
     /**
@@ -25,16 +30,22 @@ object TextFit {
     const val MIN_UNITS = 3f
 
     /** From one wrapped line's baseline to the next, as a share of the text size. */
-    const val LINE_GAP = 1.15f
+    const val LINE_GAP = 1.25f
 
     /**
-     * Fake bold (the menus' paint, issue #289): Skia strokes each glyph's outline by up to 1/24 of
-     * the text size, so the ink reaches a little past what measureText says. Rounded up.
+     * From one line's baseline to the next at [size] as drawn (#31): [LINE_GAP] of the size, or the pixel
+     * font's line (capitals, descenders and the rim each side) and a font pixel more, whichever is more
+     * (a size rounded up to its whole scale draws taller than [LINE_GAP] allows).
      */
-    const val FAKE_BOLD_EM = 0.05f
+    fun pitch(size: Float): Float = maxOf(size * LINE_GAP, PixelFont.lineHeight(size) + PixelFont.scaleOf(size))
 
-    /** A line [wide] pixels across by measureText, at [size] pixels, as wide as fake bold draws it. */
-    fun inked(wide: Float, size: Float): Float = wide + size * FAKE_BOLD_EM
+    /**
+     * A line [wide] pixels across by measureText, at [size] pixels, as wide as it is inked. The pixel font's
+     * advances (#31) hold the rim's pixel each side (a glyph's box is a pixel inside its advance), so it
+     * is [wide]; #289's fake-bold allowance went with the system font.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun inked(wide: Float, size: Float): Float = wide
 
     /** What a cut-short line ends with. */
     const val ELLIPSIS = "…"
@@ -49,11 +60,20 @@ object TextFit {
      * [size] pixels made bigger by [scale] (the player's text size) on a screen whose unit is [u]
      * pixels: body text grows (to at most [BODY_MAX_UNITS]), titles keep their size, and nothing
      * is under [MIN_UNITS].
+     *
+     * Text is drawn in whole pixel-font steps (#31), and a 15% gain rounds back to NORMAL's step for most
+     * body sizes (2.8 to 3.6 units at 720 px all draw x2). So a bigger size is also at least whole steps
+     * above NORMAL's: one at LARGE, two at LARGEST, never past the body cap's own step.
      */
     fun scaled(size: Float, scale: Float, u: Float): Float {
         val body = BODY_MAX_UNITS * u
-        val grown = if (size >= body) size else minOf(size * scale, body)
-        return maxOf(grown, MIN_UNITS * u)
+        val floor = PixelFont.atLeast(MIN_UNITS * u)
+        if (size >= body || scale <= 1f) return maxOf(size, floor)
+        val grown = maxOf(minOf(size * scale, body), floor)
+        val normal = PixelFont.scaleOf(maxOf(size, floor))
+        val steps = if (scale >= TextSize.LARGEST.scale - 0.001f) 2 else 1
+        val step = minOf(normal + steps, maxOf(normal, PixelFont.scaleOf(body)))
+        return maxOf(grown, PixelFont.sizeOf(step))
     }
 
     /**
@@ -63,11 +83,11 @@ object TextFit {
     fun menuScale(screen: Screen, textScale: Float): Float =
         if (screen is Screen.Playing && !screen.paused) 1f else textScale
 
-    /** A one-line text [wide] pixels across at [size], fitted to [room]: shrunk to fit, never below [min]. */
-    fun size(size: Float, wide: Float, room: Float, min: Float): Float {
-        val s = if (wide > room && room > 0f && wide > 0f) size * room / wide else size
-        return maxOf(s, min)
-    }
+    /**
+     * A one-line text [wide] pixels across at [size], fitted to [room]: shrunk to fit in whole pixel-font
+     * steps ([PixelFont.fit]), never below [min] (rounded up to a whole step, [PixelFont.atLeast]).
+     */
+    fun size(size: Float, wide: Float, room: Float, min: Float): Float = maxOf(PixelFont.fit(size, wide, room), PixelFont.atLeast(min))
 
     /**
      * A fitted line: one line ([second] null) or two, drawn at [size]. [shrunk]: smaller than asked
@@ -84,11 +104,12 @@ object TextFit {
     fun fit(label: String, size: Float, room: Float, min: Float, measure: TextMeasure): Fit {
         val wide = measure(label, size)
         if (room <= 0f || wide <= room) return Fit(label, null, size, false, false)
+        val floor = PixelFont.atLeast(min)
         var one = size(size, wide, room, min)
-        // Width isn't quite in proportion to size (hinting): one more step closes the gap.
-        if (measure(label, one) > room && one > min) one = size(one, measure(label, one), room, min)
+        // A measure not in proportion to the pixel font's steps: a few more steps close the gap.
+        repeat(3) { if (measure(label, one) > room && one > floor) one = size(one, measure(label, one), room, min) }
         // Above the floor a shrunk line stays one line; only at the floor does it wrap.
-        if (one > min || measure(label, one) <= room * 1.001f) return Fit(label, null, one, true, false)
+        if (one > floor || measure(label, one) <= room * 1.001f) return Fit(label, null, one, true, false)
         // Too long even at the floor: two lines, split at the space nearest the middle.
         val split = splitAt(label)
         if (split > 0) {
@@ -98,7 +119,97 @@ object TextFit {
             val two = size(size, widest, room, min)
             return Fit(cut(a, two, room, measure), cut(b, two, room, measure), two, true, measure(a, two) > room * 1.001f || measure(b, two) > room * 1.001f)
         }
-        return Fit(cut(label, min, room, measure), null, min, true, true)
+        return Fit(cut(label, floor, room, measure), null, floor, true, true)
+    }
+
+    /**
+     * As [fit], but a line that [fit] would shrink to a smaller step (on one line, or two split near the middle) is split onto two lines
+     * instead (at the space that makes the wider half narrowest) when the two fit [room] at a bigger step
+     * (#31 review: the grown-up check's explanation, shrunk back to NORMAL's step at LARGEST on 20:9).
+     */
+    fun fitTwo(label: String, size: Float, room: Float, min: Float, measure: TextMeasure): Fit {
+        val one = fit(label, size, room, min, measure)
+        if (!one.shrunk || one.cut) return one
+        var split = -1
+        var best = Float.MAX_VALUE
+        for (i in label.indices) {
+            if (label[i] != ' ') continue
+            val widest = maxOf(measure(label.substring(0, i), size), measure(label.substring(i + 1), size))
+            if (widest < best) {
+                best = widest
+                split = i
+            }
+        }
+        if (split <= 0) return one
+        val a = label.substring(0, split)
+        val b = label.substring(split + 1)
+        val floor = PixelFont.atLeast(min)
+        var two = size
+        repeat(4) {
+            val widest = maxOf(measure(a, two), measure(b, two))
+            if (widest > room && two > floor) two = size(two, widest, room, min)
+        }
+        if (maxOf(measure(a, two), measure(b, two)) > room * 1.001f || PixelFont.scaleOf(two) <= PixelFont.scaleOf(one.size)) return one
+        return Fit(a, b, two, true, false)
+    }
+
+    /**
+     * [label] in lines of at most [room] pixels at [size], filled word by word ([fit]'s two lines split
+     * near the middle instead), at most [most] of them: null when it needs more, or a word is wider
+     * than [room]. Runs of spaces inside a line are kept (the credits' "  •  "); a line never starts or
+     * ends with a space.
+     */
+    fun wrap(label: String, size: Float, room: Float, most: Int, measure: TextMeasure): List<String>? {
+        val out = ArrayList<String>()
+        var start = 0
+        while (start < label.length) {
+            while (start < label.length && label[start] == ' ') start++
+            if (start >= label.length) break
+            if (out.size == most) return null
+            // The longest run from [start] that ends at a word's end and fits.
+            var end = -1
+            var i = start
+            while (i <= label.length) {
+                if (i == label.length || label[i] == ' ') {
+                    if (i > start && label[i - 1] != ' ' && measure(label.substring(start, i), size) <= room) end = i
+                    else if (i > start && label[i - 1] != ' ') break
+                }
+                i++
+            }
+            if (end < 0) return null
+            out += label.substring(start, end)
+            start = end
+        }
+        return out
+    }
+
+    /**
+     * [label] in at most [most] lines of at most [room] pixels at [size], each line ending at a sentence's end
+     * (a full stop before a space): whole sentences packed in turn. Null when it needs more lines, or one
+     * sentence alone is wider than [room] (#31 review: "Ask a grown-up / first" broke the instruction in two).
+     */
+    fun sentences(label: String, size: Float, room: Float, most: Int, measure: TextMeasure): List<String>? {
+        val parts = ArrayList<String>()
+        var start = 0
+        for (i in label.indices) if (label[i] == '.' && i + 1 < label.length && label[i + 1] == ' ') {
+            parts += label.substring(start, i + 1)
+            start = i + 2
+        }
+        if (start < label.length) parts += label.substring(start)
+        val out = ArrayList<String>()
+        var line = ""
+        for (p in parts) {
+            val joined = if (line.isEmpty()) p else "$line $p"
+            if (measure(joined, size) <= room) {
+                line = joined
+            } else {
+                if (line.isEmpty() || measure(p, size) > room) return null
+                out += line
+                line = p
+            }
+        }
+        if (line.isNotEmpty()) out += line
+        return if (out.size <= most) out else null
     }
 
     /** The index of the space nearest the middle of [s], or -1 when it has none. */

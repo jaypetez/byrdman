@@ -46,7 +46,7 @@ import com.jaypetez.byrdman.ui.Viewport
  *
  * It follows Android's `GameView` rule for rule (the same menu taps, run starts, tutorial, practice
  * flags, results, saves on the same events), so both phones play the same game; what it leaves out
- * is platform work still to come on iOS: sound and haptics (#36), ghosts' files, the store (#35).
+ * is platform work still to come on iOS: sound and haptics (#36) and ghosts' files. The store is [HostBilling]'s (#35).
  *
  * The frame is laid out from the window's size every frame: 4:3 to 21:9 fills the window; a taller
  * window shows the game in a 4:3 band with bars above and below, a wider one in a 21:9 band with bars
@@ -82,7 +82,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     /** Called with a web address the grown-up check opened (the privacy policy). */
     var onLink: (String) -> Unit = {}
 
-    /** Called with Full Flight's requests: "buy", "set:restore", "paywall" (the store is #35). */
+    /** Called with Full Flight's requests: "buy", "set:restore", "paywall" ([HostBilling] takes them, #35). */
     var onBilling: (String) -> Unit = {}
 
     /** Called after the player erased their progress from Settings. */

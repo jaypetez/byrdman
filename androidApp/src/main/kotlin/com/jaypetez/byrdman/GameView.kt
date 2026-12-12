@@ -789,6 +789,13 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private fun themeFor(stageId: String) =
         com.jaypetez.byrdman.art.TileArt.forWorld(com.jaypetez.byrdman.ui.Progress.worldOf(stageId))
 
+    /** This tick's sound effects ([SoundMap.sfxInto]), refilled every tick. */
+    private val tickSounds = ArrayList<String>()
+
+    /** The outfit was read on a frame of the run on now (see [drawFrame]), from [outfitMenu]. */
+    private var outfitKept = false
+    private var outfitMenu: Menu? = null
+
     /** The outfit the player was last drawn in during a game, or null before any (tests). */
     val drawnOutfit: com.jaypetez.byrdman.ui.Outfit? get() = renderer.lastDrawnOutfit
 
@@ -991,8 +998,13 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     fun drawFrame(canvas: android.graphics.Canvas, fraction: Float = 1f) = synchronized(lock) {
         lastFraction = fraction
         val m = menu
-        // Looks only: what the shop says he wears (the classic bird without menus).
-        renderer.outfit = m?.progress?.wardrobe?.outfit ?: com.jaypetez.byrdman.ui.Outfit()
+        // Looks only: what the shop says he wears (the classic bird without menus). The outfit only
+        // changes on a menu, so in a run the one read as it started stands: reading it walks the shop's
+        // lists, which allocates, and the frame must not (#61, as GameHost does since #56).
+        val playing = m?.screen is Screen.Playing
+        if (!playing || !outfitKept || outfitMenu !== m) renderer.outfit = m?.progress?.wardrobe?.outfit ?: CLASSIC_OUTFIT
+        outfitKept = playing
+        outfitMenu = m
         val ghost = ghostRun?.takeIf { !it.gone }?.game
         // Practice: the dropped flag is drawn where it stands.
         // Plain floats, not a new Pair each frame (#293).
@@ -1029,6 +1041,9 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private companion object {
         /** The most ticks a late-loaded ghost may be caught up by (2 s); later than that it skips this run. */
         const val MAX_CATCH_UP = 120
+
+        /** The classic bird's looks, worn without menus (tests). */
+        val CLASSIC_OUTFIT = com.jaypetez.byrdman.ui.Outfit()
     }
 
     private fun tick() {
@@ -1078,7 +1093,11 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         tut?.check(game)
         lastInput = input
         inputsTaken++
-        audio?.let { a -> for (id in SoundMap.sfxFor(game.events, game.phase)) a.play(id) }
+        // Into a list kept for it, by index: every tick, so nothing is made (#61).
+        audio?.let { a ->
+            SoundMap.sfxInto(game.events, game.phase, tickSounds)
+            for (i in 0 until tickSounds.size) a.play(tickSounds[i])
+        }
         renderer.onTick(game, ghostRun?.takeIf { !it.gone }?.game)
         steppedLastTick = true
         HapticMap.buzzFor(game.events)?.let { haptics?.play(it) }

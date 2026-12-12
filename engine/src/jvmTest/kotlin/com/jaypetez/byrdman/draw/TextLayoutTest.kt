@@ -1,0 +1,497 @@
+package com.jaypetez.byrdman.draw
+
+import com.jaypetez.byrdman.GameRenderer
+import com.jaypetez.byrdman.billing.Entitlement
+import com.jaypetez.byrdman.core.Autopilot
+import com.jaypetez.byrdman.core.Content
+import com.jaypetez.byrdman.core.Game
+import com.jaypetez.byrdman.core.Input
+import com.jaypetez.byrdman.core.Phase
+import com.jaypetez.byrdman.core.StageResult
+import com.jaypetez.byrdman.ui.DailyLayout
+import com.jaypetez.byrdman.ui.FullFlightRules
+import com.jaypetez.byrdman.ui.GoalsLayout
+import com.jaypetez.byrdman.ui.Menu
+import com.jaypetez.byrdman.ui.ParentGate
+import com.jaypetez.byrdman.ui.Progress
+import com.jaypetez.byrdman.ui.SafeArea
+import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.Settings
+import com.jaypetez.byrdman.ui.TextFit
+import com.jaypetez.byrdman.ui.TextSize
+import com.jaypetez.byrdman.ui.Words
+import kotlinx.datetime.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * #31: in the pixel font every line of text is drawn at whole-pixel sizes, so a layout made for the
+ * system font can crowd. On the title (with its daily card), the paywall, the results banners, a
+ * stage's results screen, the Goals missions and every achievements page, at 4:3, 16:9 and 20:9 and
+ * every TEXT SIZE, the lines drawn ([Canvas.textLog], their ink boxes with the rim) never overlap one
+ * another, never leave the screen, and stay inside the card they sit on (the daily card, a badge).
+ */
+class TextLayoutTest {
+    private val sizes = listOf(960 to 720, 960 to 540, 1920 to 1080, 2400 to 1080)
+    private val today = LocalDate(2026, 3, 3)
+
+    private fun menu(t: TextSize, upTo: String = "3-5", price: String? = "$4.99"): Menu {
+        val p = Progress()
+        for (s in Content.default.stages) {
+            p.record(StageResult(s.id, 1000, 40, 0, 3, 1, 0, 0))
+            if (s.id == upTo) break
+        }
+        val m = Menu(Content.default, p, Settings(tutorialDone = true, textSize = t), { 0L }, { today })
+        m.setFullFlight(false, Entitlement.NONE, price)
+        return m
+    }
+
+    private fun paywall(t: TextSize, price: String? = "$4.99"): Menu {
+        val m = menu(t, "2-5", price)
+        m.press("play")
+        m.press("stage:3-2")
+        val gate = m.screen as Screen.ParentGate
+        for (ch in gate.question.answer.toString()) m.press(ParentGate.id(ch.toString()))
+        m.press(ParentGate.id(ParentGate.OK))
+        check(m.screen is Screen.Paywall) { "paywall: ${m.screen}" }
+        m.tick(5)
+        return m
+    }
+
+    /** The grown-up check in front of the paywall (a locked world's stage tapped). */
+    private fun gate(t: TextSize): Menu {
+        val m = menu(t, "2-5")
+        m.press("play")
+        m.press("stage:3-2")
+        check(m.screen is Screen.ParentGate) { "gate: ${m.screen}" }
+        return m
+    }
+
+    private fun finished(g: Game, limit: Int = 60 * 600): Game {
+        val bot = Autopilot()
+        var n = 0
+        while (g.phase != Phase.FINISHED && g.phase != Phase.GAME_OVER && n++ < limit) g.step(bot.decide(g))
+        repeat(200) { if (g.phase == Phase.FINISHED || g.phase == Phase.GAME_OVER) g.step(Input()) }
+        return g
+    }
+
+    /** An endless run lost: the GAME OVER banner and its lines. */
+    private fun lost(): Game {
+        val g = Game.endless(7L)
+        var n = 0
+        // A tap starts the run; then nothing: the first hazard ends it.
+        while (g.phase != Phase.GAME_OVER && n++ < 60 * 600) g.step(Input(jumpHeld = n % 40 < 2 && g.phase == Phase.READY))
+        repeat(200) { g.step(Input()) }
+        return g
+    }
+
+    private val stageClear by lazy { finished(Game.stage("1-1")) }
+    private val gameOver by lazy { lost() }
+
+    private class Shot(val name: String, val boxes: List<Canvas.TextBox>, val w: Int, val h: Int, val cards: List<RectF>, val images: List<RectF> = emptyList())
+
+    /** A menu with every stage up to [lastWorld] cleared (3 stars), Full Flight owned or not ([ff]), at text size [t], after pressing [ids]. */
+    private fun cleared(t: TextSize, lastWorld: Int, ff: Boolean, vararg ids: String): Menu {
+        val m = Menu(Content.default, Progress(), Settings(tutorialDone = true, textSize = t), { 0L }, { today })
+        for (s in Content.default.stages.filter { Progress.worldOf(it.id) <= lastWorld }) m.progress.record(StageResult(s.id, 100, 0, 3, 3, 0, 0, 0))
+        m.setFullFlight(ff, if (ff) Entitlement.OWNED else Entitlement.NONE, "$4.99")
+        for (id in ids) m.press(id)
+        return m
+    }
+
+    /** A results screen for stage 1-2 with one big coin of three (stars 1 and 3 lit, 2 dim). */
+    private fun results(t: TextSize): Menu = cleared(t, 1, false, "play", "stage:1-2").apply { finished(StageResult("1-2", 1800, 24, 1, 3, 0, 0, 500)) }
+
+    private fun shoot(name: String, t: TextSize, w: Int, h: Int, cards: List<RectF>, safe: SafeArea = SafeArea.NONE, draw: (GameRenderer, Canvas) -> Unit): Shot {
+        val r = GameRenderer(JvmImages)
+        r.textScale = t.scale
+        r.safe = safe
+        val c = Canvas()
+        c.begin(w, h)
+        val log = ArrayList<Canvas.TextBox>()
+        val images = ArrayList<RectF>()
+        c.textLog = log
+        c.imageLog = images
+        draw(r, c)
+        return Shot("$name ${w}x$h $t", log, w, h, cards, images)
+    }
+
+    private fun rect(b: com.jaypetez.byrdman.ui.Button) = RectF(b.left, b.top, b.right, b.bottom)
+
+    /**
+     * The Goals screens: the missions tab and every achievements page, with Full Flight and without (its
+     * badges then carry the LOCKED tag), each badge a card its lines must stay in.
+     */
+    private fun goalsShots(sizes: List<Pair<Int, Int>>): List<Shot> {
+        val out = ArrayList<Shot>()
+        for ((w, h) in sizes) for (t in TextSize.entries) {
+            out += shoot("missions", t, w, h, GoalsLayout.cells("missions", w.toFloat(), h.toFloat()).map(::rect)) { r, c -> r.drawMenu(c, cleared(t, 3, false, "goals")) }
+            for (ff in listOf(false, true)) {
+                val m = cleared(t, 10, ff, "goals", "goals:achievements")
+                for (page in GoalsLayout.ACHIEVEMENT_PAGES.indices) {
+                    val cells = GoalsLayout.cells("achievements", w.toFloat(), h.toFloat(), page).map(::rect)
+                    out += shoot("badges ${page + 1}${if (ff) "" else " locked"}", t, w, h, cells) { r, c -> r.drawMenu(c, m) }
+                    m.press(GoalsLayout.NEXT)
+                }
+            }
+            out += shoot("results", t, w, h, emptyList()) { r, c -> r.drawMenu(c, results(t)) }
+        }
+        return out
+    }
+
+    private fun shots(): List<Shot> {
+        val out = ArrayList<Shot>()
+        for ((w, h) in sizes) for (t in TextSize.entries) {
+            val daily = DailyLayout.card(h.toFloat())
+            out += shoot("title", t, w, h, listOf(RectF(daily.left, daily.top, daily.right, daily.bottom))) { r, c -> r.drawMenu(c, menu(t).also { it.tick(30) }) }
+            out += shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
+            out += shoot("gate", t, w, h, emptyList()) { r, c -> r.drawMenu(c, gate(t)) }
+            // #31 review: a shop card's name and its tag (WEARING, a price) never run into each other.
+            out += shoot("shop", t, w, h, emptyList()) { r, c -> r.drawMenu(c, menu(t).also { it.press("shop") }) }
+            if (t == TextSize.NORMAL) {
+                // The banners keep the HUD's own size: TEXT SIZE doesn't change them.
+                out += shoot("stage clear", t, w, h, emptyList()) { r, c -> r.draw(c, stageClear, demo = false) }
+                out += shoot("game over", t, w, h, emptyList()) { r, c -> r.draw(c, gameOver, demo = false) }
+            }
+        }
+        return out
+    }
+
+    /** [boxes] with each line's rim, fill and shadow (the same words, overlapping) merged into one box. */
+    private fun lines(boxes: List<Canvas.TextBox>): List<Canvas.TextBox> {
+        val out = ArrayList<Canvas.TextBox>()
+        for (b in boxes) {
+            val i = out.indexOfFirst { it.text == b.text && overlap(it, b) > 0f }
+            if (i < 0) out += b else {
+                val a = out[i]
+                out[i] = Canvas.TextBox(a.text, minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom), a.size)
+            }
+        }
+        return out
+    }
+
+    private fun overlap(a: Canvas.TextBox, b: Canvas.TextBox): Float {
+        val x = minOf(a.right, b.right) - maxOf(a.left, b.left)
+        val y = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+        return if (x > 0f && y > 0f) x * y else 0f
+    }
+
+    /** Every problem in [s]: lines that overlap, leave the screen, or leave the daily card. */
+    private fun problems(s: Shot): List<String> {
+        val bad = ArrayList<String>()
+        val ls = lines(s.boxes)
+        for (b in ls) {
+            if (b.left < -0.5f || b.top < -0.5f || b.right > s.w + 0.5f || b.bottom > s.h + 0.5f) bad += "${s.name}: '${b.text}' leaves the screen (${b.left},${b.top},${b.right},${b.bottom})"
+            val cx = (b.left + b.right) / 2
+            val cy = (b.top + b.bottom) / 2
+            for (card in s.cards) {
+                if (card.contains(cx, cy) && (b.left < card.left || b.right > card.right || b.top < card.top || b.bottom > card.bottom)) bad += "${s.name}: '${b.text}' leaves its card"
+            }
+        }
+        for (i in ls.indices) for (j in i + 1 until ls.size) {
+            if (overlap(ls[i], ls[j]) > 0f) bad += "${s.name}: '${ls[i].text}' overlaps '${ls[j].text}'"
+        }
+        return bad
+    }
+
+    @Test
+    fun noTwoLinesOverlapOrLeaveTheScreen() {
+        val all = shots()
+        assertTrue(all.all { it.boxes.isNotEmpty() }, "every shot drew text")
+        assertEquals(Phase.FINISHED, stageClear.phase, "stage clear")
+        assertEquals(Phase.GAME_OVER, gameOver.phase, "game over")
+        assertEquals(emptyList(), all.flatMap(::problems))
+    }
+
+    /**
+     * The Goals screens (#31): on the missions tab and every achievements page, with and without Full
+     * Flight, no two lines overlap and every badge's lines stay in the badge (the description wrapped at
+     * the floor once ran into the reward and the tag strip); on screens 720 pixels tall or more no badge
+     * line is cut short (on 960x540 the floor's whole step is 4.6 units, and the longest still are);
+     * and a mission's coin never runs into its reward (it stood at a fixed spot a whole-pixel "+20"
+     * reached into).
+     */
+    @Test
+    fun theGoalsScreensFitTheirCards() {
+        val all = goalsShots(goalsSizes)
+        assertTrue(all.all { it.boxes.isNotEmpty() }, "every shot drew text")
+        val bad = all.flatMap(::problems).toMutableList()
+        for (s in all) {
+            if (s.name.startsWith("badges") && s.h >= 720) for (b in s.boxes) if (b.text.endsWith(TextFit.ELLIPSIS)) bad += "${s.name}: '${b.text}' cut short"
+            if (s.name.startsWith("missions")) for (b in lines(s.boxes)) if (b.text.startsWith("+")) {
+                // Icons only: the sky and scenery are bitmaps too, behind everything.
+                for (img in s.images.filter { it.right - it.left <= 6 * s.h / 100f && it.bottom - it.top <= 6 * s.h / 100f }) {
+                    val across = minOf(img.right, b.right) - maxOf(img.left, b.left)
+                    val down = minOf(img.bottom, b.bottom) - maxOf(img.top, b.top)
+                    if (across > 0f && down > 0f) bad += "${s.name}: '${b.text}' runs into an icon"
+                }
+            }
+        }
+        assertEquals(emptyList(), bad.distinct())
+    }
+
+    /**
+     * A stage's results screen (#202, #31): each star's caption is one whole line under its star, at every
+     * TEXT SIZE (wrapped, its second line ran into the stats line and its first up into the star).
+     */
+    @Test
+    fun theResultsStarCaptionsStayOnOneLine() {
+        val bad = ArrayList<String>()
+        for (s in goalsShots(goalsSizes).filter { it.name.startsWith("results") }) {
+            bad += problems(s)
+            val texts = lines(s.boxes).map { it.text }
+            for (caption in Words.STAR_CAPTIONS) if (caption !in texts) bad += "${s.name}: '$caption' not one line: $texts"
+        }
+        assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * Each world's map with its secret bonus card still locked (#31): the hint, one line under the title,
+     * stays in the card (the longest wrapped over the title and out of the card's foot).
+     */
+    @Test
+    fun theBonusHintFitsItsCard() {
+        val bad = ArrayList<String>()
+        var cards = 0
+        for ((w, h) in goalsSizes) for (t in TextSize.entries) {
+            // Every stage cleared, no feather found: every bonus card shown, locked, with its hint.
+            val m = cleared(t, 10, true, "play")
+            while (m.buttons(w.toFloat(), h.toFloat()).any { it.id == "prevWorld" }) m.press("prevWorld")
+            while (true) {
+                val world = (m.screen as Screen.WorldMap).world
+                val bonus = m.buttons(w.toFloat(), h.toFloat()).filter { it.id.startsWith("bonus:") }.map(::rect)
+                cards += bonus.size
+                val s = shoot("map $world", t, w, h, bonus) { r, c -> r.drawMenu(c, m) }
+                bad += problems(s)
+                if (m.buttons(w.toFloat(), h.toFloat()).none { it.id == "nextWorld" }) break
+                m.press("nextWorld")
+            }
+        }
+        assertTrue(cards >= 10 * goalsSizes.size * TextSize.entries.size, "bonus cards drawn: $cards")
+        assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * #31's device check: no line is cut short with an ellipsis on the title's daily card (its streak,
+     * "Streak 0 days" or "Streak 12 days", was "Streak 0…" at every size, with the render AVD's insets
+     * too, where the floor is big for the safe area's units), on a world map's stage cards
+     * (their target time was "1:…" on 4:3), or on the credits flight's results (its credits line was cut at
+     * both ends on 4:3, and with the Supporter Pack's thank-you on 16:9 too). Every other line still fits,
+     * and the credits line stays under the buttons.
+     */
+    @Test
+    fun theDailyStreakTargetTimesAndCreditsAreNeverCutShort() {
+        val bad = ArrayList<String>()
+        val shots = ArrayList<Shot>()
+        for ((w, h) in goalsSizes) for (t in TextSize.entries) {
+            for (streak in listOf(0, 12)) for (inset in listOf(false, true)) {
+                val m = menu(t)
+                val day = today.toEpochDays().toLong()
+                for (d in streak - 1 downTo 0) m.progress.daily.record(day - d, StageResult(com.jaypetez.byrdman.core.Daily.STAGE_ID, 500, 10, 0, 0, 0, 0, 0))
+                // The render AVD's landscape insets (a cutout and the bars): the menus' units shrink, the floor doesn't.
+                val k = h / 1080f
+                if (inset) m.safe = SafeArea(80 * k, 72 * k, 80 * k, 50 * k)
+                m.tick(30)
+                val daily = m.safe.toScreen(DailyLayout.card(m.safe.height(h.toFloat())))
+                shots += shoot("title streak $streak${if (inset) " inset" else ""}", t, w, h, listOf(RectF(daily.left, daily.top, daily.right, daily.bottom)), m.safe) { r, c -> r.drawMenu(c, m) }
+            }
+            for (world in listOf(1, 3, 10)) {
+                val m = cleared(t, 10, true, "play")
+                while ((m.screen as Screen.WorldMap).world > world) m.press("prevWorld")
+                val cards = m.buttons(w.toFloat(), h.toFloat()).filter { it.id.startsWith("stage:") }.map(::rect)
+                shots += shoot("map $world", t, w, h, cards) { r, c -> r.drawMenu(c, m) }
+            }
+            for (owner in listOf(false, true)) {
+                val m = cleared(t, 10, true)
+                if (owner) m.setSupporter(Entitlement.OWNED)
+                m.finished(StageResult(com.jaypetez.byrdman.core.Credits.STAGE_ID, 900, 30, 0, 0, 0, 0, 0))
+                shots += shoot("credits${if (owner) " supporter" else ""}", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
+            }
+        }
+        for (s in shots) {
+            bad += problems(s)
+            // With the Supporter Pack's thank-you (not on sale in 1.0) a 4:3 screen would need a fourth line,
+            // and under the buttons there is room for three: there it may still be cut short.
+            val narrow = s.w * 3 < s.h * 4 + 1
+            if (!(s.name.startsWith("credits supporter") && narrow)) {
+                for (b in lines(s.boxes)) if (b.text.endsWith(TextFit.ELLIPSIS)) bad += "${s.name}: '${b.text}' cut short"
+            }
+            // The credits line stays under FLY AGAIN and CONTINUE (their foot is at 86 units).
+            if (s.name.startsWith("credits")) for (b in lines(s.boxes)) if (b.bottom > 88 * s.h / 100f && b.top < 86 * s.h / 100f) bad += "${s.name}: '${b.text}' runs into the buttons"
+        }
+        assertTrue(shots.all { it.boxes.isNotEmpty() }, "every shot drew text")
+        assertEquals(emptyList(), bad.distinct())
+        assertTrue(shots.filter { it.name.startsWith("title streak 12") }.all { s -> s.boxes.any { "12" in it.text } }, "the 12-day streak is shown")
+    }
+
+    /**
+     * #31 review, an owner decision: a parent sees everything before buying, so the paywall draws all three
+     * fine-print lines (what Full Flight holds, what stays free, the order worlds open in) in full, never cut
+     * short, at every size and TEXT SIZE (at the floor it used to drop the order line, then the first), with
+     * no two lines overlapping; and a bigger TEXT SIZE never draws the fine print smaller.
+     */
+    @Test
+    fun thePaywallKeepsAllThreeFinePrintLines() {
+        val parts = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE)
+        val all3 = parts.joinToString(" ")
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes) {
+            val fineStep = HashMap<TextSize, Int>()
+            for (t in TextSize.entries) {
+            val s = shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
+            bad += problems(s)
+            val drawn = lines(s.boxes)
+            val all = drawn.joinToString(" ") { it.text }.replace(Regex(" +"), " ")
+            for (p in parts) if (p.replace(Regex(" +"), " ") !in all) bad += "${s.name}: not all drawn: '$p'"
+            for (b in drawn) if (b.text.endsWith(TextFit.ELLIPSIS)) bad += "${s.name}: '${b.text}' cut short"
+            fineStep[t] = drawn.filter { it.text.length > 3 && it.text in all3 }.minOf { PixelFont.scaleOf(it.size) }
+            }
+            for ((a, b) in TextSize.entries.zipWithNext()) {
+                if (fineStep.getValue(b) < fineStep.getValue(a)) bad += "paywall ${w}x$h: fine print x${fineStep[b]} at $b, x${fineStep[a]} at $a"
+            }
+        }
+        assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * Delta review of #31: what the renderer records drawing a line ([GameRenderer.fits], the device tests'
+     * overlap check) has the same top and bottom as the ink the canvas logs for it, the dark rim of a rimmed
+     * line included (it was measured with the fill paint, a font pixel short all round). The paywall's lines
+     * are rimmed; a locked badge's tag is not.
+     */
+    @Test
+    fun aRecordedLineHasTheDrawnInkBox() {
+        val bad = ArrayList<String>()
+        var checked = 0
+        for ((w, h) in sizes) {
+            var fits: List<GameRenderer.DrawnLine> = emptyList()
+            val s = shoot("paywall", TextSize.NORMAL, w, h, emptyList()) { r, c ->
+                r.recordFits = true
+                r.drawMenu(c, paywall(TextSize.NORMAL))
+                fits = r.fits.toList()
+            }
+            val drawn = lines(s.boxes)
+            for (f in fits) {
+                val b = drawn.firstOrNull { it.text == f.text } ?: continue
+                checked++
+                if (f.top != b.top || f.bottom != b.bottom) bad += "${s.name}: '${f.text}' recorded ${f.top}..${f.bottom}, drawn ${b.top}..${b.bottom}"
+            }
+        }
+        assertTrue(checked >= 20, "lines checked: $checked")
+        assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * #209 and the #31 review: the world list is never shrunk to make room. At every size and TEXT SIZE, with
+     * the price and offline, each list line is drawn at least at the list's NORMAL step (a bigger TEXT SIZE may
+     * give back only what it added, so the fine print can grow), on 16:10 and 4:3 tablets too.
+     */
+    @Test
+    fun theWorldListIsNeverShrunk() {
+        val names = paywall(TextSize.NORMAL).worlds.filter(FullFlightRules::needsFullFlight).map(paywall(TextSize.NORMAL)::worldName)
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) for (price in listOf("$4.99", null)) {
+            val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
+            val u = h / 100f
+            val own = PixelFont.scaleOf(TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u))
+            val list = lines(s.boxes).filter { b -> b.text.split("  \u2022  ").all { it in names } }
+            if (list.flatMap { it.text.split("  \u2022  ") } != names) bad += "${s.name}: list ${list.map { it.text }}"
+            for (b in list) if (PixelFont.scaleOf(b.size) < own) bad += "${s.name}: '${b.text}' x${PixelFont.scaleOf(b.size)} under the list's x$own"
+        }
+        assertEquals(emptyList(), bad.distinct())
+    }
+
+    /**
+     * #31 review (legal): the price line is never drawn smaller than the fine print. It wraps onto two lines
+     * rather than shrink (at 1440x1080 it shrank from x4 to x3 to stay on one line); only a 540-pixel screen,
+     * with no room for two lines, may step it down (checked on every taller one), and then the fine print steps
+     * with it. With the usual
+     * price, a long local one and the offline text, at every size and TEXT SIZE, it is drawn whole, at least
+     * the fine print's step, above the buttons, and the ASK line breaks only at a sentence's end.
+     */
+    @Test
+    fun thePriceLineIsNeverSmallerThanTheFinePrint() {
+        val fineText = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE).joinToString(" ")
+        val ask = FullFlightRules.ASK_LINE
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+            val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
+            bad += problems(s)
+            val drawn = lines(s.boxes)
+            val priceText = FullFlightRules.priceLine(price)
+            val priceLines = drawn.filter { it.text.length > 3 && it.text in priceText && it.text !in fineText && it.text !in ask }
+            if (priceLines.joinToString(" ") { it.text } != priceText) bad += "${s.name}: price line not drawn whole: ${priceLines.map { it.text }}"
+            val fine = drawn.filter { it.text.length > 3 && it.text in fineText }
+            val priceStep = priceLines.minOfOrNull { PixelFont.scaleOf(it.size) } ?: 0
+            val fineStep = fine.maxOfOrNull { PixelFont.scaleOf(it.size) } ?: 0
+            if (priceStep < fineStep) bad += "${s.name}: price line x$priceStep under the fine print's x$fineStep"
+            val asked = PixelFont.scaleOf(TextFit.scaled(4.2f * h / 100f, t.scale, h / 100f))
+            if (h > 540 && priceStep < asked) bad += "${s.name}: price line shrunk to x$priceStep from x$asked (it wraps instead)"
+            for (b in priceLines) if (b.bottom > 80 * h / 100f) bad += "${s.name}: '${b.text}' runs into the buttons"
+            val askLines = drawn.filter { it.text.length > 3 && it.text in ask && it.text !in fineText }
+            if (askLines.joinToString(" ") { it.text } != ask) bad += "${s.name}: ASK line not drawn whole: ${askLines.map { it.text }}"
+            for (b in askLines) if (!b.text.endsWith(".")) bad += "${s.name}: ASK line broken mid-sentence: '${b.text}'"
+        }
+        assertEquals(emptyList(), bad.distinct())
+    }
+
+    /**
+     * #31 review: the grown-up check's keypad is one group of identical keys, so every key (the digits,
+     * DEL and OK) draws at one size at every size and TEXT SIZE (DEL, too wide at a bigger size, took
+     * its row of 1 to 5 down a step while 6 to 0 stayed big).
+     */
+    @Test
+    fun theGateKeysShareOneSize() {
+        val keys = (0..9).map { it.toString() } + listOf("DEL", "OK")
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes) for (t in TextSize.entries) {
+            val s = shoot("gate", t, w, h, emptyList()) { r, c -> r.drawMenu(c, gate(t)) }
+            val drawn = lines(s.boxes).filter { it.text in keys }
+            val missing = keys.filter { k -> drawn.none { it.text == k } }
+            if (missing.isNotEmpty()) bad += "${s.name}: keys not drawn: $missing"
+            val steps = drawn.groupBy { PixelFont.scaleOf(it.size) }.mapValues { (_, v) -> v.map { it.text } }
+            if (steps.size != 1) bad += "${s.name}: keys at ${steps.size} sizes: $steps"
+        }
+        assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * #31 review: the grown-up check's explanation grows with TEXT SIZE. On 20:9 the bigger line shrank back
+     * to one line at NORMAL's step (a shrunk line above the floor stays one line); it wraps instead. It is
+     * never smaller at a bigger TEXT SIZE, and on the 16:9 and 20:9 screens 1080 pixels tall LARGEST draws it
+     * a whole step bigger than NORMAL. (On 4:3, and at 720 pixels and under, NORMAL already wraps it onto two
+     * lines at the floor's step, and the next step needs three, which don't fit between the title and the
+     * question.)
+     */
+    @Test
+    fun theGateExplanationGrowsWithTextSize() {
+        val why = ParentGate.why(ParentGate.For.FULL_FLIGHT)
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes + (1440 to 1080)) {
+            val step = TextSize.entries.associateWith { t ->
+                val s = shoot("gate", t, w, h, emptyList()) { r, c -> r.drawMenu(c, gate(t)) }
+                bad += problems(s)
+                val parts = lines(s.boxes).filter { it.text.isNotBlank() && it.text in why && it.text.length > 8 }
+                if (parts.joinToString(" ") { it.text } != why) bad += "${s.name}: the explanation isn't drawn whole: ${parts.map { it.text }}"
+                parts.minOfOrNull { PixelFont.scaleOf(it.size) } ?: 0
+            }
+            val n = step.getValue(TextSize.NORMAL)
+            if (step.getValue(TextSize.LARGE) < n) bad += "${w}x$h: LARGE x${step[TextSize.LARGE]} under NORMAL x$n"
+            if (step.getValue(TextSize.LARGEST) < step.getValue(TextSize.LARGE)) bad += "${w}x$h: LARGEST x${step[TextSize.LARGEST]} under LARGE x${step[TextSize.LARGE]}"
+            if (h >= 1080 && w * 9 >= h * 16 && step.getValue(TextSize.LARGEST) <= n) bad += "${w}x$h: LARGEST x${step[TextSize.LARGEST]} not bigger than NORMAL x$n"
+        }
+        assertEquals(emptyList(), bad)
+    }
+
+    /** The Goals screens' sizes: a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
+    private val goalsSizes = listOf(960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
+
+    @Test
+    fun theCheckSeesAnOverlap() {
+        val a = Canvas.TextBox("A", 0f, 0f, 10f, 10f, 10f)
+        val b = Canvas.TextBox("B", 5f, 5f, 15f, 15f, 10f)
+        assertEquals(1, problems(Shot("probe", listOf(a, b), 100, 100, emptyList())).size)
+        assertEquals(1, lines(listOf(a, Canvas.TextBox("A", 1f, 1f, 11f, 11f, 10f))).size)
+    }
+}

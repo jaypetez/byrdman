@@ -7,7 +7,6 @@ import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.draw.Canvas
 import com.jaypetez.byrdman.draw.DrawPlatform
-import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.JvmImages
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
@@ -22,11 +21,6 @@ import kotlin.test.assertEquals
  */
 class GpuAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private fun playTo(g: Game, limit: Int, cond: (Game) -> Boolean): Game {
         val bot = Autopilot()
         var n = 0
