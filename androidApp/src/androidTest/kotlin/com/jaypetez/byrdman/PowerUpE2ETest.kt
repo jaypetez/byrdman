@@ -192,7 +192,7 @@ class PowerUpE2ETest {
 
         // Saved in the current format (version 8 added the upgrade keys), and still there after a relaunch.
         waitFor("the upgrade saved to ${prefsFile.name}", 5_000) {
-            prefsFile.exists() && prefsFile.readText().let { "up.rocket=1" in it && "v=${Progress.VERSION};" in it && Progress.VERSION >= 8 }
+            storedText(prefsFile)?.let { "up.rocket=1" in it && "v=${Progress.VERSION};" in it && Progress.VERSION >= 8 } == true
         }
         // The old save's stars earn "First Flight" (+20) on a stage's first game tick, on the game
         // thread. Wait for it: read before that tick, the wallet here would miss coins the close then saves.

@@ -97,7 +97,7 @@ class MenuE2ETest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val file = java.io.File(context.dataDir, "shared_prefs/byrdman.xml")
         waitFor("${stageIds.toList()} saved to ${file.name}", 5_000) {
-            file.exists() && file.readText().let { text -> stageIds.all { "$it=" in text } }
+            storedText(file)?.let { text -> stageIds.all { "$it=" in text } } == true
         }
     }
 
@@ -212,9 +212,9 @@ class MenuE2ETest {
 
         // Both reach the file on disk, and survive closing the app.
         val file = java.io.File(ApplicationProvider.getApplicationContext<android.content.Context>().dataDir, "shared_prefs/byrdman.xml")
-        waitFor("saved to disk", 5_000) { file.readText().let { "leftHanded=1" in it && "0-1=" !in it && "name=\"best\"" !in it } }
+        waitFor("saved to disk", 5_000) { storedText(file)?.let { "leftHanded=1" in it && "0-1=" !in it && "name=\"best\"" !in it } == true }
         // The erase re-armed the tutorial (#201), and that is saved too (review, PR #243).
-        waitFor("tutorial re-armed on disk", 5_000) { "tutorialDone=0" in file.readText() }
+        waitFor("tutorial re-armed on disk", 5_000) { storedText(file)?.contains("tutorialDone=0") == true }
         scenario.close()
         launch()
         assertTrue("left-handed kept", view.withMenu { it!!.settings.leftHanded })

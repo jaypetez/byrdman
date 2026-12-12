@@ -3,6 +3,7 @@ package com.jaypetez.byrdman.billing
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.jaypetez.byrdman.storedText
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,7 +37,8 @@ class PrefsKeyValueDeviceTest {
         kv.putBoolean(OneTimeProduct.KEY_OWNED, true)
         kv.putString("token", token)
         assertTrue("flush reports success", kv.flush())
-        val xml = file().readText()
+        // flush() committed, so nothing is rewriting the file now: it must be there to read.
+        val xml = checkNotNull(storedText(file())) { "no ${file()} after flush" }
         assertTrue("owned is in the file: $xml", xml.contains("<boolean name=\"${OneTimeProduct.KEY_OWNED}\" value=\"true\" />"))
         assertTrue("the latest put is in the file: $xml", xml.contains(token))
     }
