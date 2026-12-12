@@ -394,9 +394,14 @@ cancel (`setSimulatedError(.generic(.userCancelled))`), Ask to Buy approved and 
 (`askToBuyEnabled`, `approveAskToBuyTransaction`, `declineAskToBuyTransaction`), refund
 (`refundTransaction`) while open and on the next launch, and RESTORE on a fresh install
 ([SKTestSession](https://developer.apple.com/documentation/storekittest/sktestsession)). The file is
-in the test bundle only; the Run scheme uses it too, for a local run from Xcode. Known risk: another
-public project found `SKTestSession` failing on some iOS 26.3–26.5 simulators on GitHub's runners
-(Acode-Foundation/Acode, `.github/workflows/native-tests.yml`, read 2026-12-11).
+in the test bundle only; the Run scheme uses it too, for a local run from Xcode. **On CI they run on
+an iOS 26.2 iPhone** (`STOREKIT_IOS` in `ci.yml`), not the 26.5 devices the other tests use: on 26.5 a
+command-line test run never hands the `.storekit` file to `storekitd`, so every case timed out waiting
+for the product, signed or not (PR #66's runs; FB22237318,
+[forums thread 826971](https://developer.apple.com/forums/thread/826971), which reports 26.1 and 26.2
+working and 26.5.1 still broken with Xcode 26.6; Acode-Foundation/Acode skips its StoreKit tests on
+hosted runners, `.github/workflows/native-tests.yml`, read 2026-12-11). Move them back to the newest
+runtime once Apple fixes it.
 
 **Left to the owner** (no Apple account in this repo): the Paid Apps agreement, the `full_flight`
 product at $4.99 in App Store Connect, the Small Business Program, a sandbox tester, and the
