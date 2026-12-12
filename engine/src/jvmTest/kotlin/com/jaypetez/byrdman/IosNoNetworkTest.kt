@@ -9,25 +9,37 @@ import kotlin.test.Test
  * The iOS app sends nothing of ours off a child's device (#35, the privacy review): its Swift shell
  * (`iosApp/Byrdman`) and `:engine`'s iOS code (`src/iosMain`) use no network API, no device or
  * advertising identifier, no tracking or ad attribution, no account token with a purchase (StoreKit's
- * `appAccountToken`: the iOS form of #123) and no logging. StoreKit itself talks to Apple, which Apple
- * discloses. The one link out, the privacy policy past the grown-up check, is the allowed `openURL`.
+ * `appAccountToken`: the iOS form of #123), no loading from a URL, no web view, and no logging or
+ * printing. StoreKit itself talks to Apple, which Apple discloses. Allowed, line by line: the one link
+ * out (the privacy policy, past the grown-up check) and the frame-time readout that only Debug and CI
+ * timing builds have (`TEST_HOOKS`), printed to the simulator's console for `frame-times.sh`.
  * Android's sources have `NoNetworkTest`; this is the same rule for the iOS ones.
  */
 class IosNoNetworkTest {
     private val rules = listOf(
         "an account token with a purchase" to Regex("""appAccountToken"""),
-        "a network API" to Regex("""\b(URLSession|NWConnection|NWPathMonitor|CFStream|NSURLConnection|NSURLSession)\b"""),
+        "a network API" to Regex("""\b(URLSession|CFStream|NSURLConnection|NSURLSession|NW[A-Z]\w*)\b|\bimport\s+Network\b|\bplatform\.Network\b"""),
+        "loading from a URL" to Regex("""\bcontentsOf\s*:|ContentsOfURL\b"""),
+        "a web view" to Regex("""\b(WKWebView|UIWebView|SFSafariViewController|ASWebAuthenticationSession|SafariServices|WebKit)\b"""),
         "a device or advertising identifier" to Regex("""\b(identifierForVendor|advertisingIdentifier|ASIdentifierManager|DeviceCheck|DCDevice)\b|UIDevice\.current\.name"""),
         "tracking or ad attribution" to Regex("""\b(ATTrackingManager|AppTrackingTransparency|SKAdNetwork|AdServices|AdAttributionKit)\b"""),
-        "a link out" to Regex("""\bopenURL\b|\.open\(\s*url"""),
+        // Any `.open(` but a file of ours: `IosFiles.shared.open(name:)` and `BackupExcludedFiles.open(`.
+        "a link out" to Regex("""\bopenURL\b|(?<!Files)\.open\((?!\s*name\s*:)"""),
         "logging" to Regex("""\b(os_log|NSLog|OSLog|Logger\()"""),
+        "printing" to Regex("""\b(print|println|debugPrint|dump)\("""),
     )
 
     /** A web address, looked for in string contents too (where one would be). */
     private val address = Regex("""https?://""")
 
-    /** The only allowed use: the privacy policy, opened past the grown-up check ([GameHost.onLink]). */
-    private val allowed = listOf("host.onLink = { url -> NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(")
+    /**
+     * The only allowed lines: the privacy policy, opened past the grown-up check ([GameHost.onLink]), and
+     * the `TEST_HOOKS` frame-time readout (GameViewController.swift), which a shipped build doesn't have.
+     */
+    private val allowed = listOf(
+        "host.onLink = { url -> NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(",
+        "print(\"FRAMETIMES \" + json + \" status=\\\"\" + game.status() + \"\\\"\")",
+    )
 
     /** `rule: line` for each offending line of [text], with comments and string contents left out. */
     private fun offending(text: String): List<String> = text.lines().flatMap { raw ->
@@ -62,8 +74,25 @@ class IosNoNetworkTest {
         assertEquals(1, offending("UIApplication.shared.open(url)").size)
         assertEquals(1, offending("NSLog(\"bought\")").size)
         assertEquals(1, offending("let u = URL(string: \"https://example.com\")").size)
+        assertEquals(1, offending("import Network").size)
+        assertEquals(1, offending("let m = NWPathMonitor()").size)
+        assertEquals(1, offending("let b = NWBrowser(for: d, using: .tcp)").size)
+        assertEquals(1, offending("let d = try Data(contentsOf: url)").size)
+        assertEquals(1, offending("val d = NSData.dataWithContentsOfURL(u)").size)
+        assertEquals(1, offending("let w = WKWebView(frame: .zero)").size)
+        assertEquals(1, offending("let s = SFSafariViewController(url: u)").size)
+        assertEquals(1, offending("UIApplication.shared.open(link, options: [:])").size)
+        assertEquals(1, offending("print(\"bought\")").size)
+        assertEquals(1, offending("debugPrint(purchase)").size)
+        assertEquals(1, offending("dump(transaction)").size)
         assertEquals(0, offending("/// No appAccountToken is sent (#123).").size)
         assertEquals(0, offending("// URLSession is never used").size)
         assertEquals(0, offending("        " + allowed[0] + "it, options = emptyMap<Any?, Any>(), completionHandler = null) } }").size)
+        assertEquals(0, offending("            " + allowed[1]).size)
+        assertEquals(1, offending("print(\"FRAMETIMES \" + other)").size)
+        assertEquals("our own files", 0, offending("marks: IosFiles.shared.open(name: IosFiles.shared.STORE_PENDING))").size)
+        assertEquals(0, offending("val unlock = BackupExcludedFiles.open(UNLOCK_FILE)").size)
+        assertEquals("reading a file of ours", 0, offending("NSString.stringWithContentsOfFile(file, NSUTF8StringEncoding, null)").size)
+        assertEquals(1, offending("println(\"bought\")").size)
     }
 }
