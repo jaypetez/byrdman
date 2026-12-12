@@ -1167,7 +1167,8 @@ on 2026-12-11), the effects as 16-bit PCM. AAC's encoder priming and padding are
 CAF's packet table and `AVAudioFile` leaves them out when decoding, so a decoded track is exactly
 the Ogg's samples in length and starts on its first sample: the loop point stays gapless (#158).
 `AudioTests` checks the length, the edges and the rendered loop. Effects are preloaded on a pool of `AVAudioEngine` player nodes; each track streams
-from its file with two passes always queued (gapless) and crossfades over 0.6 s as on Android. The
+from its file in 16,384-frame chunks kept about 2 s ahead of playback, wrapping to frame 0 at the
+end (gapless), and crossfades over 0.6 s as on Android. The
 audio session is `.ambient` (the silent switch mutes the game, other apps' audio keeps playing); an
 interruption pauses the run and the sound comes back after it. Buzzes are
 `UIImpactFeedbackGenerator` impacts (light, medium, heavy), prepared ahead.

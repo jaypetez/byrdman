@@ -140,6 +140,8 @@ final class GameAudio {
         private var consumedFrames: Int64 = 0
         /// The most the node has been seen to play.
         var played: Int64 = 0
+        /// Frames the node's clock ran on with nothing queued (see [updatePlayed]).
+        var starved: Int64 = 0
         init(track: String, file: AVAudioFile) {
             self.track = track
             self.file = file
@@ -160,11 +162,14 @@ final class GameAudio {
             nextFrame = 0
             scheduled = 0
             played = 0
+            starved = 0
         }
 
         /// Frames the node has played so far: its own clock, or what its callbacks reported, whichever is further
-        /// (the callbacks come a whole chunk at a time, and may come late), never more than was scheduled (the
-        /// clock runs on through a starved queue).
+        /// (the callbacks come a whole chunk at a time, and may come late), never more than was scheduled. The
+        /// clock runs on through a starved queue (a main thread stalled past [aheadFrames]): the frames it ran
+        /// with nothing queued are [starved], taken off it from then on, so one stall costs one top-up, not a
+        /// queue grown by the stall's length.
         func updatePlayed() {
             lock.lock()
             let c = consumedFrames
@@ -177,7 +182,8 @@ final class GameAudio {
                let pt = node.playerTime(forNodeTime: nodeTime), pt.isSampleTimeValid {
                 t = max(0, pt.sampleTime)
             }
-            played = min(scheduled, max(played, c, t))
+            if t - starved > scheduled { starved = t - scheduled }
+            played = min(scheduled, max(played, c, t - starved))
         }
 
         /// Frames scheduled and not played yet.
