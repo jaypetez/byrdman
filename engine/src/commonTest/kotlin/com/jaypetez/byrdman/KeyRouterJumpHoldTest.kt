@@ -33,7 +33,7 @@ class KeyRouterJumpHoldTest {
     private fun lift(code: Int) = router.key(code, down = false)
 
     @Test
-    fun `a held jump stays held while another jump key taps, and lets go when the last lifts`() {
+    fun `a held jump stays held while another jump key taps and lets go when the last lifts`() {
         press(PAD_A)
         assertEquals(Input.JUMP, poll(16))
         press(UP) // the stick nudged up and back to centre
@@ -74,7 +74,7 @@ class KeyRouterJumpHoldTest {
     }
 
     @Test
-    fun `a key held through a pause is forgotten, so it can't keep a later jump held`() {
+    fun `a key held through a pause is forgotten so it can't keep a later jump held`() {
         press(PAD_A)
         assertEquals(Input.JUMP, poll(16))
         touch.reset() // paused and back (resetTouch)
@@ -88,7 +88,7 @@ class KeyRouterJumpHoldTest {
     }
 
     @Test
-    fun `a key held through a pause doesn't count as down, so a later jump's key lets go`() {
+    fun `a key held through a pause doesn't count as down so a later jump's key lets go`() {
         press(PAD_A)
         assertEquals(Input.JUMP, poll(16))
         touch.reset() // paused and back (resetTouch); pad A stays down
@@ -100,7 +100,7 @@ class KeyRouterJumpHoldTest {
     }
 
     @Test
-    fun `a lone jump key lifting still lets go, after a reset or off a run`() {
+    fun `a lone jump key lifting still lets go after a reset or off a run`() {
         press(SPACE)
         assertEquals(Input.JUMP, poll(16))
         touch.reset()
