@@ -192,9 +192,15 @@ class FullFlightE2ETest {
      * write the app starts after that (a store callback) can still have the file renamed away for
      * a moment: missing or unreadable counts as "not stored yet", and [waitFor] asks again.
      */
-    private fun storedOwned(): Boolean {
+    private fun storedOwned(): Boolean = ownedOnDisk() == true
+
+    /** The file was read and has no owned flag: a read that missed the file is "not yet", never "cleared" (#71). */
+    private fun storedCleared(): Boolean = ownedOnDisk() == false
+
+    /** Whether the file says owned, or null when it couldn't be read just now. */
+    private fun ownedOnDisk(): Boolean? {
         assertTrue("pending writes flushed", unlockPrefs().edit().commit())
-        return storedText(unlockFile)?.contains("name=\"${FullFlight.KEY_OWNED}\" value=\"true\"") == true
+        return storedText(unlockFile)?.contains("name=\"${FullFlight.KEY_OWNED}\" value=\"true\"")
     }
 
     @Test
@@ -333,7 +339,7 @@ class FullFlightE2ETest {
         assertEquals(Entitlement.NONE, state())
         // Said where the player is (#218), and remembered for later sessions.
         assertEquals(com.jaypetez.byrdman.ui.Menu.LAPSED, view.withMenu { it!!.progress.goals.toast })
-        waitFor("cleared from its file", 3_000) { !storedOwned() }
+        waitFor("cleared from its file", 3_000) { storedCleared() }
         shot("lapsed-toast")
         openWorld3()
         assertTrue(button("stage:3-2").fullFlight)
