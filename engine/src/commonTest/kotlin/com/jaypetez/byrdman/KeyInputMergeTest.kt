@@ -124,10 +124,11 @@ class KeyInputMergeTest {
         assertTrue("the keyboard's Up still holds Up", keys.isDown(GameKey.UP))
         keys.releaseSource(pad)
         assertFalse(keys.isDown(GameKey.PAD_A))
-        // A different jump key letting go lets go of the jump, as on Android (TouchInput has one jump-key latch).
-        assertEquals(Input.NONE, poll(32))
+        // The keyboard's Up is a jump key still down, so the jump holds (#68) until it lets go too.
+        assertEquals(Input.JUMP, poll(32))
         keys.key(GameKey.UP, keyboard, down = false)
         assertFalse(keys.isDown(GameKey.UP))
+        assertEquals(Input.NONE, poll(48))
         // Reconnected: the stick pushed again is a fresh press.
         keys.stick(stick, 0f, 1f)
         assertTrue(keys.isDown(GameKey.UP))
