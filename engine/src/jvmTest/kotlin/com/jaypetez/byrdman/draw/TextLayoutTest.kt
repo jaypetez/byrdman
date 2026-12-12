@@ -532,6 +532,8 @@ class TextLayoutTest {
                     is Screen.Shop -> if (sc.tab == "power-ups") com.jaypetez.byrdman.ui.Upgrade.entries.map { "item:${it.id}" }.toSet() else m.shelf(sc.kind).map { "item:${it.id}" }.toSet()
                     else -> com.jaypetez.byrdman.core.Bird.entries.map { "bird:${it.id}" }.toSet()
                 }
+                // An empty shelf would make the check above pass with nothing shot (#16 review).
+                assertTrue(want.getValue(name).isNotEmpty(), "$name $t: nothing to select")
                 // #16 review: the preview shows what is selected, so each item (on every page of a paged shelf) and
                 // each bird is selected in turn (MEGA's and the rocket's blurbs wrap where the magnet's doesn't).
                 do {
