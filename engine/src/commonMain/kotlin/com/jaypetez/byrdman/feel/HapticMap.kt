@@ -6,7 +6,8 @@ import com.jaypetez.byrdman.core.GameEvent
 enum class Buzz { LIGHT, MEDIUM, HEAVY }
 
 /**
- * Which game moments buzz the phone. Pure Kotlin, tested on the JVM. Kept sparing on purpose
+ * Which game moments buzz the phone, shared by Android's vibrator and iOS's impacts (#36). Pure
+ * Kotlin, tested on the JVM and the iOS simulator. Kept sparing on purpose
  * (Android's haptics guidance): only hits, deaths, boss moments, a big coin, the finish, and a
  * power-up (mega or a rocket) starting or running out.
  * Jumps, landings and coins happen too often to buzz.
@@ -27,6 +28,9 @@ object HapticMap {
         GameEvent.POWER_END to Buzz.LIGHT,
         GameEvent.FEATHER to Buzz.LIGHT,
     )
+
+    /** The buzz for one event, or null for none. */
+    fun buzzOf(event: GameEvent): Buzz? = BUZZES[event]
 
     /**
      * The one buzz for a tick's [events]: the strongest, or null for none. GameView asks every

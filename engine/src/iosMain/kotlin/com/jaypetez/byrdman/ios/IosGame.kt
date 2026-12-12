@@ -2,6 +2,8 @@
 
 package com.jaypetez.byrdman.ios
 
+import com.jaypetez.byrdman.audio.SoundMap
+import com.jaypetez.byrdman.audio.Track
 import com.jaypetez.byrdman.GameKey
 import com.jaypetez.byrdman.HidKeys
 import com.jaypetez.byrdman.KeyboardPaths
@@ -162,6 +164,32 @@ class IosGame(private val clock: BootClock, store: Store?) {
         DefaultsKeyValue().flush()
     }
 
+    // ------------------------------------------------------------------ sound and haptics (#36)
+    // After each step the app plays what is waiting, then calls clearCues. Plain numbers and SoundMap's own
+    // strings: nothing here allocates a frame.
+
+    /** Effects waiting to be played, oldest first; read each with [sound]. */
+    val soundCount: Int get() = host.cues.soundCount
+
+    /** Effect [i]'s id: its file is `audio/sfx/<id>.caf` in the app bundle ([IosSounds]). */
+    fun sound(i: Int): String = host.cues.sound(i)
+
+    /** The buzz waiting: 0 none, 1 light, 2 medium, 3 heavy. Only while the haptics setting is on. */
+    val buzz: Int get() = host.cues.buzz?.let { it.ordinal + 1 } ?: 0
+
+    /** Everything waiting was played. */
+    fun clearCues() = host.cues.clear()
+
+    /** The music for now: an index into [IosSounds.tracks], or -1 for none. */
+    val musicTrack: Int get() = host.music()?.ordinal ?: -1
+
+    /** Music and effects volumes now, 0..1 (the settings' switches and sliders). */
+    val musicVolume: Float get() = host.musicVolume
+    val sfxVolume: Float get() = host.sfxVolume
+
+    /** A run is being played (not paused, not a menu): the haptics are kept ready. */
+    val playing: Boolean get() = (host.menu.screen as? Screen.Playing)?.paused == false
+
     /** Back, as a keyboard's Escape or a controller's unused B is. False on the title. */
     fun back(): Boolean = host.back()
 
@@ -279,6 +307,23 @@ class IosGame(private val clock: BootClock, store: Store?) {
         const val GATE_FILE = "grown_up_check"
         const val UNLOCK_FILE = "full_flight"
     }
+}
+
+/**
+ * What the iOS app's sound files are called (#36). Android plays `audio/.../<name>.ogg` from its assets;
+ * iOS can't decode Ogg Vorbis, so `iosApp/scripts/convert-audio.sh` makes `audio/sfx/<id>.caf` and
+ * `audio/music/<name>.caf` from the same files at build time, and the app bundle carries those.
+ */
+object IosSounds {
+    /** Every effect [SoundMap] can play: the app preloads them all. */
+    val effects: List<String> = SoundMap.ALL_SFX.sorted()
+
+    /** Every track's file name, indexed as [IosGame.musicTrack] is. */
+    val tracks: List<String> = Track.entries.map { it.stem }
+
+    const val EFFECTS_DIR = "audio/sfx"
+    const val MUSIC_DIR = "audio/music"
+    const val EXTENSION = "caf"
 }
 
 /** Test switches read from the launch arguments (the app's TEST_HOOKS builds pass them on). */

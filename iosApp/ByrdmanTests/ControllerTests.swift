@@ -23,6 +23,38 @@ final class ControllerTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
 
+    /// Changes the pads' handlers have passed on to the game (see [counting]).
+    private var delivered = 0
+
+    /// [input]'s handler (Controllers') also counts each change it passes on.
+    private func counting(_ input: GCControllerButtonInput) {
+        let inner = input.pressedChangedHandler
+        input.pressedChangedHandler = { [weak self] b, v, p in
+            inner?(b, v, p)
+            self?.delivered += 1
+        }
+    }
+
+    private func counting(_ stick: GCControllerDirectionPad) {
+        let inner = stick.valueChangedHandler
+        stick.valueChangedHandler = { [weak self] s, x, y in
+            inner?(s, x, y)
+            self?.delivered += 1
+        }
+    }
+
+    /// Makes [change] on a pad, then runs the main queue until its handler has passed it on to the game. The
+    /// handlers come on the main queue (`handlerQueue`), some time after the change: a fixed wait can miss them
+    /// while the host app's main thread is busy (its own frames, its audio starting), and the press then lands
+    /// after the frames meant to follow it.
+    private func deliver(_ change: () -> Void) {
+        let before = delivered
+        change()
+        let end = Date().addingTimeInterval(5)
+        while delivered == before && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertGreaterThan(delivered, before, "the pad's change never reached the game: \(game.status())")
+    }
+
     private func value(_ key: String) -> Int {
         let s = game.status()
         guard let r = s.range(of: key + "=") else { return -1 }
@@ -36,25 +68,27 @@ final class ControllerTests: XCTestCase {
         let pad = GCController.withExtendedGamepad()
         controllers.connect(pad)
         let gp = try XCTUnwrap(pad.extendedGamepad)
+        counting(gp.buttonA)
+        counting(gp.leftThumbstick)
         XCTAssertEqual(value("hidden"), 0, game.status())
         // A: the first tap starts the run.
-        gp.buttonA.setValue(1)
+        deliver { gp.buttonA.setValue(1) }
         frames(3)
-        gp.buttonA.setValue(0)
+        deliver { gp.buttonA.setValue(0) }
         frames(90)
         XCTAssertEqual(value("hidden"), 1, "a pad in use hides the touch buttons: \(game.status())")
         XCTAssertEqual(value("drawn"), 0, game.status())
         let jumps = value("jumps")
-        gp.buttonA.setValue(1)
+        deliver { gp.buttonA.setValue(1) }
         frames(3)
-        gp.buttonA.setValue(0)
+        deliver { gp.buttonA.setValue(0) }
         frames(60)
         XCTAssertGreaterThan(value("jumps"), jumps, "pad A jumped: \(game.status())")
         // The stick pushed up is a jump too.
         let jumps2 = value("jumps")
-        gp.leftThumbstick.setValueForXAxis(0, yAxis: 1)
+        deliver { gp.leftThumbstick.setValueForXAxis(0, yAxis: 1) }
         frames(3)
-        gp.leftThumbstick.setValueForXAxis(0, yAxis: 0)
+        deliver { gp.leftThumbstick.setValueForXAxis(0, yAxis: 0) }
         frames(60)
         XCTAssertGreaterThan(value("jumps"), jumps2, "the stick jumped: \(game.status())")
         XCTAssertEqual(value("paused"), 0)
@@ -66,9 +100,11 @@ final class ControllerTests: XCTestCase {
         // Menu on a second pad resumes.
         let pad2 = GCController.withExtendedGamepad()
         controllers.connect(pad2)
-        pad2.extendedGamepad?.buttonMenu.setValue(1)
+        let menu = try XCTUnwrap(pad2.extendedGamepad?.buttonMenu)
+        counting(menu)
+        deliver { menu.setValue(1) }
         frames(2)
-        pad2.extendedGamepad?.buttonMenu.setValue(0)
+        deliver { menu.setValue(0) }
         frames(2)
         XCTAssertEqual(value("paused"), 0, game.status())
     }

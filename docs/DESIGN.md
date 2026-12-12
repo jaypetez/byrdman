@@ -1164,6 +1164,23 @@ one-time purchase only.
     owners in the external TestFlight test. No iOS release until at least one tester has played
     on a real iPad (#33, #38).
 
+**Sound and haptics on iOS (#36, built 2026-12-11):** the engine chooses, the shell plays. The
+shared `GameHost` queues each tick's effects (`SoundMap.sfxFor`'s rules), a menu tap's click, the
+tick's strongest buzz (`HapticMap`, now in `:engine`, only while VIBRATION is on) and the screen's
+music, as Android's GameView does; the app plays them after each frame. iOS can't decode Ogg
+Vorbis, so `iosApp/scripts/convert-audio.sh` makes CAF files from the Ogg files at build time
+(generated, never committed; the Ogg files stay the source): the music loops as **AAC in CAF**
+(96 kbit/s, about 13 MB; Apple Lossless was tried first and came to 124 MB, so the owner chose AAC
+on 2026-12-11), the effects as 16-bit PCM. AAC's encoder priming and padding are recorded in the
+CAF's packet table and `AVAudioFile` leaves them out when decoding, so a decoded track is exactly
+the Ogg's samples in length and starts on its first sample: the loop point stays gapless (#158).
+`AudioTests` checks the length, the edges and the rendered loop. Effects are preloaded on a pool of `AVAudioEngine` player nodes; each track streams
+from its file in 16,384-frame chunks kept about 2 s ahead of playback, wrapping to frame 0 at the
+end (gapless), and crossfades over 0.6 s as on Android. The
+audio session is `.ambient` (the silent switch mutes the game, other apps' audio keeps playing); an
+interruption pauses the run and the sound comes back after it. Buzzes are
+`UIImpactFeedbackGenerator` impacts (light, medium, heavy), prepared ahead.
+
 **Engine rules (R2–R4):** the frame path allocates nothing (Kotlin/Native's GC is a concurrent
 mark-and-sweep); fingerprint, stamp and save text stay byte-identical on JVM and Native; the
 golden-hash tests run on the iOS simulator to catch `sin`/`cos` drift (IOS.md §3).
