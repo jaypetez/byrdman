@@ -57,14 +57,6 @@ final class AudioTests: XCTestCase {
         return out
     }
 
-    private func read(_ file: AVAudioFile, from start: AVAudioFramePosition, frames: Int) throws -> AVAudioPCMBuffer {
-        let b = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(frames)))
-        file.framePosition = start
-        try file.read(into: b, frameCount: AVAudioFrameCount(frames))
-        XCTAssertEqual(Int(b.frameLength), frames)
-        return b
-    }
-
     // MARK: - The converted files
 
     func testEverySoundInSoundMapIsInTheConvertedBundle() {
@@ -131,39 +123,78 @@ final class AudioTests: XCTestCase {
         return (at, best)
     }
 
-    /// Plays [track] offline through its first loop point and checks the samples across it are the file's
-    /// last ones, then its first ones, with nothing in between.
+    /// Plays [track] offline past its first loop point, in slices with a game frame's top-up after each (as the
+    /// app's frames do), and checks the render is the file from its first frame, round and round: all of it,
+    /// across the loop point, with nothing in between.
     private func checkLoopIsGapless(_ track: String) throws {
-        let engine = try offlineEngine()
+        // The reference: the whole file, read once from its first frame, with no seeking.
+        let file = try AVAudioFile(forReading: try XCTUnwrap(converted(sounds.MUSIC_DIR, track), track))
+        let total = Int(file.length)
+        let whole = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(total)))
+        try file.read(into: whole)
+        XCTAssertEqual(Int(whole.frameLength), total, "\(track): the whole file is read")
+        let ref = samples(whole)
+        let channels = ref.count
+        let edge = 2048
+        let seamLoudest = ref.map { max($0.suffix(edge).map(\.magnitude).max() ?? 0, $0.prefix(edge).map(\.magnitude).max() ?? 0) }.max() ?? 0
+        XCTAssertGreaterThan(seamLoudest, 0.01, "\(track): the loop point is heard")
+
+        // Rendered in the file's own format, so nothing is converted on the way.
+        let engine = AVAudioEngine()
+        try engine.enableManualRenderingMode(.offline, format: file.processingFormat, maximumFrameCount: 4096)
         let audio = GameAudio(engine: engine, live: false)
         // A second's step: the fade in is over, the track is at full volume.
         audio.update(dt: 1, track: track, musicVolume: 1, sfxVolume: 0)
         XCTAssertEqual(audio.level(track), 1)
         XCTAssertEqual(audio.player(track)?.node.volume, 1)
-        let file = try AVAudioFile(forReading: try XCTUnwrap(audio.url(track: track)))
-        let total = Int(file.length)
-        let half = 2048
-        let tail = samples(try read(file, from: file.length - AVAudioFramePosition(half), frames: half))
-        let head = samples(try read(file, from: 0, frames: half))
-        let seam = (0..<2).map { tail[$0] + head[$0] }
-        XCTAssertGreaterThan(seam.flatMap { $0 }.map { abs($0) }.max() ?? 0, 0.01, "\(track): the loop point is heard")
-        // The whole first pass and a little more.
-        let got = try render(engine, frames: total + 16384)
-        // Where the first pass started in the render (a stretch from the middle of the file, lined up).
-        let probeAt = total / 2
-        let probe = samples(try read(file, from: AVAudioFramePosition(probeAt), frames: 4096))
-        let (start, startErr) = align(got, from: probeAt, probe, shifts: 0..<16384)
-        XCTAssertLessThan(startErr, 1e-3, "\(track): the render plays the file (best match \(startErr) at +\(start); loudest rendered sample \(got.flatMap { $0 }.map { abs($0) }.max() ?? 0))")
-        // Across the loop point: the last frames, then the first, with nothing between.
-        let err = diff(got, at: start + total - half, seam)
-        if err >= 1e-3 {
-            // Where did the start of the file come back (a gap or an overlap, and how long)?
-            let (back, backErr) = align(got, from: start + total - 4096, head, shifts: 0..<(got[0].count - (start + total - 4096) - half))
-            let (tailAt, tailErr) = align(got, from: start + total - 4096, tail, shifts: 0..<8192)
-            XCTFail("\(track): across the loop point the render differs by \(err); the pass started at +\(start); its last frames are at " +
-                    "\(tailAt - 4096 + half) from the expected place (\(tailErr)); its first frames came back at \(back - 4096) (\(backErr))")
+
+        // The whole first pass and a few chunks more, 4096 frames at a time, topped up after each slice.
+        let slice: AVAudioFrameCount = 4096
+        let buf = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: slice))
+        let want = total + 4 * Int(GameAudio.chunkFrames)
+        var got = [[Float]](repeating: [], count: channels)
+        for c in 0..<channels { got[c].reserveCapacity(want + Int(slice)) }
+        while got[0].count < want {
+            let status = try engine.renderOffline(slice, to: buf)
+            XCTAssertEqual(status, .success, "\(track): offline render")
+            guard status == .success, buf.frameLength > 0, let data = buf.floatChannelData else { break }
+            for c in 0..<channels { got[c].append(contentsOf: UnsafeBufferPointer(start: data[c], count: Int(buf.frameLength))) }
+            audio.update(dt: Double(slice) / 44_100, track: track, musicVolume: 1, sfxVolume: 0)
         }
-        XCTAssertEqual(audio.player(track)?.queued, 2, "two passes stay queued until the main queue runs")
+
+        // Where playback started: the first loud stretch of the render lined up, to the sample, with the file's.
+        let loud: Float = 0.01
+        func firstLoud(_ s: [[Float]]) -> Int? { (0..<s[0].count).first { i in s.contains { abs($0[i]) > loud } } }
+        let refFirst = try XCTUnwrap(firstLoud(ref), "\(track): the file is silent")
+        let gotFirst = try XCTUnwrap(firstLoud(got), "\(track): the render is silent")
+        let stretch = ref.map { Array($0[refFirst..<min(total, refFirst + 4096)]) }
+        let (shift, shiftErr) = align(got, from: gotFirst - 64, stretch, shifts: 0..<129)
+        XCTAssertLessThan(shiftErr, 1e-3, "\(track): the render's first loud stretch is the file's (best match \(shiftErr))")
+        let start = gotFirst - 64 + shift - refFirst
+        XCTAssertGreaterThanOrEqual(start, 0, "\(track): playback started at +\(start)")
+        XCTAssertLessThan(start, Int(GameAudio.chunkFrames), "\(track): playback started late, at +\(start)")
+        guard start >= 0, start < Int(GameAudio.chunkFrames) else { return }
+        XCTAssertGreaterThan(got[0].count - start, total + Int(GameAudio.chunkFrames), "\(track): the render goes well past the loop point")
+        let before = got.map { $0[0..<start].map(\.magnitude).max() ?? 0 }.max() ?? 0
+        XCTAssertLessThan(before, 1e-3, "\(track): silence before playback starts")
+
+        // From there on, the file and the file again: every frame, the loop point included.
+        var worst: Float = 0
+        var firstBad = -1
+        for c in 0..<channels {
+            let g = got[c]
+            let w = ref[c]
+            for i in start..<g.count {
+                let d = abs(g[i] - w[(i - start) % total])
+                if d > worst { worst = d }
+                if d >= 1e-3 && (firstBad < 0 || i - start < firstBad) { firstBad = i - start }
+            }
+        }
+        XCTAssertLessThan(worst, 1e-3, "\(track): the render differs from the file by up to \(worst); first at frame \(firstBad % total) of \(total), " +
+                          "pass \(firstBad / total + 1) (playback started at +\(start))")
+        let p = try XCTUnwrap(audio.player(track))
+        XCTAssertGreaterThanOrEqual(p.passes, 1, "\(track): the reading went round the loop point")
+        XCTAssertGreaterThan(p.ahead, 0, "\(track): the queue is kept topped up")
     }
 
     func testTwoMusicTracksLoopWithNoGap() throws {
@@ -271,7 +302,7 @@ final class AudioTests: XCTestCase {
         let p = try XCTUnwrap(audio.player("title"), "the track playing is kept")
         XCTAssertFalse(p.node === oldNode, "a new player for it")
         XCTAssertTrue(p.node.engine === second)
-        XCTAssertEqual(p.queued, 2)
+        XCTAssertGreaterThan(p.ahead, 0, "its queue is filled again")
         audio.update(dt: 0.1, track: "title", musicVolume: 1, sfxVolume: 1)
         XCTAssertTrue(second.isRunning)
         XCTAssertTrue(p.node.isPlaying)

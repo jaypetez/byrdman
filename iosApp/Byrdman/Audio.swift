@@ -69,10 +69,12 @@ struct Crossfade {
 /// preloaded into memory and played on a small pool of player nodes (low latency), and music streamed from
 /// its file, each track looping with no gap and crossfading as on Android.
 ///
-/// Gapless: a track's file is scheduled twice, back to back, on its player node; as one pass is used up the
-/// next is scheduled behind the one playing, so two are always queued and the node goes from the last sample
-/// to the first with nothing in between. The music files are lossless CAF (scripts/convert-audio.sh): they
-/// hold exactly the Ogg's samples, with no encoder priming to make a gap at the loop point (#158).
+/// Gapless: a track is read from its file in chunks, each scheduled as a buffer behind the last on the track's
+/// player node, about two seconds ahead of what has been played (topped up every frame, [fill]). At the end of
+/// the file the next chunk starts again at its first frame, so the node goes from the last sample to the first
+/// with nothing in between: buffers scheduled back to back play back to back, to the sample. The music files
+/// are lossless CAF (scripts/convert-audio.sh): they hold exactly the Ogg's samples, with no encoder priming to
+/// make a gap at the loop point (#158).
 ///
 /// The audio session is `.ambient`: the silent switch mutes the game, and other apps' audio keeps playing.
 /// An interruption (a call, an alarm) pauses the game and the sound; the sound comes back after it. Called
@@ -115,22 +117,69 @@ final class GameAudio {
     /// Called when an interruption begins (a call): the game pauses its run.
     var onInterrupted: (() -> Void)?
 
-    /// One track's player: its file, scheduled pass after pass on its node.
+    /// One track's player: its file, read chunk after chunk onto its node, round and round.
     final class MusicPlayer {
         let node = AVAudioPlayerNode()
         let track: String
         let file: AVAudioFile
-        /// Passes scheduled and not yet used up.
-        var queued = 0
-        /// Passes used up (a loop point crossed each time but the first).
+        /// The file's next frame to read (back to 0 at its end).
+        var nextFrame: AVAudioFramePosition = 0
+        /// Frames scheduled on the node since it was last stopped.
+        var scheduled: Int64 = 0
+        /// Times the reading went round to the file's start (loop points scheduled).
         var passes = 0
-        /// Bumped when the node's queue is thrown away, so callbacks from before are ignored.
-        var generation = 0
+        /// Bumped when the node's queue is thrown away, so callbacks from before are ignored. Written on the
+        /// main thread only (under [lock], which the callbacks read it under).
+        private(set) var generation = 0
+        /// Frames the node has used up since it was last stopped, as its callbacks report them (they come on
+        /// the audio engine's own thread, so only this and [generation] are shared, under [lock]).
+        private let lock = NSLock()
+        private var consumedFrames: Int64 = 0
+        /// The most the node has been seen to play.
+        var played: Int64 = 0
         init(track: String, file: AVAudioFile) {
             self.track = track
             self.file = file
         }
+
+        func consumed(_ n: Int64, generation g: Int) {
+            lock.lock()
+            if g == generation { consumedFrames += n }
+            lock.unlock()
+        }
+
+        /// The queue was thrown away (the node stopped): count from nothing again.
+        func reset() {
+            lock.lock()
+            generation += 1
+            consumedFrames = 0
+            lock.unlock()
+            nextFrame = 0
+            scheduled = 0
+            played = 0
+        }
+
+        /// Frames the node has played so far: its own clock, or what its callbacks reported, whichever is further
+        /// (the callbacks come a whole chunk at a time, and may come late), never more than was scheduled (the
+        /// clock runs on through a starved queue).
+        func updatePlayed() {
+            lock.lock()
+            let c = consumedFrames
+            lock.unlock()
+            var t: Int64 = 0
+            if let nodeTime = node.lastRenderTime, let pt = node.playerTime(forNodeTime: nodeTime), pt.isSampleTimeValid {
+                t = max(0, pt.sampleTime)
+            }
+            played = min(scheduled, max(played, c, t))
+        }
+
+        /// Frames scheduled and not played yet.
+        var ahead: Int64 { scheduled - played }
     }
+
+    /// How far ahead of what has been played a track is kept scheduled, and its chunks' size (frames).
+    static let aheadFrames: Int64 = 88_200
+    static let chunkFrames: AVAudioFrameCount = 16_384
 
     static let maxEffects = 8
 
@@ -248,6 +297,7 @@ final class GameAudio {
             for v in fade.voices {
                 guard let p = music[v.track] else { continue }
                 p.node.volume = v.level * musicVolume
+                fill(p)
                 if !p.node.isPlaying { p.node.play() }
             }
         } else {
@@ -272,7 +322,7 @@ final class GameAudio {
             engine.attach(p.node)
             engine.connect(p.node, to: engine.mainMixerNode, format: p.file.processingFormat)
             p.node.volume = 0
-            queue(p)
+            fill(p)
             return p
         } catch {
             NSLog("byrdman-audio: can't open %@: %@", track, String(describing: error))
@@ -280,37 +330,49 @@ final class GameAudio {
         }
     }
 
-    /// Keeps two passes of [p]'s file queued on its node.
-    private func queue(_ p: MusicPlayer) {
-        let frames = AVAudioFrameCount(p.file.length)
-        guard frames > 0 else { return }
-        while p.queued < 2 {
-            p.queued += 1
-            let generation = p.generation
-            p.node.scheduleSegment(p.file, startingFrame: 0, frameCount: frames, at: nil,
-                                   completionCallbackType: .dataConsumed) { [weak self, weak p] _ in
-                DispatchQueue.main.async { [weak self, weak p] in
-                    guard let self = self, let p = p, p.generation == generation, self.music[p.track] === p else { return }
-                    p.queued -= 1
-                    p.passes += 1
-                    self.queue(p)
-                }
+    /// Tops [p]'s node up to [aheadFrames] past what it has played, a chunk at a time, wrapping round to the
+    /// file's start at its end. A chunk never spans the end, so the loop point lands between two buffers.
+    func fill(_ p: MusicPlayer) {
+        let length = p.file.length
+        guard length > 0 else { return }
+        p.updatePlayed()
+        while p.ahead < GameAudio.aheadFrames {
+            let n = AVAudioFrameCount(min(Int64(GameAudio.chunkFrames), length - p.nextFrame))
+            guard let buf = AVAudioPCMBuffer(pcmFormat: p.file.processingFormat, frameCapacity: n) else { return }
+            do {
+                // Reads follow on from each other: the file is only moved at the loop point (or when reopened).
+                if p.file.framePosition != p.nextFrame { p.file.framePosition = p.nextFrame }
+                try p.file.read(into: buf, frameCount: n)
+            } catch {
+                NSLog("byrdman-audio: can't read %@: %@", p.track, String(describing: error))
+                return
+            }
+            let got = Int64(buf.frameLength)
+            guard got > 0 else { return }
+            let g = p.generation
+            p.node.scheduleBuffer(buf, at: nil, options: [], completionCallbackType: .dataConsumed) { [weak p] _ in
+                p?.consumed(got, generation: g)
+            }
+            p.scheduled += got
+            p.nextFrame += got
+            if p.nextFrame >= length {
+                p.nextFrame = 0
+                p.passes += 1
             }
         }
     }
 
     /// Throws [p]'s queue away and starts it again from the top (after the engine was stopped under it).
     private func requeue(_ p: MusicPlayer) {
-        p.generation += 1
         p.node.stop()
-        p.queued = 0
-        queue(p)
+        p.reset()
+        fill(p)
     }
 
     private func close(_ track: String) {
         guard let p = music.removeValue(forKey: track) else { return }
-        p.generation += 1
         p.node.stop()
+        p.reset()
         engine.detach(p.node)
     }
 
@@ -405,7 +467,7 @@ final class GameAudio {
     /// After the media services reset: everything is made again on [newEngine] (a fresh one; tests give an
     /// offline one): the effect players, and each track playing, from its top, at the level it had.
     func rebuild(with newEngine: AVAudioEngine = AVAudioEngine()) {
-        for p in music.values { p.generation += 1 }
+        for p in music.values { p.reset() }
         let old = music
         music = [:]
         if engine.isRunning { engine.stop() }
@@ -416,7 +478,7 @@ final class GameAudio {
             engine.attach(fresh.node)
             engine.connect(fresh.node, to: engine.mainMixerNode, format: fresh.file.processingFormat)
             fresh.node.volume = p.node.volume
-            queue(fresh)
+            fill(fresh)
             music[track] = fresh
         }
         engine.prepare()
