@@ -166,9 +166,9 @@ class ShopE2ETest {
 
         // Saved to the file on disk, and still owned and on after closing and reopening.
         waitFor("shop items saved to ${prefsFile.name}", 5_000) {
-            prefsFile.exists() && prefsFile.readText().let {
+            storedText(prefsFile)?.let {
                 "skins=classic,bluebird;" in it && "hats=none,party;" in it && "skin=bluebird;" in it && "hat=party" in it && "v=${com.jaypetez.byrdman.ui.Progress.VERSION};" in it
-            }
+            } == true
         }
         scenario.close()
         // The stage may have paid a badge meanwhile (First Flight, for the old save's stars): the

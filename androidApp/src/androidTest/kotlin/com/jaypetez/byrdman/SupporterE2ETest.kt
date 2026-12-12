@@ -168,7 +168,7 @@ class SupporterE2ETest {
         tap("item:$id")
     }
 
-    private fun storedOwned() = packFile.isFile && packFile.readText().contains("name=\"${OneTimeProduct.KEY_OWNED}\" value=\"true\"")
+    private fun storedOwned() = storedText(packFile)?.contains("name=\"${OneTimeProduct.KEY_OWNED}\" value=\"true\"") == true
 
     @Test
     fun notOwned_theShopHidesThePack_andNothingElseOffersIt() {
@@ -222,7 +222,7 @@ class SupporterE2ETest {
         waitFor("owned", 3_000) { owned() }
         assertEquals(Outfit("starling", "propeller"), view.withMenu { it!!.progress.wardrobe.outfit })
         for ((tab, ids) in everySettingsTab()) assertFalse("no SUPPORT BYRDMAN on $tab", "set:support" in ids)
-        assertTrue(storedOwned())
+        waitFor("still stored in its own file", 3_000) { storedOwned() }
     }
 
     @Test

@@ -170,8 +170,8 @@ class FeatherE2ETest {
         waitFor("map", 3_000) { screen() is Screen.WorldMap }
         frame("feathers_map_after").recycle()
         assertEquals(3 to 0, view.cardFeathers("1-1"))
-        waitFor("saved to disk", 5_000) { prefsFile.isFile && "fe.1-1=31,31,0" in prefsFile.readText() }
-        assertTrue(prefsFile.readText().contains("v=${Progress.VERSION};"))
+        waitFor("saved to disk", 5_000) { storedText(prefsFile)?.contains("fe.1-1=31,31,0") == true }
+        waitFor("in the current format", 5_000) { storedText(prefsFile)?.contains("v=${Progress.VERSION};") == true }
         scenario.close()
         launch()
         assertEquals("after a relaunch", 3, progress { it.feathers.tierFor("1-1") })

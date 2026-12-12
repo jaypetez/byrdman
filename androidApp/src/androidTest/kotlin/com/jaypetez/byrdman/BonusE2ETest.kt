@@ -175,8 +175,9 @@ class BonusE2ETest {
         frame("bonus_results").recycle()
         assertEquals(r.coins, progress { it.bonus.best(1) })
         assertFalse("no stars for a bonus stage", progress { "1-B" in it.stars })
-        waitFor("saved to disk", 5_000) { prefsFile.isFile && "bn.1=${r.coins}" in prefsFile.readText() && ";bd.1=" in prefsFile.readText() }
-        assertTrue(prefsFile.readText().contains("v=${Progress.VERSION};") && Progress.VERSION >= 13)
+        waitFor("saved to disk", 5_000) { storedText(prefsFile)?.let { "bn.1=${r.coins}" in it && ";bd.1=" in it } == true }
+        waitFor("in the current format", 5_000) { storedText(prefsFile)?.contains("v=${Progress.VERSION};") == true }
+        assertTrue(Progress.VERSION >= 13)
 
         // Back on the map, the card shows the best.
         tap("continue")

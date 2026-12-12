@@ -120,7 +120,7 @@ class IronZenE2ETest {
 
         // On disk, in the version 5 format, and still there after a relaunch.
         waitFor("the badge saved to ${prefsFile.name}", 5_000) {
-            prefsFile.exists() && prefsFile.readText().let { ";iron=0-1;" in it && "v=${Progress.VERSION};" in it }
+            storedText(prefsFile)?.let { ";iron=0-1;" in it && "v=${Progress.VERSION};" in it } == true
         }
         tap("continue")
         waitFor("map", 3_000) { screen() is Screen.WorldMap }

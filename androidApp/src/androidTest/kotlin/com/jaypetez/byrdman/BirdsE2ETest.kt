@@ -148,7 +148,7 @@ class BirdsE2ETest {
 
         // Saved to the file on disk, and still owned and chosen after closing and reopening.
         waitFor("birds saved to ${prefsFile.name}", 5_000) {
-            prefsFile.exists() && prefsFile.readText().let { "birds=standard,hopper;bird=hopper" in it && "v=${com.jaypetez.byrdman.ui.Progress.VERSION};" in it }
+            storedText(prefsFile)?.let { "birds=standard,hopper;bird=hopper" in it && "v=${com.jaypetez.byrdman.ui.Progress.VERSION};" in it } == true
         }
         scenario.close()
         launch()
