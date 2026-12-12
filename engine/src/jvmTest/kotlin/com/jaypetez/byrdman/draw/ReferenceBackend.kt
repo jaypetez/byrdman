@@ -41,6 +41,32 @@ class ReferenceBackend(val width: Int, val height: Int) {
     private val tinted = HashMap<Pair<Int, Any>, BufferedImage>()
     private val plain = HashMap<Int, BufferedImage>()
 
+    /**
+     * Tests only (#16's contrast audit): called before each op is drawn, with the list, the op's index
+     * and where its numbers start in [DrawList.floats] and [DrawList.ints]. [shown] and [transform]
+     * then give what is already on screen and where the op's coordinates land.
+     */
+    var beforeOp: ((list: DrawList, k: Int, fi: Int, ii: Int) -> Unit)? = null
+
+    /** What the next op's coordinates are drawn through. */
+    val transform: AffineTransform get() = g.transform
+
+    /** The pixel at ([x], [y]) as the screen would show it if every open layer were closed now (opaque 0xRRGGBB over black). */
+    fun shown(x: Int, y: Int): Int {
+        var px = image.getRGB(x, y)
+        for (s in stack) {
+            val l = s.layer ?: continue
+            val top = l.image.getRGB(x, y)
+            val a = ((top ushr 24) and 0xFF) * l.alpha / 255.0 / 255.0
+            fun mix(sh: Int) = (((top shr sh) and 0xFF) * a + ((px shr sh) and 0xFF) * (1 - a)).toInt().coerceIn(0, 255)
+            px = (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
+        }
+        // Over black where nothing was drawn (the frame starts clear).
+        val a = ((px ushr 24) and 0xFF) / 255.0
+        fun flat(sh: Int) = (((px shr sh) and 0xFF) * a).toInt()
+        return (flat(16) shl 16) or (flat(8) shl 8) or flat(0)
+    }
+
     /** Clears the image to transparent black and replays [list] onto it. */
     fun replay(list: DrawList) {
         g.dispose()
@@ -53,7 +79,9 @@ class ReferenceBackend(val width: Int, val height: Int) {
         val n = list.ints
         var fi = 0
         var ii = 0
+        val hook = beforeOp
         for (k in 0 until list.opCount) {
+            hook?.invoke(list, k, fi, ii)
             when (val op = list.ops[k]) {
                 DrawList.SAVE -> save(null)
                 DrawList.RESTORE -> restore()

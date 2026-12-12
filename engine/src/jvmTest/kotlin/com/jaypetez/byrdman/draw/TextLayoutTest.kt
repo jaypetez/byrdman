@@ -484,6 +484,62 @@ class TextLayoutTest {
         assertEquals(emptyList(), bad)
     }
 
+    /**
+     * The smallest supported screen, 854 x 480 (#16), where the pixel font's 3 unit floor rounds up to 25 px
+     * and lines that fitted before wrap: on the screens #16 laid out for it (the Goals missions and stats,
+     * every world's bonus card, locked and open, the shop's power-ups, event and feathers tabs and the
+     * birds, each with its preview), at every TEXT SIZE, no two lines overlap or leave the screen, and each
+     * line stays in its card (a mission, a stat row, the bonus card, an item or bird card, the preview).
+     * Its own size list: other screens at 854 x 480 are #76.
+     */
+    @Test
+    fun theSmallestScreenStacksWrappedLines() {
+        val (w, h) = 854 to 480
+        val fw = w.toFloat()
+        val fh = h.toFloat()
+        val screens = listOf("goals missions", "goals stats", "map world 1 bonus open", "shop power-ups", "shop event", "shop feathers", "birds") +
+            (1..10).map { "map world $it" }
+        val bad = ArrayList<String>()
+        var shot = 0
+        for (t in TextSize.entries) {
+            val suffix = if (t == TextSize.NORMAL) "" else " (${t.name.lowercase()})"
+            for (e in com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t).filter { it.name.removeSuffix(suffix) in screens }) {
+                val m = e.open()
+                val name = e.name.removeSuffix(suffix)
+                val picker = name.startsWith("shop") || name == "birds"
+                fun shootIt(what: String) {
+                    val cards = when {
+                        name == "goals missions" -> GoalsLayout.cells("missions", fw, fh)
+                        name == "goals stats" -> GoalsLayout.cells("stats", fw, fh)
+                        else -> m.buttons(fw, fh).filter { b -> listOf("bonus:", "item:", "bird:").any { b.id.startsWith(it) } } +
+                            if (picker) listOf(com.jaypetez.byrdman.ui.ShopLayout.preview(fw, fh)) else emptyList()
+                    }.map(::rect)
+                    assertTrue(cards.isNotEmpty(), "$what: no cards")
+                    val s = shoot(what, t, w, h, cards) { r, c -> r.drawMenu(c, m) }
+                    assertTrue(s.boxes.isNotEmpty(), "$what drew text")
+                    bad += problems(s)
+                    shot++
+                }
+                if (!picker) {
+                    shootIt(name)
+                    continue
+                }
+                // #16 review: the preview shows what is selected, so each item (on every page of a paged shelf) and
+                // each bird is selected in turn (MEGA's and the rocket's blurbs wrap where the magnet's doesn't).
+                do {
+                    for (id in m.buttons(fw, fh).map { it.id }.filter { it.startsWith("item:") || it.startsWith("bird:") }) {
+                        m.press(id)
+                        shootIt("$name $id")
+                    }
+                    if (m.buttons(fw, fh).none { it.id == "shopPage" }) break
+                    m.press("shopPage")
+                } while ((m.screen as Screen.Shop).page != 0)
+            }
+        }
+        assertTrue(shot > screens.size * TextSize.entries.size, "screens shot: $shot")
+        assertEquals(emptyList(), bad)
+    }
+
     /** The Goals screens' sizes: a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
     private val goalsSizes = listOf(960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
 
