@@ -11,7 +11,7 @@ final class ControllerTests: XCTestCase {
     private var nanos: Int64 = 1_000_000_000
 
     override func setUp() {
-        game = IosGame(clock: MachClock())
+        game = IosGame(clock: MachClock(), store: nil)
     }
 
     /// [n] display refreshes at 60 Hz in an iPhone-sized landscape window, then the main queue's handlers.
