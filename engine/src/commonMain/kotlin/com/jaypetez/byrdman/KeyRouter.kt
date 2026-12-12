@@ -14,6 +14,8 @@ package com.jaypetez.byrdman
  * - Esc is back wherever the game takes back ([Host.wantsBack], as the predictive-back callback,
  *   #134); on the title it is left to the system.
  * - Auto-repeat (repeatCount > 0) does nothing new.
+ * - Jump is bound to several keys: a held jump lasts until the last jump key the game took lifts
+ *   (#68), so tapping one (or nudging the stick up) while holding another doesn't cut it short.
  *
  * Which key does what is the platform's ([actionFor]: `GameKeys` on Android, from its key codes);
  * what each does is decided here, the same on every platform (#29).
@@ -57,6 +59,15 @@ class KeyRouter(
     /** The game took the last Esc down (as back), so it takes its up too. */
     private var escTaken = false
 
+    /**
+     * The jump keys the game took (on a run or its countdown) that are still down (#68). A fixed
+     * array, so a key costs no allocation. [TouchInput.reset] forgets them (a pause forgets every
+     * held key), checked through [TouchInput.resets] when the next key arrives.
+     */
+    private val jumpKeys = IntArray(MAX_JUMP_KEYS)
+    private var jumpKeyCount = 0
+    private var jumpKeysResets = touch.resets
+
     /** Handles one key; true when the game used it (the activity then doesn't pass it on). */
     fun key(keyCode: Int, down: Boolean, repeatCount: Int = 0): Boolean {
         val action = actionFor(keyCode) ?: return false
@@ -77,18 +88,27 @@ class KeyRouter(
             }
             else -> Unit
         }
-        // A jump key lifting is always let go of, even off a run (a pause already forgot it).
-        if (!down && action == Action.JUMP) touch.onJumpKeyUp()
+        // The last jump key lifting is always let go of, even off a run (a pause already forgot it).
+        // One of several lifting is not (#68): the others still hold the jump.
+        if (!down && action == Action.JUMP) {
+            if (liftJumpKey(keyCode)) touch.onJumpKeyUp()
+        }
         return when (host.where()) {
             Where.MENUS, Where.PAUSED -> false
             Where.COUNTDOWN -> {
-                if (fresh && action == Action.JUMP) touch.onJumpKeyDuringCountdown()
+                if (fresh && action == Action.JUMP) {
+                    holdJumpKey(keyCode)
+                    touch.onJumpKeyDuringCountdown()
+                }
                 true
             }
             Where.PLAYING -> {
                 if (fresh) {
                     when (action) {
-                        Action.JUMP -> touch.onJumpKeyDown()
+                        Action.JUMP -> {
+                            holdJumpKey(keyCode)
+                            touch.onJumpKeyDown()
+                        }
                         Action.SLIDE -> touch.onSlideKey()
                         Action.THROW -> touch.onThrowKey()
                         Action.PAUSE, Action.BACK -> Unit
@@ -97,5 +117,37 @@ class KeyRouter(
                 true
             }
         }
+    }
+
+    /** Forgets the held jump keys if [touch] was reset since the last key: pausing forgot them (#68). */
+    private fun syncJumpKeys() {
+        val resets = touch.resets
+        if (resets != jumpKeysResets) {
+            jumpKeysResets = resets
+            jumpKeyCount = 0
+        }
+    }
+
+    private fun holdJumpKey(keyCode: Int) {
+        syncJumpKeys()
+        for (i in 0 until jumpKeyCount) if (jumpKeys[i] == keyCode) return
+        if (jumpKeyCount < MAX_JUMP_KEYS) jumpKeys[jumpKeyCount++] = keyCode
+    }
+
+    /** A jump key lifted; true when no jump key the game took is still down, so the jump lets go. */
+    private fun liftJumpKey(keyCode: Int): Boolean {
+        syncJumpKeys()
+        for (i in 0 until jumpKeyCount) {
+            if (jumpKeys[i] == keyCode) {
+                jumpKeys[i] = jumpKeys[--jumpKeyCount]
+                break
+            }
+        }
+        return jumpKeyCount == 0
+    }
+
+    private companion object {
+        /** More jump keys than any platform binds (Android has six). */
+        const val MAX_JUMP_KEYS = 8
     }
 }
