@@ -179,6 +179,7 @@ final class AudioTests: XCTestCase {
         let engine = AVAudioEngine()
         try engine.enableManualRenderingMode(.offline, format: file.processingFormat, maximumFrameCount: 4096)
         let audio = GameAudio(engine: engine, live: false)
+        audio.keepMusicLogs = true
         // A second's step: the fade in is over, the track is at full volume.
         audio.update(dt: 1, track: track, musicVolume: 1, sfxVolume: 0)
         XCTAssertEqual(audio.level(track), 1)
@@ -207,8 +208,20 @@ final class AudioTests: XCTestCase {
         let (shift, shiftErr) = align(got, from: gotFirst - 64, stretch, shifts: 0..<129)
         XCTAssertLessThan(shiftErr, 1e-3, "\(track): the render's first loud stretch is the file's (best match \(shiftErr))")
         let start = gotFirst - 64 + shift - refFirst
+        let p = try XCTUnwrap(audio.player(track))
+        /// The player's top-ups whose count was near rendered frame [frame], and anything odd in its reading.
+        func topUps(near frame: Int) -> String {
+            let chunk = Int(GameAudio.chunkFrames)
+            let lines = (p.log ?? []).filter { line in
+                guard line.hasPrefix("scheduled="), let r = line.range(of: "played=") else { return true }
+                let played = Int(line[r.upperBound...].prefix { $0.isNumber }) ?? -1
+                return played >= frame - 3 * chunk && played <= frame + chunk
+            }
+            return "first loud frame \(refFirst) in the file, \(gotFirst) in the render; top-ups near frame \(frame): " +
+                lines.prefix(40).joined(separator: " | ")
+        }
         XCTAssertGreaterThanOrEqual(start, 0, "\(track): playback started at +\(start)")
-        XCTAssertLessThan(start, Int(GameAudio.chunkFrames), "\(track): playback started late, at +\(start)")
+        XCTAssertLessThan(start, Int(GameAudio.chunkFrames), "\(track): playback started late, at +\(start); \(topUps(near: start))")
         guard start >= 0, start < Int(GameAudio.chunkFrames) else { return }
         XCTAssertGreaterThan(got[0].count - start, total + Int(GameAudio.chunkFrames), "\(track): the render goes well past the loop point")
         let before = got.map { $0[0..<start].map(\.magnitude).max() ?? 0 }.max() ?? 0
@@ -227,8 +240,7 @@ final class AudioTests: XCTestCase {
             }
         }
         XCTAssertLessThan(worst, 1e-3, "\(track): the render differs from the file by up to \(worst); first at frame \(firstBad % total) of \(total), " +
-                          "pass \(firstBad / total + 1) (playback started at +\(start))")
-        let p = try XCTUnwrap(audio.player(track))
+                          "pass \(firstBad / total + 1) (playback started at +\(start)); \(worst < 1e-3 ? "" : topUps(near: start + firstBad))")
         XCTAssertGreaterThanOrEqual(p.passes, 1, "\(track): the reading went round the loop point")
         XCTAssertGreaterThan(p.ahead, 0, "\(track): the queue is kept topped up")
     }
@@ -246,9 +258,10 @@ final class AudioTests: XCTestCase {
         let p = try XCTUnwrap(audio.player("title"))
         let slice: AVAudioFrameCount = 4096
         let buf = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: slice))
-        // The stall: three seconds rendered with no frame's top-up, so the queue (two seconds) runs dry.
+        // The stall: four seconds rendered with no frame's top-up, so the queue (two seconds, and the first
+        // frame's second counted as played) runs dry.
         var stalled = 0
-        while stalled < 3 * 44_100 {
+        while stalled < 4 * 44_100 {
             XCTAssertEqual(try engine.renderOffline(slice, to: buf), .success)
             stalled += Int(slice)
         }
@@ -263,10 +276,9 @@ final class AudioTests: XCTestCase {
                                  "after the stall the queue was topped up once, not by the stall's length (added \(added))")
     }
 
-    /// The play count's arithmetic, clock readings given by hand (an offline render gives them in one order
-    /// only): a stall is cut off at what was scheduled, and a clock reading that jumps ahead and back never
-    /// holds the count back. Holding it back left moon's queue empty for 196,608 frames on a CI iPad (#65): the
-    /// count waited on the callbacks, which lag an offline render.
+    /// The play count's arithmetic, readings given by hand (an offline render gives them in one order only): a
+    /// stall is cut off at what was scheduled, and no witness that lags or jumps back holds the count back while
+    /// another keeps up. A count held back leaves the queue empty, heard as a gap (moon's render on CI, #65).
     func testThePlayCountFollowsTheClocksStepsAndNeverWaitsOnTheCallbacks() {
         let chunk = Int64(GameAudio.chunkFrames)
         var stall = PlayCount()
@@ -293,6 +305,16 @@ final class AudioTests: XCTestCase {
         XCTAssertEqual(jump.played, 8 * chunk)
         jump.update(consumed: 8 * chunk, clock: 16_384, scheduled: 12 * chunk)
         XCTAssertEqual(jump.played, 8 * chunk + 4096)
+
+        // The callbacks held up and no clock: the frames' time keeps the count going.
+        var frames = PlayCount()
+        for _ in 0..<3 { frames.update(consumed: 0, clock: nil, elapsed: 4096, scheduled: 6 * chunk) }
+        XCTAssertEqual(frames.played, 3 * 4096, "the frames' time counts")
+        // A stall: the frames' time past what was scheduled is cut off there, as the clock's is.
+        frames.update(consumed: 0, clock: nil, elapsed: 4 * 44_100, scheduled: 6 * chunk)
+        XCTAssertEqual(frames.played, 6 * chunk)
+        frames.update(consumed: 0, clock: nil, elapsed: 4096, scheduled: 12 * chunk)
+        XCTAssertEqual(frames.played, 6 * chunk + 4096)
     }
     func testTwoMusicTracksLoopWithNoGap() throws {
         try checkLoopIsGapless("title")

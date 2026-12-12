@@ -65,22 +65,24 @@ struct Crossfade {
     func level(_ track: String) -> Float { voices.first(where: { $0.track == track })?.level ?? 0 }
 }
 
-/// How much of a music track's queue its player node has played (#36), from two witnesses: the node's clock
-/// (frames since `play()`) and its buffers' callbacks (a whole chunk at a time, and late). Never more than was
-/// scheduled. Only the clock's steps are counted, never its value: the clock runs on through a starved queue
-/// (a main thread stalled past [GameAudio.aheadFrames]), and a step past what was scheduled is cut off there,
-/// so one stall costs one top-up, not a queue grown by the stall's length. A reading that jumps ahead costs
-/// one top-up too, and one that jumps back is only a new place to count from: neither holds the count back,
-/// so the queue never waits on the callbacks with nothing in it. Pure, so the tests check it without sound.
+/// How much of a music track's queue its player node has played (#36), from three witnesses, the furthest
+/// one counting: the node's buffers' callbacks (a whole chunk at a time, and late: they come on the engine's
+/// own thread), the node's clock (frames since `play()`), and the time the game's frames say went by. Never
+/// more than was scheduled. A witness that lags (callbacks held up, a clock reading that is missing or jumps
+/// back) can't hold the count back while another keeps up, so the queue doesn't run dry waiting for it; one
+/// that runs ahead only costs a top-up early. Of the clock and the frames' time only the steps are counted,
+/// never the value: both run on through a starved queue (a main thread stalled past
+/// [GameAudio.aheadFrames]), and a step past what was scheduled is cut off there, so one stall costs one
+/// top-up, not a queue grown by the stall's length. Pure, so the tests check it without sound.
 struct PlayCount {
     private(set) var played: Int64 = 0
     /// The clock at the last reading (0 at `play()`).
     private var lastClock: Int64 = 0
 
-    /// A reading: the callbacks' total [consumed], the node's [clock] (nil: none to be had), and the frames
-    /// [scheduled] so far.
-    mutating func update(consumed: Int64, clock: Int64?, scheduled: Int64) {
-        var est = max(played, consumed)
+    /// A reading: the callbacks' total [consumed], the node's [clock] (nil: none to be had), the frames
+    /// [elapsed] in the game's time since the last reading, and the frames [scheduled] so far.
+    mutating func update(consumed: Int64, clock: Int64?, elapsed: Int64 = 0, scheduled: Int64) {
+        var est = max(played, consumed, played + max(0, elapsed))
         if let clock {
             let t = max(0, clock)
             if t > lastClock { est = max(est, played + (t - lastClock)) }
@@ -163,10 +165,12 @@ final class GameAudio {
         /// the audio engine's own thread, so only this and [generation] are shared, under [lock]).
         private let lock = NSLock()
         private var consumedFrames: Int64 = 0
-        /// What the node has played, as its clock and callbacks tell it.
+        /// What the node has played, as its callbacks, its clock and the frames' time tell it.
         private var count = PlayCount()
         /// The most the node has been seen to play.
         var played: Int64 { count.played }
+        /// Each top-up's reading and anything odd in the reading of the file, when kept (tests: [GameAudio.keepMusicLogs]).
+        var log: [String]?
         init(track: String, file: AVAudioFile) {
             self.track = track
             self.file = file
@@ -189,8 +193,8 @@ final class GameAudio {
             count = PlayCount()
         }
 
-        /// Frames the node has played so far ([PlayCount]).
-        func updatePlayed() {
+        /// Frames the node has played so far ([PlayCount]), [elapsed] frames of the game's time since the last top-up.
+        func updatePlayed(elapsed: Int64 = 0) {
             lock.lock()
             let c = consumedFrames
             lock.unlock()
@@ -202,7 +206,8 @@ final class GameAudio {
                let pt = node.playerTime(forNodeTime: nodeTime), pt.isSampleTimeValid {
                 clock = pt.sampleTime
             }
-            count.update(consumed: c, clock: clock, scheduled: scheduled)
+            count.update(consumed: c, clock: clock, elapsed: elapsed, scheduled: scheduled)
+            log?.append("scheduled=\(scheduled) played=\(played) consumed=\(c) clock=\(clock.map { String($0) } ?? "-") elapsed=\(elapsed)")
         }
 
         /// Frames scheduled and not played yet.
@@ -214,6 +219,9 @@ final class GameAudio {
     static let chunkFrames: AVAudioFrameCount = 16_384
 
     static let maxEffects = 8
+
+    /// Each music player keeps its [MusicPlayer.log] (tests).
+    var keepMusicLogs = false
 
     init(bundle: Bundle = .main, engine: AVAudioEngine = AVAudioEngine(), live: Bool = true) {
         self.bundle = bundle
@@ -329,7 +337,7 @@ final class GameAudio {
             for v in fade.voices {
                 guard let p = music[v.track] else { continue }
                 p.node.volume = v.level * musicVolume
-                fill(p)
+                fill(p, dt: dt)
                 if !p.node.isPlaying { p.node.play() }
             }
         } else {
@@ -351,6 +359,7 @@ final class GameAudio {
         guard let url = url(track: track) else { return nil }
         do {
             let p = MusicPlayer(track: track, file: try AVAudioFile(forReading: url))
+            if keepMusicLogs { p.log = [] }
             engine.attach(p.node)
             engine.connect(p.node, to: engine.mainMixerNode, format: p.file.processingFormat)
             p.node.volume = 0
@@ -361,12 +370,13 @@ final class GameAudio {
         }
     }
 
-    /// Tops [p]'s node up to [aheadFrames] past what it has played, a chunk at a time, wrapping round to the
-    /// file's start at its end. A chunk never spans the end, so the loop point lands between two buffers.
-    func fill(_ p: MusicPlayer) {
+    /// Tops [p]'s node up to [aheadFrames] past what it has played, [dt] seconds of the game's time after the
+    /// last top-up, a chunk at a time, wrapping round to the file's start at its end. A chunk never spans the
+    /// end, so the loop point lands between two buffers.
+    func fill(_ p: MusicPlayer, dt: Double = 0) {
         let length = p.file.length
         guard length > 0 else { return }
-        p.updatePlayed()
+        p.updatePlayed(elapsed: Int64((max(0, dt) * p.file.processingFormat.sampleRate).rounded()))
         while p.ahead < GameAudio.aheadFrames {
             let n = AVAudioFrameCount(min(Int64(GameAudio.chunkFrames), length - p.nextFrame))
             guard let buf = AVAudioPCMBuffer(pcmFormat: p.file.processingFormat, frameCapacity: n) else { return }
@@ -375,13 +385,17 @@ final class GameAudio {
                 if p.file.framePosition != p.nextFrame { p.file.framePosition = p.nextFrame }
                 try p.file.read(into: buf, frameCount: n)
             } catch {
+                // Tried again next frame, from the same place.
+                p.log?.append("read failed at \(p.nextFrame): \(error)")
                 return
             }
             let got = Int64(buf.frameLength)
             guard got > 0 else {
-                // The decoder ran out before the length the file gives (a packet table that overstates it):
-                // that is the end, so wrap now rather than stall with nothing queued.
-                if p.nextFrame == 0 { return }
+                // The decoder ran out before the length the file gives (a packet table that overstates it, by a
+                // packet or two): that is the end, so wrap now rather than stall with nothing queued. Nothing read
+                // further from the end is no end: tried again next frame, from the same place.
+                p.log?.append("nothing read at \(p.nextFrame) of \(length)")
+                if p.nextFrame == 0 || length - p.nextFrame > Int64(GameAudio.chunkFrames) { return }
                 p.nextFrame = 0
                 p.passes += 1
                 continue
