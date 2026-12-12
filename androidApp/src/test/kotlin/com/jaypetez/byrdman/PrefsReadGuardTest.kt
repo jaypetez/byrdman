@@ -30,6 +30,60 @@ class PrefsReadGuardTest {
     fun hits(text: String): List<String> =
         code(text).lines().filter { read.containsMatchIn(it) && allowed.none { a -> a in it } }.map { it.trim() }
 
+    /**
+     * The lines of [text] that negate a check built on `storedText` (#71, review of PR #72). Such a
+     * check defaults a missed read (null) to false, so `!check()` or `assertFalse(check())` passes on
+     * a read that found nothing. "Cleared" or "not saved" needs a real read: `?.contains(x) == false`.
+     * Derived checks are the functions whose body calls `storedText` or another derived check.
+     */
+    fun negatedHits(text: String): List<String> {
+        val c = code(text)
+        val funs = Regex("""\bfun\s+(\w+)\s*\(""").findAll(c).toList()
+        val bodies = funs.mapIndexed { i, m ->
+            m.groupValues[1] to c.substring(m.range.last + 1, if (i + 1 < funs.size) funs[i + 1].range.first else c.length)
+        }
+        fun call(name: String) = Regex("""\b$name\s*\(""")
+        val derived = mutableSetOf("storedText")
+        do {
+            val before = derived.size
+            for ((name, body) in bodies) if (name !in derived && derived.any { call(it).containsMatchIn(body) }) derived += name
+        } while (derived.size != before)
+        return c.lines().filter { line ->
+            derived.any { d ->
+                Regex("""!\s*\(?\s*(\w+\.)?$d\s*\(""").containsMatchIn(line) ||
+                    (call(d).containsMatchIn(line) && ("assertFalse(" in line || "!= true" in line))
+            }
+        }.map { it.trim() }
+    }
+
+    @Test
+    fun noDeviceTestNegatesACheckBuiltOnStoredText() {
+        val bad = ArrayList<String>()
+        for (f in dir("src/androidTest/kotlin", "androidApp/src/androidTest/kotlin").walk().filter { it.extension == "kt" }) {
+            if (f.name == "PrefsFiles.kt") continue
+            for (h in negatedHits(f.readText())) bad += "${f.name}: $h"
+        }
+        assertEquals("a missed read must not pass as 'not stored': read it, then check (#71)", emptyList<String>(), bad)
+    }
+
+    @Test
+    fun theNegationGuardCatchesANullReadPassingAsCleared() {
+        val owned = """
+            private fun storedOwned(): Boolean {
+                return storedText(unlockFile)?.contains("owned") == true
+            }
+            private fun storedCleared() = ownedOnDisk() == false
+        """
+        assertEquals(1, negatedHits("$owned\nwaitFor(\"cleared\", 3_000) { !storedOwned() }").size)
+        assertEquals(1, negatedHits("$owned\nassertFalse(storedOwned())").size)
+        assertEquals(1, negatedHits("""assertFalse("x", storedText(f)?.contains("a") == true)""").size)
+        assertEquals(1, negatedHits("""waitFor("x", 1) { storedText(f)?.contains("a") != true }""").size)
+        assertEquals(0, negatedHits("$owned\nwaitFor(\"cleared\", 3_000) { storedText(f)?.contains(\"owned\") == false }").size)
+        assertEquals(0, negatedHits("$owned\nwaitFor(\"owned\", 3_000) { storedOwned() }").size)
+        assertEquals(0, negatedHits("""waitFor("x", 1) { !unlocked() }""").size)
+        assertEquals(0, negatedHits("""storedText(f)?.let { "a" in it && "b" !in it } == true""").size)
+    }
+
     @Test
     fun deviceTestsReadPrefsFilesOnlyThroughStoredText() {
         val bad = ArrayList<String>()

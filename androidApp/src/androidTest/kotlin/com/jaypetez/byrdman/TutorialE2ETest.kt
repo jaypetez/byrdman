@@ -196,7 +196,10 @@ class TutorialE2ETest {
             tap("continue")
             waitFor("map", 3_000) { screen() is Screen.WorldMap }
         }
-        assertFalse("not saved as done either", storedText(prefsFile)?.contains("tutorialDone=1") == true)
+        // A real read of the file (freshInstall wrote it): one that missed it mid-rewrite proves nothing (#71).
+        var saved: String? = null
+        waitFor("${prefsFile.name} read", 5_000) { storedText(prefsFile)?.also { saved = it } != null }
+        assertFalse("not saved as done either: $saved", "tutorialDone=1" in saved!!)
     }
 
     @Test
