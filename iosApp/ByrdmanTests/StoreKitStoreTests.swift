@@ -31,7 +31,7 @@ final class StoreKitStoreTests: XCTestCase {
         stores = []
         if let session {
             try? await session.setSimulatedError(nil, forAPI: StoreKitPurchaseAPI())
-            _ = await leftovers()
+            if let left = await leftovers() { print("** \(name) left in StoreKit: \(left) **") }
             session.clearTransactions()
             session.resetToDefaultState()
         }
@@ -71,14 +71,23 @@ final class StoreKitStoreTests: XCTestCase {
     /// started, then vanished mid-test. Seen as: two checks answering PURCHASED and nothing, a new launch
     /// already OWNED so BUY opened no sheet, RESTORE finding nothing, a transaction never finished.
     /// A purchase that lands after the clear (an Ask to Buy approved late) is cleared again here.
+    /// Empty must be read twice in a row, 0.5 s apart: one empty read can be a moment before a late
+    /// purchase (or the rest of a half-applied clear) shows up.
     private func clearStoreKit() async throws {
         session.clearTransactions()
         var last: String?
+        var emptyReads = 0
         for poll in 0..<60 {
             guard let left = await leftovers() else {
-                if let last { print("** StoreKit showed an earlier test's transactions (\(last)) for \(poll * 500) ms after clearTransactions() **") }
-                return
+                emptyReads += 1
+                if emptyReads >= 2 {
+                    if let last { print("** StoreKit showed an earlier test's transactions (\(last)) for \((poll - 1) * 500) ms after clearTransactions() **") }
+                    return
+                }
+                try await Task.sleep(nanoseconds: 500_000_000)
+                continue
             }
+            emptyReads = 0
             last = left
             if poll % 4 == 3 { session.clearTransactions() }
             try await Task.sleep(nanoseconds: 500_000_000)
