@@ -67,28 +67,45 @@ struct Crossfade {
 
 /// How much of a music track's queue its player node has played (#36), from three witnesses, the furthest
 /// one counting: the node's buffers' callbacks (a whole chunk at a time, and late: they come on the engine's
-/// own thread), the node's clock (frames since `play()`), and the time the game's frames say went by. Never
-/// more than was scheduled. A witness that lags (callbacks held up, a clock reading that is missing or jumps
-/// back) can't hold the count back while another keeps up, so the queue doesn't run dry waiting for it; one
-/// that runs ahead only costs a top-up early. Of the clock and the frames' time only the steps are counted,
-/// never the value: both run on through a starved queue (a main thread stalled past
-/// [GameAudio.aheadFrames]), and a step past what was scheduled is cut off there, so one stall costs one
-/// top-up, not a queue grown by the stall's length. Pure, so the tests check it without sound.
+/// own thread), the node's clock (frames since `play()`), and the time the game's frames say went by (their
+/// total since the count began). Never more than was scheduled. Each witness is a running total compared as
+/// it stands, never summed step by step: the clock moves in render quanta (about 1024 frames) while a frame
+/// is about 735, so adding the larger of two steps every reading would count ahead of the music for good and
+/// grow the queue without end. A witness that lags (callbacks held up, a clock reading missing or set back)
+/// can't hold the count back while another keeps up, so the queue doesn't run dry waiting for it.
+///
+/// The clock and the frames' time both run on through a starved queue (a main thread stalled past
+/// [GameAudio.aheadFrames]): what either runs past what was scheduled is its silence, taken off it from
+/// then on, so one stall costs one top-up, not a queue grown by the stall's length. Pure, so the tests
+/// check it without sound.
 struct PlayCount {
     private(set) var played: Int64 = 0
-    /// The clock at the last reading (0 at `play()`).
-    private var lastClock: Int64 = 0
+    /// The frames' time since the count began.
+    private var elapsedTotal: Int64 = 0
+    /// Frames each of the clock and the frames' time ran past what was scheduled (the queue starved).
+    private var clockSilence: Int64 = 0
+    private var elapsedSilence: Int64 = 0
 
-    /// A reading: the callbacks' total [consumed], the node's [clock] (nil: none to be had), the frames
-    /// [elapsed] in the game's time since the last reading, and the frames [scheduled] so far.
+    /// A reading: the callbacks' total [consumed], the node's [clock] (frames since `play()`; nil: none to be
+    /// had), the frames [elapsed] in the game's time since the last reading, and the frames [scheduled] so far.
     mutating func update(consumed: Int64, clock: Int64?, elapsed: Int64 = 0, scheduled: Int64) {
-        var est = max(played, consumed, played + max(0, elapsed))
+        elapsedTotal += max(0, elapsed)
+        let byTime = PlayCount.heard(elapsedTotal, elapsedSilence, scheduled)
+        elapsedSilence = byTime.silence
+        var est = max(played, consumed, byTime.frames)
         if let clock {
-            let t = max(0, clock)
-            if t > lastClock { est = max(est, played + (t - lastClock)) }
-            lastClock = t
+            let byClock = PlayCount.heard(max(0, clock), clockSilence, scheduled)
+            clockSilence = byClock.silence
+            est = max(est, byClock.frames)
         }
         played = min(scheduled, est)
+    }
+
+    /// What a witness at [total] says was played, its [silence] so far off, and its silence now: what it ran
+    /// past [scheduled] is silence too.
+    private static func heard(_ total: Int64, _ silence: Int64, _ scheduled: Int64) -> (frames: Int64, silence: Int64) {
+        let s = total - silence > scheduled ? total - scheduled : silence
+        return (total - s, s)
     }
 }
 
@@ -222,6 +239,22 @@ final class GameAudio {
     static let chunkFrames: AVAudioFrameCount = 16_384
 
     static let maxEffects = 8
+
+    /// A read of the file at [nextFrame] (of [length]) got nothing: whether that is its end, so the reading
+    /// wraps to frame 0. The decoder may run out a packet or two before the length the file gives (a packet
+    /// table that overstates it); nothing read further from the end is no end, but a read to try again next
+    /// frame from the same place (wrapping would skip the rest of the track). At frame 0 there is nothing to
+    /// wrap to.
+    static func emptyReadIsTheEnd(at nextFrame: Int64, length: Int64) -> Bool {
+        nextFrame > 0 && length - nextFrame <= Int64(chunkFrames)
+    }
+
+    /// The wait before the engine is tried again, after a start that [started] or failed with [wait] before
+    /// it: back to a second on success; doubled on failure, up to [maxStartWait] (a start can block the main
+    /// thread, so a device with no audio route isn't asked every second for good).
+    static func nextStartWait(after wait: CFTimeInterval, started: Bool) -> CFTimeInterval {
+        started ? 1 : min(maxStartWait, wait * 2)
+    }
 
     /// Each music player keeps its [MusicPlayer.log] (tests).
     var keepMusicLogs = false
@@ -394,11 +427,8 @@ final class GameAudio {
             }
             let got = Int64(buf.frameLength)
             guard got > 0 else {
-                // The decoder ran out before the length the file gives (a packet table that overstates it, by a
-                // packet or two): that is the end, so wrap now rather than stall with nothing queued. Nothing read
-                // further from the end is no end: tried again next frame, from the same place.
                 p.log?.append("nothing read at \(p.nextFrame) of \(length)")
-                if p.nextFrame == 0 || length - p.nextFrame > Int64(GameAudio.chunkFrames) { return }
+                guard GameAudio.emptyReadIsTheEnd(at: p.nextFrame, length: length) else { return }
                 p.nextFrame = 0
                 p.passes += 1
                 continue
@@ -432,14 +462,26 @@ final class GameAudio {
 
     /// Activation of the audio session, off the main thread: it is synchronous and can take seconds (coming
     /// back from the background, on a busy simulator), and the game's frames wait for nothing. In order, on one
-    /// queue. The category is set at launch, on the main thread, before the engine first starts. Once it is
-    /// active, the next frame tries the engine again at once (a start tried before it may have failed).
+    /// queue. The category is set at launch, on the main thread, before the engine first starts. While an
+    /// activation is pending the engine isn't started (that would wait on the session, on the main thread);
+    /// the last one to finish starts it, on the main thread, the session up.
     private static let sessionQueue = DispatchQueue(label: "byrdman.audio-session", qos: .userInitiated)
 
+    /// Activations queued and not finished (main thread only).
+    private var activationsPending = 0
+
     private func activateSession() {
+        activationsPending += 1
         GameAudio.sessionQueue.async { [weak self] in
             try? AVAudioSession.sharedInstance().setActive(true)
-            DispatchQueue.main.async { self?.lastStartTry = -10 }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.activationsPending -= 1
+                guard self.activationsPending == 0 else { return }
+                self.lastStartTry = -10
+                // Started now if the frames want sound (they play the nodes); else the next frame that does.
+                if self.musicVolume > 0 || self.sfxVolume > 0, !self.suspended, !self.interrupted { self.ensureRunning() }
+            }
         }
     }
 
@@ -448,6 +490,7 @@ final class GameAudio {
     @discardableResult
     private func ensureRunning() -> Bool {
         if engine.isRunning { return true }
+        if activationsPending > 0 { return false }
         if live {
             let now = CACurrentMediaTime()
             if now - lastStartTry < startWait { return false }
@@ -455,12 +498,10 @@ final class GameAudio {
         }
         do {
             try engine.start()
-            startWait = 1
+            startWait = GameAudio.nextStartWait(after: startWait, started: true)
             return true
         } catch {
-            // No route (or none yet): a start can block the main thread, so a device without one isn't asked
-            // every second for good.
-            startWait = min(GameAudio.maxStartWait, startWait * 2)
+            startWait = GameAudio.nextStartWait(after: startWait, started: false)
             return false
         }
     }
@@ -479,8 +520,8 @@ final class GameAudio {
     /// never send one), and the engine it stopped starts again from the top of the track.
     func resume() {
         suspended = false
+        // Live, the activation's end starts the engine; offline (tests) nothing throttles a start.
         if live { activateSession() }
-        lastStartTry = -10
         if interrupted {
             interrupted = false
             restartAfterStop()

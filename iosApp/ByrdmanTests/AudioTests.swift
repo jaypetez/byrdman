@@ -277,45 +277,92 @@ final class AudioTests: XCTestCase {
     }
 
     /// The play count's arithmetic, readings given by hand (an offline render gives them in one order only): a
-    /// stall is cut off at what was scheduled, and no witness that lags or jumps back holds the count back while
-    /// another keeps up. A count held back leaves the queue empty, heard as a gap (moon's render on CI, #65).
-    func testThePlayCountFollowsTheClocksStepsAndNeverWaitsOnTheCallbacks() {
+    /// stall is cut off at what was scheduled, and no witness that lags or is set back holds the count back
+    /// while another keeps up. A count held back leaves the queue empty, heard as a gap (moon's render on CI, #65).
+    func testThePlayCountTakesTheFurthestWitnessAndCutsAStallOff() {
         let chunk = Int64(GameAudio.chunkFrames)
+        // The clock alone through a stall: three seconds with no top-up, the node played what it had, then nothing.
         var stall = PlayCount()
         stall.update(consumed: 0, clock: 0, scheduled: 6 * chunk)
         XCTAssertEqual(stall.played, 0)
-        // Three seconds with no top-up: the node played what it had, then nothing.
         stall.update(consumed: 0, clock: 132_300, scheduled: 6 * chunk)
         XCTAssertEqual(stall.played, 6 * chunk, "no more than was scheduled")
         // Topped up: the new buffers play from now on, and the count goes on from what was scheduled.
         stall.update(consumed: 0, clock: 132_300 + 4096, scheduled: 12 * chunk)
         XCTAssertEqual(stall.played, 6 * chunk + 4096, "the stall's silence isn't counted as played")
 
+        // A clock reading that jumps far ahead, then back: one top-up, and the frames' time carries the count on.
         var jump = PlayCount()
-        jump.update(consumed: 0, clock: 4096, scheduled: 6 * chunk)
+        jump.update(consumed: 0, clock: 4096, elapsed: 4096, scheduled: 6 * chunk)
         XCTAssertEqual(jump.played, 4096)
-        jump.update(consumed: 0, clock: 10_000_000, scheduled: 6 * chunk)
+        jump.update(consumed: 0, clock: 10_000_000, elapsed: 4096, scheduled: 6 * chunk)
         XCTAssertEqual(jump.played, 6 * chunk, "a jump ahead costs one top-up")
-        jump.update(consumed: 0, clock: 8192, scheduled: 12 * chunk)
-        XCTAssertEqual(jump.played, 6 * chunk, "a jump back is a new place to count from")
-        jump.update(consumed: 0, clock: 12_288, scheduled: 12 * chunk)
-        XCTAssertEqual(jump.played, 6 * chunk + 4096, "the clock's next step counts, not held back by the jump")
-        // No clock to be had: the callbacks count, and the clock goes on from its last reading.
+        jump.update(consumed: 0, clock: 8192, elapsed: 4096, scheduled: 12 * chunk)
+        XCTAssertEqual(jump.played, 6 * chunk, "the count never goes back")
+        for _ in 0..<22 { jump.update(consumed: 0, clock: nil, elapsed: 4096, scheduled: 12 * chunk) }
+        XCTAssertEqual(jump.played, 6 * chunk + 4096, "the frames' time goes on past it, the clock set back holding nothing up")
+        // The callbacks count too, when they are furthest.
         jump.update(consumed: 8 * chunk, clock: nil, scheduled: 12 * chunk)
         XCTAssertEqual(jump.played, 8 * chunk)
-        jump.update(consumed: 8 * chunk, clock: 16_384, scheduled: 12 * chunk)
-        XCTAssertEqual(jump.played, 8 * chunk + 4096)
 
-        // The callbacks held up and no clock: the frames' time keeps the count going.
+        // The frames' time alone through a stall: cut off at what was scheduled, as the clock is.
         var frames = PlayCount()
         for _ in 0..<3 { frames.update(consumed: 0, clock: nil, elapsed: 4096, scheduled: 6 * chunk) }
         XCTAssertEqual(frames.played, 3 * 4096, "the frames' time counts")
-        // A stall: the frames' time past what was scheduled is cut off there, as the clock's is.
         frames.update(consumed: 0, clock: nil, elapsed: 4 * 44_100, scheduled: 6 * chunk)
         XCTAssertEqual(frames.played, 6 * chunk)
         frames.update(consumed: 0, clock: nil, elapsed: 4096, scheduled: 12 * chunk)
         XCTAssertEqual(frames.played, 6 * chunk + 4096)
     }
+
+    /// The clock moves in render quanta (1024 frames) while a 60 Hz frame is 735: some frames see no step, some
+    /// a whole quantum. Topped up every frame as [GameAudio.fill] does, the count must stay within a quantum of
+    /// the frames' time: adding the larger of the two steps each frame counted about 28% ahead, and the queue
+    /// grew without end (review of #65).
+    func testThePlayCountDoesntRunAheadOfTheMusicWithAQuantizedClock() {
+        let quantum: Int64 = 1024
+        let frame: Int64 = 735
+        let clocks: [(String, (Int64) -> Int64)] = [
+            ("steps of 0 and 1024 in turn", { k in quantum * (k / 2) }),
+            ("the clock in whole quanta", { k in quantum * (frame * k / quantum) }),
+        ]
+        for (name, clock) in clocks {
+            var count = PlayCount()
+            var scheduled = Int64(6) * Int64(GameAudio.chunkFrames)
+            var worst: Int64 = 0
+            for k in Int64(1)...3600 {
+                count.update(consumed: 0, clock: clock(k), elapsed: frame, scheduled: scheduled)
+                while scheduled - count.played < GameAudio.aheadFrames { scheduled += Int64(GameAudio.chunkFrames) }
+                worst = max(worst, abs(count.played - k * frame))
+            }
+            XCTAssertLessThanOrEqual(worst, quantum, "\(name): the count strayed \(worst) frames from the frames' time")
+            XCTAssertLessThan(scheduled - count.played, GameAudio.aheadFrames + Int64(GameAudio.chunkFrames),
+                              "\(name): the queue stays its size")
+        }
+    }
+
+    func testOnlyAnEmptyReadNearTheFilesEndWrapsToItsStart() {
+        let length: Int64 = 1_690_857
+        let chunk = Int64(GameAudio.chunkFrames)
+        XCTAssertTrue(GameAudio.emptyReadIsTheEnd(at: length - 1024, length: length), "a packet table that overstates the length")
+        XCTAssertTrue(GameAudio.emptyReadIsTheEnd(at: length - chunk, length: length))
+        XCTAssertFalse(GameAudio.emptyReadIsTheEnd(at: length - chunk - 1, length: length), "mid-file: tried again, not wrapped")
+        XCTAssertFalse(GameAudio.emptyReadIsTheEnd(at: 81 * chunk, length: length), "mid-file: tried again, not wrapped")
+        XCTAssertFalse(GameAudio.emptyReadIsTheEnd(at: 0, length: length), "at the start: nothing to wrap to")
+        XCTAssertFalse(GameAudio.emptyReadIsTheEnd(at: 0, length: 1024), "a file shorter than a chunk, at its start")
+    }
+
+    func testAFailedEngineStartWaitsTwiceAsLongEachTimeUpToHalfAMinute() {
+        var wait: CFTimeInterval = 1
+        var waits: [CFTimeInterval] = []
+        for _ in 0..<7 {
+            wait = GameAudio.nextStartWait(after: wait, started: false)
+            waits.append(wait)
+        }
+        XCTAssertEqual(waits, [2, 4, 8, 16, 30, 30, 30])
+        XCTAssertEqual(GameAudio.nextStartWait(after: 30, started: true), 1, "a start that works: a second again")
+    }
+
     func testTwoMusicTracksLoopWithNoGap() throws {
         try checkLoopIsGapless("title")
         try checkLoopIsGapless("moon")
