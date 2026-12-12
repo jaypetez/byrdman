@@ -65,6 +65,31 @@ struct Crossfade {
     func level(_ track: String) -> Float { voices.first(where: { $0.track == track })?.level ?? 0 }
 }
 
+/// How much of a music track's queue its player node has played (#36), from two witnesses: the node's clock
+/// (frames since `play()`) and its buffers' callbacks (a whole chunk at a time, and late). Never more than was
+/// scheduled. Only the clock's steps are counted, never its value: the clock runs on through a starved queue
+/// (a main thread stalled past [GameAudio.aheadFrames]), and a step past what was scheduled is cut off there,
+/// so one stall costs one top-up, not a queue grown by the stall's length. A reading that jumps ahead costs
+/// one top-up too, and one that jumps back is only a new place to count from: neither holds the count back,
+/// so the queue never waits on the callbacks with nothing in it. Pure, so the tests check it without sound.
+struct PlayCount {
+    private(set) var played: Int64 = 0
+    /// The clock at the last reading (0 at `play()`).
+    private var lastClock: Int64 = 0
+
+    /// A reading: the callbacks' total [consumed], the node's [clock] (nil: none to be had), and the frames
+    /// [scheduled] so far.
+    mutating func update(consumed: Int64, clock: Int64?, scheduled: Int64) {
+        var est = max(played, consumed)
+        if let clock {
+            let t = max(0, clock)
+            if t > lastClock { est = max(est, played + (t - lastClock)) }
+            lastClock = t
+        }
+        played = min(scheduled, est)
+    }
+}
+
 /// The game's sound on iOS (#36), playing what the shared engine chose ([IosGame]'s cues and music): effects
 /// preloaded into memory and played on a small pool of player nodes (low latency), and music streamed from
 /// its file, each track looping with no gap and crossfading as on Android.
@@ -138,10 +163,10 @@ final class GameAudio {
         /// the audio engine's own thread, so only this and [generation] are shared, under [lock]).
         private let lock = NSLock()
         private var consumedFrames: Int64 = 0
+        /// What the node has played, as its clock and callbacks tell it.
+        private var count = PlayCount()
         /// The most the node has been seen to play.
-        var played: Int64 = 0
-        /// Frames the node's clock ran on with nothing queued (see [updatePlayed]).
-        var starved: Int64 = 0
+        var played: Int64 { count.played }
         init(track: String, file: AVAudioFile) {
             self.track = track
             self.file = file
@@ -161,29 +186,23 @@ final class GameAudio {
             lock.unlock()
             nextFrame = 0
             scheduled = 0
-            played = 0
-            starved = 0
+            count = PlayCount()
         }
 
-        /// Frames the node has played so far: its own clock, or what its callbacks reported, whichever is further
-        /// (the callbacks come a whole chunk at a time, and may come late), never more than was scheduled. The
-        /// clock runs on through a starved queue (a main thread stalled past [aheadFrames]): the frames it ran
-        /// with nothing queued are [starved], taken off it from then on, so one stall costs one top-up, not a
-        /// queue grown by the stall's length.
+        /// Frames the node has played so far ([PlayCount]).
         func updatePlayed() {
             lock.lock()
             let c = consumedFrames
             lock.unlock()
-            var t: Int64 = 0
+            var clock: Int64?
             // `playerTime(forNodeTime:)` raises (an Objective-C exception, not a Swift error) on a time with neither
             // a sample nor a host time, which `lastRenderTime` gives before the engine has rendered anything (an
             // offline engine not yet pulled, a node just attached): only a valid time is asked about.
             if let nodeTime = node.lastRenderTime, nodeTime.isSampleTimeValid || nodeTime.isHostTimeValid,
                let pt = node.playerTime(forNodeTime: nodeTime), pt.isSampleTimeValid {
-                t = max(0, pt.sampleTime)
+                clock = pt.sampleTime
             }
-            if t - starved > scheduled { starved = t - scheduled }
-            played = min(scheduled, max(played, c, t - starved))
+            count.update(consumed: c, clock: clock, scheduled: scheduled)
         }
 
         /// Frames scheduled and not played yet.

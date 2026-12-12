@@ -262,6 +262,38 @@ final class AudioTests: XCTestCase {
         XCTAssertLessThanOrEqual(added, GameAudio.aheadFrames + Int64(GameAudio.chunkFrames) + 10 * Int64(slice),
                                  "after the stall the queue was topped up once, not by the stall's length (added \(added))")
     }
+
+    /// The play count's arithmetic, clock readings given by hand (an offline render gives them in one order
+    /// only): a stall is cut off at what was scheduled, and a clock reading that jumps ahead and back never
+    /// holds the count back. Holding it back left moon's queue empty for 196,608 frames on a CI iPad (#65): the
+    /// count waited on the callbacks, which lag an offline render.
+    func testThePlayCountFollowsTheClocksStepsAndNeverWaitsOnTheCallbacks() {
+        let chunk = Int64(GameAudio.chunkFrames)
+        var stall = PlayCount()
+        stall.update(consumed: 0, clock: 0, scheduled: 6 * chunk)
+        XCTAssertEqual(stall.played, 0)
+        // Three seconds with no top-up: the node played what it had, then nothing.
+        stall.update(consumed: 0, clock: 132_300, scheduled: 6 * chunk)
+        XCTAssertEqual(stall.played, 6 * chunk, "no more than was scheduled")
+        // Topped up: the new buffers play from now on, and the count goes on from what was scheduled.
+        stall.update(consumed: 0, clock: 132_300 + 4096, scheduled: 12 * chunk)
+        XCTAssertEqual(stall.played, 6 * chunk + 4096, "the stall's silence isn't counted as played")
+
+        var jump = PlayCount()
+        jump.update(consumed: 0, clock: 4096, scheduled: 6 * chunk)
+        XCTAssertEqual(jump.played, 4096)
+        jump.update(consumed: 0, clock: 10_000_000, scheduled: 6 * chunk)
+        XCTAssertEqual(jump.played, 6 * chunk, "a jump ahead costs one top-up")
+        jump.update(consumed: 0, clock: 8192, scheduled: 12 * chunk)
+        XCTAssertEqual(jump.played, 6 * chunk, "a jump back is a new place to count from")
+        jump.update(consumed: 0, clock: 12_288, scheduled: 12 * chunk)
+        XCTAssertEqual(jump.played, 6 * chunk + 4096, "the clock's next step counts, not held back by the jump")
+        // No clock to be had: the callbacks count, and the clock goes on from its last reading.
+        jump.update(consumed: 8 * chunk, clock: nil, scheduled: 12 * chunk)
+        XCTAssertEqual(jump.played, 8 * chunk)
+        jump.update(consumed: 8 * chunk, clock: 16_384, scheduled: 12 * chunk)
+        XCTAssertEqual(jump.played, 8 * chunk + 4096)
+    }
     func testTwoMusicTracksLoopWithNoGap() throws {
         try checkLoopIsGapless("title")
         try checkLoopIsGapless("moon")
