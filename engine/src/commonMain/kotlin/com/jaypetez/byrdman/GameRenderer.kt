@@ -5442,12 +5442,13 @@ class GameRenderer(images: ImageLoader) {
             val bw = b.right - b.left
             val bcx = (b.left + b.right) / 2
             // The name clear of the tag under it; a name that wraps takes its rows upward and the bird moves up
-            // with it (#16: at 854 x 480 "QUICK DASHER" wrapped over its price). Single lines keep their baselines.
+            // with it (#16: at 854 x 480 "QUICK DASHER" wrapped over its price, and "BYRDMAN"'s rim touched PLAYING's).
+            // Where the old pitch clears the tag (a 1080-pixel screen), lines keep their baselines.
             val name = info.name.uppercase()
             val tagTop = b.bottom - 1.6f * u - PixelFont.lineHeight(menuSize(3f * u)) * 10 / 14
             val nameRows = fitText(c, name, bcx, 0f, bw - 2 * u, 3.2f * u, draw = false)
             val nameSize = fitSize
-            val nameLast = if (nameRows > 1) minOf(b.bottom - 5.5f * u, tagTop - PixelFont.scaleOf(nameSize)) else b.bottom - 5.5f * u
+            val nameLast = minOf(b.bottom - 5.5f * u, tagTop - PixelFont.scaleOf(nameSize))
             val nameFirst = wrapFirst(nameLast, nameRows, nameSize)
             val artBottom = nameFirst - 4.5f * u
             drawBird(c, outfit, "run1", bcx, artBottom, maxOf(0f, minOf(bw * 0.42f, 9.5f * u, artBottom - b.top - 1 * u)), bird)
