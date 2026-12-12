@@ -4205,34 +4205,52 @@ class GameRenderer(images: ImageLoader) {
 
     /**
      * Two lines of text, [first] (asked at [firstSize] in [firstColor]) over [second] ([secondSize],
-     * [secondColor]), centred as one block on [cy]: each takes as many rows as it wraps to, a row
-     * [TextFit.LINE_GAP] of its size, and the rows are spread to [pitch] when that leaves the block
-     * no taller than [room] high. Laid out at fixed baselines, two lines that both wrapped drew over
-     * each other, and a wrapped hint ran off its card (#16, the contrast audit at 854 x 480).
+     * [secondColor]), centred as one block on [cy] and kept within [room] high: each takes as many
+     * rows as it wraps to, a row [TextFit.LINE_GAP] of its size, and two single lines are spread to
+     * [pitch] apart when that fits. Laid out at fixed baselines, two lines that both wrapped drew
+     * over each other, and a wrapped hint ran off its card (#16, the contrast audit at 854 x 480).
+     * A block taller than [room] (a big TEXT SIZE over a wrapped line) shrinks what is above the
+     * [TextFit.MIN_UNITS] floor just enough to fit; at the floor it can shrink no further.
      */
     private fun fitBlock(
         c: Canvas, x: Float, cy: Float, width: Float, room: Float, pitch: Float,
         first: String, firstSize: Float, firstColor: Int, second: String, secondSize: Float, secondColor: Int,
         rimmed: Boolean = false,
     ) {
-        val rowsA = fitText(c, first, x, 0f, width, firstSize, draw = false)
-        val sizeA = fitSize
-        val rowsB = fitText(c, second, x, 0f, width, secondSize, draw = false)
-        val sizeB = fitSize
+        var rowsA = fitText(c, first, x, 0f, width, firstSize, draw = false)
+        var sizeA = fitSize
+        var rowsB = fitText(c, second, x, 0f, width, secondSize, draw = false)
+        var sizeB = fitSize
+        var tight = (rowsA * sizeA + rowsB * sizeB) * TextFit.LINE_GAP
+        var scaled = true
+        if (tight > room) {
+            // Height is linear in each size: the floor's share is fixed, the rest shrinks by k.
+            val min = TextFit.MIN_UNITS * height / 100f
+            val fixed = (rowsA + rowsB) * min * TextFit.LINE_GAP
+            val give = (rowsA * (sizeA - min) + rowsB * (sizeB - min)) * TextFit.LINE_GAP
+            val k = if (give > 0f) ((room - fixed) / give).coerceIn(0f, 1f) else 1f
+            val askA = min + (sizeA - min) * k
+            val askB = min + (sizeB - min) * k
+            scaled = false
+            rowsA = fitText(c, first, x, 0f, width, askA, scaled = false, draw = false)
+            sizeA = fitSize
+            rowsB = fitText(c, second, x, 0f, width, askB, scaled = false, draw = false)
+            sizeB = fitSize
+            tight = (rowsA * sizeA + rowsB * sizeB) * TextFit.LINE_GAP
+        }
         val rowA = sizeA * TextFit.LINE_GAP
         val rowB = sizeB * TextFit.LINE_GAP
-        val tight = rowsA * rowA + rowsB * rowB
-        // Single lines keep the spacing they always had; wrapped ones close up to rows.
-        val spread = if (rowsA == 1 && rowsB == 1 && pitch * 2 <= room) pitch * 2 else tight
+        // Single lines keep the spacing they always had (never closer than their rows); wrapped ones close up to rows.
+        val spread = if (rowsA == 1 && rowsB == 1 && pitch * 2 <= room) maxOf(pitch * 2, tight) else tight
         val stretch = spread / tight
         val top = cy - spread / 2
         // A line's baseline sits about 0.35 of its size below its middle.
         val midA = top + rowsA * rowA * stretch / 2
         val midB = top + rowsA * rowA * stretch + rowsB * rowB * stretch / 2
         text.color = firstColor
-        fitText(c, first, x, midA + sizeA * 0.35f, width, firstSize, rimmed)
+        fitText(c, first, x, midA + sizeA * 0.35f, width, if (scaled) firstSize else sizeA, rimmed, scaled)
         text.color = secondColor
-        fitText(c, second, x, midB + sizeB * 0.35f, width, secondSize, rimmed)
+        fitText(c, second, x, midB + sizeB * 0.35f, width, if (scaled) secondSize else sizeB, rimmed, scaled)
     }
 
     /** A wrapped line's fit, kept while its size and room stay the same. */
@@ -4621,8 +4639,10 @@ class GameRenderer(images: ImageLoader) {
             val sizeA = fitSize
             val rowsB = fitText(c, reach, cx, 0f, wide, 3.2f * u, draw = false)
             val sizeB = fitSize
-            single = rowsA == 1 && rowsB == 1
-            lift = maxOf(0f, (rowsA * sizeA + rowsB * sizeB) * TextFit.LINE_GAP - UPGRADE_DETAILS * u)
+            val tight = (rowsA * sizeA + rowsB * sizeB) * TextFit.LINE_GAP
+            // Two single lines no taller than their old 4 unit pitch keep their old baselines.
+            single = rowsA == 1 && rowsB == 1 && tight <= 8 * u
+            lift = maxOf(0f, tight - UPGRADE_DETAILS * u)
         }
         drawRing(c, ringOf(chosen), cx, p.top + 11 * u - lift / 2, 8 * u - lift / 2, 1f)
         text.textAlign = Paint.Align.CENTER

@@ -5,13 +5,14 @@ import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.ui.Cues
 import com.jaypetez.byrdman.ui.EveryScreen
 import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.TextSize
 import java.awt.geom.Rectangle2D
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
  * Text contrast on every menu screen (#16, Play's pre-launch accessibility check): each screen of
- * [EveryScreen] is drawn at the smallest supported size (854 x 480, hdpi) by the reference backend,
+ * [EveryScreen] is drawn at the smallest supported size (854 x 480, hdpi), at every TEXT SIZE, by the reference backend,
  * and before each piece of text is drawn the pixels under it are read. The text's colour over each
  * of them gives a WCAG 2 contrast ratio; the 10th percentile (the darkest tenth of the backdrop
  * behind a white word, not one stray pixel) must reach 4.5:1, or 3:1 for large text (WCAG's 14 pt
@@ -42,6 +43,8 @@ class MenuContrastTest {
         val m = entry.open()
         m.tick(30)
         val r = GameRenderer(JvmImages)
+        // As the host does (GameHost.applySettings): the menus' text at the player's TEXT SIZE.
+        r.textScale = m.settings.textSize.scale
         val c = Canvas()
         c.begin(w, h)
         val s = m.screen
@@ -111,12 +114,15 @@ class MenuContrastTest {
         return out
     }
 
-    private val all: List<Sample> by lazy { EveryScreen.all().flatMap { measure(it) } }
+    /** Every screen at every TEXT SIZE (#16 review: the layouts that wrap change with it). */
+    private val entries = TextSize.entries.flatMap { EveryScreen.all(textSize = it) }
+
+    private val all: List<Sample> by lazy { entries.flatMap { measure(it) } }
 
     @Test
     fun everyScreenIsMeasured() {
         val screens = all.map { it.screen }.toSet()
-        val missing = EveryScreen.all().map { it.name }.filter { it !in screens && it != "playing" }
+        val missing = entries.map { it.name }.filter { it !in screens && !it.startsWith("playing") }
         assertTrue(missing.isEmpty(), "no text measured on $missing")
         assertTrue(all.size > 300, "measured ${all.size}")
     }

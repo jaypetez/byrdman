@@ -42,16 +42,18 @@ ground decor (the later worlds have no ground decor).
   dark rim reads at 17.9:1).
 
 ## Contrast audit of every menu screen (#16, 2026-12-11)
-Done at `origin/main` 5a9567e. `MenuContrastTest` (engine, JVM) draws each of the 50 screens in
-`EveryScreen` (the title, every world's map, practice, pause, each kind of results, the ending,
-the glimpse, every settings, goals and shop tab, the birds, the licences, the grown-up check and
-the Full Flight panel) at the smallest supported screen, 854 x 480 at hdpi, with the reference
-backend. Before each piece of text is drawn it reads the pixels under it, and takes the text's
+Done at `origin/main` 5a9567e. `MenuContrastTest` (engine, JVM) draws each of the 53 screens in
+`EveryScreen` (the title, every world's map, a new player's map, a map with its bonus card open,
+practice, pause, each kind of results, the ending, the glimpse, every settings, goals and shop
+tab, the birds, the licences, the grown-up check, the Full Flight panel and the Supporter Pack's
+screen) at every TEXT SIZE (NORMAL, LARGE, LARGEST) at the smallest supported screen, 854 x 480 at
+hdpi, with the reference backend. Before each piece of text is drawn it reads the pixels under it, and takes the text's
 colour over each of them as a WCAG contrast ratio [S2]. The 10th percentile (the darkest tenth
 of what is behind the word, not one stray pixel) must reach 4.5:1, or 3:1 for large text (14 pt
 bold, 18.66 sp: the menu font is bold). Text over a dark rim is measured against the rim.
 
-On 5a9567e it measured 811 pieces of text; 19 were under. All are fixed:
+On 5a9567e, at NORMAL, it measured 811 pieces of text; 19 were under. All are fixed (with the
+review's added screens and sizes it now measures 2553, all at or over the line):
 
 | Screen | Text | Was | Now | Fix |
 | --- | --- | --- | --- | --- |
@@ -62,11 +64,15 @@ On 5a9567e it measured 811 pieces of text; 19 were under. All are fixed:
 | Shop power-ups | The magnet's "Lasts ..." and "Pulls coins from ..." lines, 10.2 sp | 1.00:1 | 11.4:1 | Both wrapped and drew over each other: laid out as one block under the pips; when the four lines don't fit, the ring, name, blurb and pips move up by what is over |
 
 The last two were layout faults the contrast check found: text over text, and text over a
-card's edge. The layouts use `FixedTextMeasurer` here (the golden frames' measure, and iOS's until
+card's edge. The title and hint (and the magnet's two lines) are one block: at LARGE and LARGEST
+TEXT SIZE a title over a wrapped hint is taller than the card, so the block shrinks what is above
+the 3 unit floor just enough to fit (`BonusCardLayoutTest`: every line inside the card on every
+world, locked and open, at every size). The magnet's panel moves its ring, name, blurb and pips up
+by what its wrapped lines need, the ring shrinking by half of it. The layouts use `FixedTextMeasurer` here (the golden frames' measure, and iOS's until
 #31); real fonts may wrap less, and the block layout is right either way.
 
 ## Touch targets on every screen (#16)
-The 48 dp checks of #147 (`AccessibilityTest`) now walk the same 50 screens, not 11. Every enabled
+The 48 dp checks of #147 (`AccessibilityTest`) now walk the same 53 screens, not 11. Every enabled
 button already took taps over at least 48 dp each way at 854 x 480 hdpi: nothing new to fix. The
 smallest drawn buttons there are BACK (18 x 12 units: 58 x 38 dp) and the world arrows; their
 touch targets grow to 48 dp ([`ui/TouchTargets`](../../engine/src/commonMain/kotlin/com/jaypetez/byrdman/ui/TouchTargets.kt)).

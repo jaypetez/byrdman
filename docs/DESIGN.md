@@ -1092,9 +1092,9 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
 - **Contrast (#147):** plain menu lines over the backdrop are drawn rimmed (results, daily, remix
   and bonus results, notes, credits thanks, badge text, star captions, the WEARING and PLAYING
   tags); greyed buttons are an opaque dark grey (white on it is over 4.5:1 on any sky). Every menu
-  screen's text is measured (#16, `MenuContrastTest`): 4.5:1, 3:1 for large text, at 854 x 480. A
-  card's lines that wrap are laid out as a block by how many lines they take, never over each
-  other or off the card.
+  screen's text is measured at every TEXT SIZE (#16, `MenuContrastTest`): 4.5:1, 3:1 for large
+  text, at 854 x 480. A card's lines that wrap are laid out as a block by how many lines they take,
+  never over each other or off the card; a block too tall for its card shrinks down to the floor.
 - **Touch targets (#147):** every enabled menu button takes taps over at least 48 dp each way
   (`ui/TouchTargets`); a tap beside a small button goes to the nearest one, a tap on a button always
   to that button, and a tap on a greyed button still gives its hint. The drawing is unchanged.
