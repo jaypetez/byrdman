@@ -506,20 +506,37 @@ class TextLayoutTest {
             for (e in com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t).filter { it.name.removeSuffix(suffix) in screens }) {
                 val m = e.open()
                 val name = e.name.removeSuffix(suffix)
-                val cards = when {
-                    name == "goals missions" -> GoalsLayout.cells("missions", fw, fh)
-                    name == "goals stats" -> GoalsLayout.cells("stats", fw, fh)
-                    else -> m.buttons(fw, fh).filter { b -> listOf("bonus:", "item:", "bird:").any { b.id.startsWith(it) } } +
-                        if (name.startsWith("shop") || name == "birds") listOf(com.jaypetez.byrdman.ui.ShopLayout.preview(fw, fh)) else emptyList()
-                }.map(::rect)
-                assertTrue(cards.isNotEmpty(), "$name: no cards")
-                val s = shoot(name, t, w, h, cards) { r, c -> r.drawMenu(c, m) }
-                assertTrue(s.boxes.isNotEmpty(), "$name drew text")
-                bad += problems(s)
-                shot++
+                val picker = name.startsWith("shop") || name == "birds"
+                fun shootIt(what: String) {
+                    val cards = when {
+                        name == "goals missions" -> GoalsLayout.cells("missions", fw, fh)
+                        name == "goals stats" -> GoalsLayout.cells("stats", fw, fh)
+                        else -> m.buttons(fw, fh).filter { b -> listOf("bonus:", "item:", "bird:").any { b.id.startsWith(it) } } +
+                            if (picker) listOf(com.jaypetez.byrdman.ui.ShopLayout.preview(fw, fh)) else emptyList()
+                    }.map(::rect)
+                    assertTrue(cards.isNotEmpty(), "$what: no cards")
+                    val s = shoot(what, t, w, h, cards) { r, c -> r.drawMenu(c, m) }
+                    assertTrue(s.boxes.isNotEmpty(), "$what drew text")
+                    bad += problems(s)
+                    shot++
+                }
+                if (!picker) {
+                    shootIt(name)
+                    continue
+                }
+                // #16 review: the preview shows what is selected, so each item (on every page of a paged shelf) and
+                // each bird is selected in turn (MEGA's and the rocket's blurbs wrap where the magnet's doesn't).
+                do {
+                    for (id in m.buttons(fw, fh).map { it.id }.filter { it.startsWith("item:") || it.startsWith("bird:") }) {
+                        m.press(id)
+                        shootIt("$name $id")
+                    }
+                    if (m.buttons(fw, fh).none { it.id == "shopPage" }) break
+                    m.press("shopPage")
+                } while ((m.screen as Screen.Shop).page != 0)
             }
         }
-        assertEquals(screens.size * TextSize.entries.size, shot, "screens shot")
+        assertTrue(shot > screens.size * TextSize.entries.size, "screens shot: $shot")
         assertEquals(emptyList(), bad)
     }
 

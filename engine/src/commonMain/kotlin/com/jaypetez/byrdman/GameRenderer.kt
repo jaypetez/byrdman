@@ -5249,17 +5249,42 @@ class GameRenderer(images: ImageLoader) {
             single = rowsA == 1 && rowsB == 1 && tight <= 8 * u
             lift = maxOf(0f, tight - UPGRADE_DETAILS * u)
         }
-        drawRing(c, ringOf(chosen), cx, p.top + 11 * u - lift / 2, 8 * u - lift / 2, 1f)
         text.textAlign = Paint.Align.CENTER
-        fitText(c, chosen.label.uppercase(), cx, p.top + 24 * u - lift, room, 4.6f * u)
-        fitText(c, chosen.blurb, cx, p.top + 28.5f * u - lift, room, 3.2f * u)
-        levelPips(c, level, cx, p.top + 32.5f * u - lift, 2.6f * u)
+        // Every power-up's lines from the details up (#16: at 854 x 480 the floor wrapped MEGA's and the
+        // rocket's blurb and "Lasts ..." line, and at fixed baselines they drew over the name and the pips).
+        // The details' line wraps downward to the card's foot; the pips, blurb and name sit at their old
+        // places or higher, just clear of what is under them, and the ring's foot moves up with the name
+        // (it shrinks, its top staying put). Where the old pitch already clears (720 pixels and up), nothing moves.
+        var pipsY = p.top + 32.5f * u - lift
+        var lineRows = 1
+        var lineSize = 0f
+        var lineFirst = p.top + 37.5f * u
+        if (reach == null) {
+            lineRows = fitText(c, line, cx, 0f, room, 3.2f * u, draw = false)
+            lineSize = fitSize
+            val maxLast = p.bottom - 1 * u - (PixelFont.DESCENT + 1) * PixelFont.scaleOf(lineSize)
+            val last = lineFirst + (lineRows - 1) * lineSize * TextFit.LINE_GAP
+            if (last > maxLast) lineFirst -= last - maxLast
+            pipsY = minOf(pipsY, lineFirst - (PixelFont.CAP + 1 + 1) * PixelFont.scaleOf(lineSize) - 1.3f * u)
+        }
+        val blurbRows = fitText(c, chosen.blurb, cx, 0f, room, 3.2f * u, draw = false)
+        val blurbSize = fitSize
+        val blurbLast = minOf(p.top + 28.5f * u - lift, pipsY - 1.3f * u - (PixelFont.DESCENT + 1 + 1) * PixelFont.scaleOf(blurbSize))
+        val label = chosen.label.uppercase()
+        val nameRows = fitText(c, label, cx, 0f, room, 4.6f * u, draw = false)
+        val nameSize = fitSize
+        val nameLast = clearAbove(p.top + 24 * u - lift, nameSize, wrapFirst(blurbLast, blurbRows, blurbSize), blurbSize)
+        val shift = (p.top + 24 * u - lift) - wrapFirst(nameLast, nameRows, nameSize)
+        drawRing(c, ringOf(chosen), cx, p.top + 11 * u - lift / 2 - shift / 2, maxOf(0f, 8 * u - lift / 2 - shift / 2), 1f)
+        fitText(c, label, cx, wrapCentre(nameLast, nameRows, nameSize), room, 4.6f * u)
+        fitText(c, chosen.blurb, cx, wrapCentre(blurbLast, blurbRows, blurbSize), room, 3.2f * u)
+        levelPips(c, level, cx, pipsY, 2.6f * u)
         if (reach != null) {
             // Single lines keep their old baselines (37.5 and 41.5); wrapped ones fill the room under the pips.
             val cy = if (single) p.top + 38.4f * u else p.top + (34.5f + UPGRADE_DETAILS / 2) * u - lift / 2
             fitBlock(c, cx, cy, wide, UPGRADE_DETAILS * u + lift, 4f * u, line, 3.2f * u, Color.WHITE, reach, 3.2f * u, Color.WHITE)
         } else {
-            fitText(c, line, cx, p.top + 37.5f * u, room, 3.2f * u)
+            fitText(c, line, cx, lineFirst + (lineRows - 1) * lineSize * TextFit.LINE_GAP / 2, room, 3.2f * u)
         }
         for (b in ShopLayout.items(s.tab, w, height)) {
             val up = Upgrade.of(b.id.removePrefix("item:")) ?: continue
