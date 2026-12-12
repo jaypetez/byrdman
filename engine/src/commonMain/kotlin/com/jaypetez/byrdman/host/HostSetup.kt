@@ -20,8 +20,8 @@ import kotlinx.datetime.LocalDate
  *   backed up with the device).
  * - [gate]: the grown-up check's misses, wait and unanswered question (#235, #263), never backed up, so a
  *   restored device starts with no wait (iOS: a file marked isExcludedFromBackup).
- * - [unlock]: Full Flight's stored unlock, never backed up (iOS: a file marked isExcludedFromBackup). The
- *   App Store check that keeps it honest is #35; until then the stored flag is all there is.
+ * - [unlock]: Full Flight's stored unlock, never backed up (iOS: a file marked isExcludedFromBackup), kept
+ *   honest by the store's check on every launch and resume ([HostBilling], #35).
  * - [bootMs]: a clock in milliseconds since the device started, counting sleep (Android's
  *   `elapsedRealtime`; iOS: `mach_continuous_time`): the gate's wait can't be skipped by changing the date.
  */

@@ -4,6 +4,9 @@ package com.jaypetez.byrdman.ios
 
 import com.jaypetez.byrdman.audio.SoundMap
 import com.jaypetez.byrdman.audio.Track
+import com.jaypetez.byrdman.billing.KeyValue
+import com.jaypetez.byrdman.billing.Store
+import com.jaypetez.byrdman.billing.StoreBrand
 import com.jaypetez.byrdman.draw.Canvas
 import com.jaypetez.byrdman.draw.Color
 import com.jaypetez.byrdman.draw.DrawPlatform
@@ -13,8 +16,10 @@ import com.jaypetez.byrdman.draw.gpu.GoldenDiff
 import com.jaypetez.byrdman.draw.gpu.GpuAtlas
 import com.jaypetez.byrdman.draw.gpu.GpuBuilder
 import com.jaypetez.byrdman.host.GameHost
+import com.jaypetez.byrdman.host.HostBilling
 import com.jaypetez.byrdman.host.HostSaves
 import com.jaypetez.byrdman.host.HostSetup
+import com.jaypetez.byrdman.host.KeyValueText
 import com.jaypetez.byrdman.ui.Button
 import com.jaypetez.byrdman.ui.Licences
 import com.jaypetez.byrdman.ui.Screen
@@ -88,23 +93,39 @@ class IosFrame internal constructor(internal val builder: GpuBuilder) {
 /**
  * The game for the iOS app (#33): a [GameHost] with the app's saves, pictures and clock, and the frame
  * it draws turned into GPU work ([gpu], by [step]). Called from the main thread only.
+ *
+ * [store] is the app's StoreKit 2 store (#35, the Swift `StoreKitStore`): Full Flight is bought, restored
+ * and re-checked through it ([HostBilling]), on launch and every time the app comes back
+ * ([enteredForeground]). Null (the unit tests' host app, whose tests run stores of their own) leaves the
+ * stored unlock as it is, unchecked.
  */
-class IosGame(private val clock: BootClock) {
+class IosGame(private val clock: BootClock, store: Store?) {
     private val atlas = GpuAtlas()
     private val builder = GpuBuilder(atlas)
     val gpu = IosFrame(builder)
     private val host: GameHost
+    private val billing: HostBilling?
 
     init {
         DrawPlatform.release = { atlas.release(it) }
+        // Every line about buying names the App Store and the Apple Account, never Google Play (#35).
+        StoreBrand.current = StoreBrand.APP_STORE
         if (Testing.resetRequested) Testing.resetSaves()
+        val unlock = BackupExcludedFiles.open(UNLOCK_FILE)
         host = HostSetup.create(
             IosImages,
-            HostSaves(DefaultsKeyValue(), BackupExcludedFiles.open(GATE_FILE), BackupExcludedFiles.open(UNLOCK_FILE)) { clock.nanos() / 1_000_000L },
+            HostSaves(DefaultsKeyValue(), BackupExcludedFiles.open(GATE_FILE), unlock) { clock.nanos() / 1_000_000L },
             nanoTime = { clock.nanos() },
             licences = { IosImages.text(Licences.ASSET) },
         )
         host.onLink = { url -> NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null) } }
+        billing = store?.let { HostBilling(it, unlock, host) }
+        billing?.start()
+    }
+
+    /** The app came back to the foreground: Full Flight is checked with the App Store again (#35). */
+    fun enteredForeground() {
+        billing?.resumed()
     }
 
     /** The smallest window the app allows, in points (the scene's sizeRestrictions). */
@@ -257,7 +278,23 @@ object Testing {
         for (k in listOf(HostSetup.KEY_PROGRESS, HostSetup.KEY_SETTINGS, HostSetup.KEY_BOSS_PAYWALL)) d.removeObjectForKey(k)
         BackupExcludedFiles.delete(IosGame.GATE_FILE)
         BackupExcludedFiles.delete(IosGame.UNLOCK_FILE)
+        BackupExcludedFiles.delete(IosFiles.STORE_PENDING)
     }
+}
+
+/**
+ * Small key-value files for the Swift side (#35): the StoreKit store keeps its Ask to Buy marks in one,
+ * left out of backup like the unlock itself; tests get one in memory.
+ */
+object IosFiles {
+    /** The StoreKit store's file: which purchases wait for a grown-up's approval, since when. */
+    const val STORE_PENDING = "storekit_pending"
+
+    /** File [name] in Application Support, marked isExcludedFromBackup. */
+    fun open(name: String): KeyValue = BackupExcludedFiles.open(name)
+
+    /** One in memory only (tests: a fresh install's empty file, kept across a pretend relaunch). */
+    fun memory(): KeyValue = KeyValueText(null) { true }
 }
 
 /**
@@ -275,10 +312,20 @@ class IosGoldens {
     fun width(i: Int): Int = GoldenScenes.all[i].width
     fun height(i: Int): Int = GoldenScenes.all[i].height
 
-    /** Builds scene [i]; with [extraRect], one 10 × 10 magenta square more (the comparison must catch it). */
+    /**
+     * Builds scene [i]; with [extraRect], one 10 × 10 magenta square more (the comparison must catch it).
+     * Recorded with Google Play's lines, as the JVM's goldens were ([StoreBrand], #35): the comparison is
+     * of the renderers, not of the store's name.
+     */
     fun build(i: Int, extraRect: Boolean) {
         val s = GoldenScenes.all[i]
-        val canvas: Canvas = GoldenScenes.record(s, IosImages)
+        val brand = StoreBrand.current
+        StoreBrand.current = StoreBrand.PLAY
+        val canvas: Canvas = try {
+            GoldenScenes.record(s, IosImages)
+        } finally {
+            StoreBrand.current = brand
+        }
         if (extraRect) canvas.drawRect(100f, 100f, 110f, 110f, Paint().apply { color = Color.MAGENTA })
         builder.build(canvas.list)
     }

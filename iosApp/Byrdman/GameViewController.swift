@@ -106,8 +106,19 @@ final class GameViewController: UIViewController {
         #if TEST_HOOKS
         if ProcessInfo.processInfo.arguments.contains("-resetSaves") { Testing.shared.resetRequested = true }
         #endif
-        game = IosGame(clock: MachClock())
+        game = IosGame(clock: MachClock(), store: GameViewController.makeStore())
         super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Full Flight's store (#35): StoreKit 2, with its Ask to Buy marks in a file left out of backup.
+    /// None in the unit tests' host app: its tests run StoreKit test sessions with stores of their own,
+    /// and a second store listening there would finish their transactions.
+    static func makeStore() -> ByrdmanEngine.Store? {
+        #if TEST_HOOKS
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return nil }
+        #endif
+        return StoreKitStore(productIds: [FullFlight.Companion.shared.PRODUCT_ID],
+                             marks: IosFiles.shared.open(name: IosFiles.shared.STORE_PENDING))
     }
 
     required init?(coder: NSCoder) { fatalError("not from a storyboard") }
@@ -292,6 +303,11 @@ final class GameViewController: UIViewController {
         game.enteredBackground()
         link?.isPaused = true
         audio?.suspend()
+    }
+
+    /// Back from the background: Full Flight is checked with the App Store again (#35), as Android checks on resume.
+    func enteredForeground() {
+        game.enteredForeground()
     }
 
     // MARK: - Test hooks

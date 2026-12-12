@@ -76,6 +76,10 @@ targets:
       - path: ../androidApp/src/main/assets/audio
         type: folder
         buildPhase: resources
+      # The local StoreKit configuration (#35): Full Flight for StoreKitTest's sessions. Test bundle
+      # only: the app ships without it and asks the App Store.
+      - path: StoreKit/Byrdman.storekit
+        buildPhase: resources
     dependencies:
       - target: Byrdman
     settings:
@@ -115,5 +119,7 @@ schemes:
         - ByrdmanUITests
     run:
       config: Debug
+      # Run from Xcode: Full Flight from the local configuration, no App Store Connect needed (#35).
+      storeKitConfiguration: StoreKit/Byrdman.storekit
     archive:
       config: Release
