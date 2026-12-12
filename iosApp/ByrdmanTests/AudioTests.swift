@@ -226,6 +226,74 @@ final class AudioTests: XCTestCase {
         XCTAssertEqual(audio.effectsPlayed, 0, "no effect in the background")
     }
 
+    // MARK: - Interruptions, resets, missing files (review of #65)
+
+    func testAnInterruptionWithNoEndIsOverWhenTheAppComesBack() throws {
+        let engine = try offlineEngine()
+        let audio = GameAudio(engine: engine, live: false)
+        audio.update(dt: 1, track: "title", musicVolume: 1, sfxVolume: 1)
+        audio.interruptionBegan()
+        XCTAssertTrue(audio.interrupted)
+        audio.play("jump")
+        XCTAssertEqual(audio.effectsPlayed, 0, "silent during the interruption")
+        // No .ended ever comes (an alarm, Siri, an app suspended mid-interruption): the app goes away and back.
+        audio.suspend()
+        audio.resume()
+        XCTAssertFalse(audio.interrupted)
+        audio.update(dt: 0.1, track: "title", musicVolume: 1, sfxVolume: 1)
+        audio.play("jump")
+        XCTAssertEqual(audio.effectsPlayed, 1, "effects are heard again")
+        XCTAssertEqual(audio.player("title")?.node.isPlaying, true, "the music plays again")
+    }
+
+    func testOnlyARealInterruptionSilencesTheGame() throws {
+        let audio = GameAudio(engine: try offlineEngine(), live: false)
+        let type = AVAudioSessionInterruptionTypeKey
+        // iOS 14.5+: a .began only because the app was suspended. No .ended follows it: ignored.
+        audio.interruption([type: AVAudioSession.InterruptionType.began.rawValue,
+                            AVAudioSessionInterruptionReasonKey: AVAudioSession.InterruptionReason.appWasSuspended.rawValue])
+        XCTAssertFalse(audio.interrupted)
+        audio.interruption([type: AVAudioSession.InterruptionType.began.rawValue])
+        XCTAssertTrue(audio.interrupted, "a call")
+        audio.interruption([type: AVAudioSession.InterruptionType.ended.rawValue])
+        XCTAssertFalse(audio.interrupted, "the call ended")
+    }
+
+    func testAfterAMediaServicesResetEverythingIsMadeAgainOnANewEngine() throws {
+        let first = try offlineEngine()
+        let audio = GameAudio(engine: first, live: false)
+        audio.update(dt: 1, track: "title", musicVolume: 1, sfxVolume: 1)
+        let oldNode = try XCTUnwrap(audio.player("title")?.node)
+        let second = try offlineEngine()
+        audio.rebuild(with: second)
+        XCTAssertTrue(audio.engine === second, "a new engine")
+        XCTAssertTrue(audio.effectsOnEngine, "the effect players are on the new engine")
+        let p = try XCTUnwrap(audio.player("title"), "the track playing is kept")
+        XCTAssertFalse(p.node === oldNode, "a new player for it")
+        XCTAssertTrue(p.node.engine === second)
+        XCTAssertEqual(p.queued, 2)
+        audio.update(dt: 0.1, track: "title", musicVolume: 1, sfxVolume: 1)
+        XCTAssertTrue(second.isRunning)
+        XCTAssertTrue(p.node.isPlaying)
+        audio.play("jump")
+        XCTAssertEqual(audio.effectsPlayed, 1)
+        let got = try render(second, frames: 8192)
+        XCTAssertGreaterThan(got[0].map { abs($0) }.max() ?? 0, 0.01, "the new engine is heard")
+    }
+
+    func testATrackThatCantBeOpenedIsNotTriedAgainEveryFrame() throws {
+        let audio = GameAudio(engine: try offlineEngine(), live: false)
+        for _ in 0..<3 { audio.update(dt: 1.0 / 60, track: "no_such_track", musicVolume: 1, sfxVolume: 1) }
+        XCTAssertEqual(audio.openAttempts, 1, "tried once, not every frame")
+        XCTAssertNil(audio.currentTrack)
+        audio.update(dt: 1.0 / 60, track: "title", musicVolume: 1, sfxVolume: 1)
+        XCTAssertEqual(audio.openAttempts, 2)
+        XCTAssertEqual(audio.currentTrack, "title")
+        // Asked for anew: tried again (once).
+        for _ in 0..<3 { audio.update(dt: 1.0 / 60, track: "no_such_track", musicVolume: 1, sfxVolume: 1) }
+        XCTAssertEqual(audio.openAttempts, 3)
+    }
+
     // MARK: - Effects
 
     func testEveryEffectLoadsAndPlaysOnlyWhenItCanBeHeard() throws {

@@ -78,7 +78,8 @@ struct Crossfade {
 /// An interruption (a call, an alarm) pauses the game and the sound; the sound comes back after it. Called
 /// from the main thread only.
 final class GameAudio {
-    let engine: AVAudioEngine
+    /// Replaced by [rebuild] after the media services reset (the old one is dead).
+    private(set) var engine: AVAudioEngine
     private let bundle: Bundle
     /// The app: the shared audio session, its notifications, and the engine started on demand. Tests render
     /// offline instead (manual rendering), with no session.
@@ -95,9 +96,18 @@ final class GameAudio {
     private var sfxVolume: Float = 0
 
     private var suspended = false
-    private var interrupted = false
+    /// An interruption (a call) began and hasn't ended, or the app hasn't come back to the front since.
+    private(set) var interrupted = false
     private var lastStartTry: CFTimeInterval = -10
     private var observers: [NSObjectProtocol] = []
+    private var engineObserver: NSObjectProtocol?
+
+    /// The track asked for last, and one of them whose file couldn't be opened: not tried again every
+    /// frame, only once the track wanted changes and comes back.
+    private var wantedTrack: String?
+    private var failedTrack: String?
+    /// Track files opened or tried (tests).
+    private(set) var openAttempts = 0
 
     /// Effects started (tests).
     private(set) var effectsPlayed = 0
@@ -131,18 +141,30 @@ final class GameAudio {
         effectFormat = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
         if live { setUpSession() }
         loadEffects()
+        attachEffectNodes()
+        engine.prepare()
+        if live { observeEngine() }
+    }
+
+    deinit {
+        for o in observers { NotificationCenter.default.removeObserver(o) }
+        if let o = engineObserver { NotificationCenter.default.removeObserver(o) }
+    }
+
+    /// A fresh pool of effect players on [engine].
+    private func attachEffectNodes() {
+        effectNodes = []
+        nextEffect = 0
         for _ in 0..<GameAudio.maxEffects {
             let n = AVAudioPlayerNode()
             engine.attach(n)
             engine.connect(n, to: engine.mainMixerNode, format: effectFormat)
             effectNodes.append(n)
         }
-        engine.prepare()
     }
 
-    deinit {
-        for o in observers { NotificationCenter.default.removeObserver(o) }
-    }
+    /// Every effect player is on the engine in use (tests).
+    var effectsOnEngine: Bool { !effectNodes.isEmpty && effectNodes.allSatisfy { $0.engine === engine } }
 
     // MARK: - Files
 
@@ -206,11 +228,17 @@ final class GameAudio {
     /// Set the effects volume before playing the frame's effects.
     func update(dt: Double, track: String?, musicVolume mv: Float, sfxVolume sv: Float) {
         sfxVolume = sv
-        if fade.want(track), let track {
+        if track != wantedTrack {
+            wantedTrack = track
+            failedTrack = nil
+        }
+        // A track that couldn't be opened isn't tried again each frame (nor logged): only when it is asked for anew.
+        if track == nil || track != failedTrack, fade.want(track), let track {
             if let p = open(track) {
                 music[track] = p
             } else {
                 fade.remove(track)
+                failedTrack = track
             }
         }
         musicVolume = (suspended || interrupted) ? 0 : mv
@@ -237,6 +265,7 @@ final class GameAudio {
     // MARK: - Music players
 
     private func open(_ track: String) -> MusicPlayer? {
+        openAttempts += 1
         guard let url = url(track: track) else { NSLog("byrdman-audio: no track %@", track); return nil }
         do {
             let p = MusicPlayer(track: track, file: try AVAudioFile(forReading: url))
@@ -312,11 +341,17 @@ final class GameAudio {
         if engine.isRunning { engine.pause() }
     }
 
-    /// The app is back in front: the next frame starts the sound again.
+    /// The app is back in front: the next frame starts the sound again. An interruption still marked as on
+    /// is over now: iOS doesn't promise its end (an alarm, Siri, or an app suspended mid-interruption may
+    /// never send one), and the engine it stopped starts again from the top of the track.
     func resume() {
         suspended = false
         if live { try? AVAudioSession.sharedInstance().setActive(true) }
         lastStartTry = -10
+        if interrupted {
+            interrupted = false
+            restartAfterStop()
+        }
     }
 
     private func setUpSession() {
@@ -330,22 +365,63 @@ final class GameAudio {
         }
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] n in
-            guard let self, let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-            switch type {
-            case .began: self.interruptionBegan()
-            case .ended: self.interruptionEnded()
-            @unknown default: break
-            }
+            self?.interruption(n.userInfo ?? [:])
         })
-        // The route or the hardware's format changed (headphones, a Bluetooth speaker): the engine stopped.
-        observers.append(nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            self?.restartAfterStop()
-        })
+        // The media services restarted: every audio object from before is dead. A new engine, new players.
         observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
-            try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [])
-            self?.restartAfterStop()
+            guard let self else { return }
+            let s = AVAudioSession.sharedInstance()
+            try? s.setCategory(.ambient, mode: .default, options: [])
+            try? s.setActive(true)
+            self.rebuild()
         })
+    }
+
+    /// The route or the hardware's format changed (headphones, a Bluetooth speaker): the engine stopped.
+    private func observeEngine() {
+        if let o = engineObserver { NotificationCenter.default.removeObserver(o) }
+        engineObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            self?.restartAfterStop()
+        }
+    }
+
+    /// An interruption notification's [info]. A `.began` only because the app was suspended (iOS 14.5+)
+    /// is no interruption of a playing game: it is ignored, and so never waits for an end that won't come.
+    func interruption(_ info: [AnyHashable: Any]) {
+        guard let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        switch type {
+        case .began:
+            if let r = info[AVAudioSessionInterruptionReasonKey] as? UInt,
+               AVAudioSession.InterruptionReason(rawValue: r) == .appWasSuspended { return }
+            interruptionBegan()
+        case .ended:
+            interruptionEnded()
+        @unknown default:
+            break
+        }
+    }
+
+    /// After the media services reset: everything is made again on [newEngine] (a fresh one; tests give an
+    /// offline one): the effect players, and each track playing, from its top, at the level it had.
+    func rebuild(with newEngine: AVAudioEngine = AVAudioEngine()) {
+        for p in music.values { p.generation += 1 }
+        let old = music
+        music = [:]
+        if engine.isRunning { engine.stop() }
+        engine = newEngine
+        attachEffectNodes()
+        for (track, p) in old {
+            let fresh = MusicPlayer(track: track, file: (try? AVAudioFile(forReading: p.file.url)) ?? p.file)
+            engine.attach(fresh.node)
+            engine.connect(fresh.node, to: engine.mainMixerNode, format: fresh.file.processingFormat)
+            fresh.node.volume = p.node.volume
+            queue(fresh)
+            music[track] = fresh
+        }
+        engine.prepare()
+        if live { observeEngine() }
+        lastStartTry = -10
     }
 
     func interruptionBegan() {
