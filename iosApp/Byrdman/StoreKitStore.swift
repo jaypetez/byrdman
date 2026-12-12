@@ -24,7 +24,9 @@ import ByrdmanEngine
 /// declined one sends the app nothing. After that the next check finds nothing and the engine says
 /// the payment didn't go through.
 ///
-/// Called on the main thread; every answer is handed back on the main thread.
+/// Called on the main thread; every answer is handed back on the main thread. What it remembers
+/// ([unfinished], the pending marks) is touched only on the main actor: the check, the updates
+/// listener and `acknowledge` all run there, so none of them can race another.
 final class StoreKitStore: NSObject, ByrdmanEngine.Store {
     /// How long a purchase waits for a grown-up's approval before it counts as not gone through.
     static let askToBuyLifetime: TimeInterval = 24 * 60 * 60
@@ -35,7 +37,7 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
     private var listener: StoreListener?
     private var products: [String: StoreKit.Product] = [:]
     /// Verified transactions not finished yet, by token (the transaction's id), for `acknowledge`.
-    private var unfinished: [String: StoreKit.Transaction] = [:]
+    @MainActor private var unfinished: [String: StoreKit.Transaction] = [:]
     private var updates: Task<Void, Never>?
 
     /// [productIds]: the products the app sells (Full Flight). [marks]: where pending purchases are remembered.
@@ -137,7 +139,7 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
     // MARK: - What StoreKit said, for the engine
 
     /// The purchase sheet's answer, for the engine (the tests hand it answers directly too).
-    func purchased(_ productId: String, _ result: Result<StoreKit.Product.PurchaseResult, Error>) {
+    @MainActor func purchased(_ productId: String, _ result: Result<StoreKit.Product.PurchaseResult, Error>) {
         switch result {
         case .success(.success(let verification)):
             deliver(.ok, [storePurchase(from: verification)])
@@ -160,7 +162,7 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
     }
 
     /// One transaction as the engine sees it. Unverified ones grant nothing (Android: a bad signature).
-    private func storePurchase(from result: VerificationResult<StoreKit.Transaction>) -> StorePurchase {
+    @MainActor private func storePurchase(from result: VerificationResult<StoreKit.Transaction>) -> StorePurchase {
         switch result {
         case .verified(let t):
             let token = String(t.id)
@@ -178,7 +180,9 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
     }
 
     /// The check: what the Apple Account holds now, what was taken back, and what still waits for approval.
-    func check() async -> [StorePurchase] {
+    /// On the main actor, whoever calls it (#35 review: off it, two checks raced [unfinished] and the marks).
+    @MainActor func check() async -> [StorePurchase] {
+        dispatchPrecondition(condition: .onQueue(.main))
         var notFinished = Set<UInt64>()
         for await result in StoreKit.Transaction.unfinished {
             if case .verified(let t) = result {
@@ -211,7 +215,7 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
         return found
     }
 
-    private func deliver(_ answer: StoreAnswer, _ purchases: [StorePurchase]) {
+    @MainActor private func deliver(_ answer: StoreAnswer, _ purchases: [StorePurchase]) {
         listener?.onPurchasesUpdated(answer: answer, purchases: purchases)
     }
 
@@ -219,16 +223,16 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
 
     private func markKey(_ id: String) -> String { "pendingSince:" + id }
 
-    private func setMark(_ id: String) {
+    @MainActor private func setMark(_ id: String) {
         marks.putString(key: markKey(id), value: String(Int64(now().timeIntervalSince1970 * 1000)))
     }
 
-    private func clearMark(_ id: String) {
+    @MainActor private func clearMark(_ id: String) {
         if marks.getString(key: markKey(id)) != nil { marks.putString(key: markKey(id), value: nil) }
     }
 
     /// Pending since less than a day (either way: a clock set back doesn't keep it forever).
-    func waitingForApproval(_ id: String) -> Bool {
+    @MainActor func waitingForApproval(_ id: String) -> Bool {
         guard let text = marks.getString(key: markKey(id)), let ms = Int64(text) else { return false }
         let age = now().timeIntervalSince(Date(timeIntervalSince1970: Double(ms) / 1000))
         if abs(age) < Self.askToBuyLifetime { return true }

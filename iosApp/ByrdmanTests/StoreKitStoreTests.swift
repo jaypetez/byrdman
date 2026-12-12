@@ -147,6 +147,22 @@ final class StoreKitStoreTests: XCTestCase {
         XCTAssertFalse(store.waitingForApproval(StoreKitStoreTests.id))
     }
 
+    /// Two checks at once, started off the main actor (as the engine's callbacks may be): each runs on
+    /// the main actor, so neither races the other, the updates listener or `acknowledge` over what the
+    /// store remembers. Off it, `check()`'s main-queue precondition stops the test.
+    func testChecksRunOnTheMainActorWhoeverStartsThem() async throws {
+        let store = makeStore()
+        store.purchased(StoreKitStoreTests.id, .success(.pending))
+        // Each answer as its states' names (a Kotlin object can't leave a child task).
+        let answers = await withTaskGroup(of: [String].self) { group -> [[String]] in
+            for _ in 0..<2 { group.addTask { await store.check().map { $0.state.name } } }
+            var all: [[String]] = []
+            for await answer in group { all.append(answer) }
+            return all
+        }
+        XCTAssertEqual(answers, [["PENDING"], ["PENDING"]], "both run, and both see the pending mark")
+    }
+
     func testAskToBuyWaitsAsPendingThenTheApprovalUnlocks() async throws {
         session.askToBuyEnabled = true
         let marks = IosFiles.shared.memory()
