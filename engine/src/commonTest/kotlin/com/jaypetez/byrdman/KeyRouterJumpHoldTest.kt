@@ -1,6 +1,5 @@
 package com.jaypetez.byrdman
 
-import com.jaypetez.byrdman.KeyRouter.Action
 import com.jaypetez.byrdman.KeyRouter.Where
 import com.jaypetez.byrdman.core.Input
 import com.jaypetez.byrdman.testing.assertEquals
@@ -8,29 +7,23 @@ import kotlin.test.Test
 
 /**
  * Jump is bound to several keys; a held jump lasts until the last of them lifts (#68), not until
- * any one does. Key codes here are made up: the mapping is the platform's.
+ * any one does. Keys are the shared [GameKey]s (#37).
  */
 class KeyRouterJumpHoldTest {
     private val touch = TouchInput(slop = 40f, holdDelayMs = 60)
     private var where = Where.PLAYING
     private var last = false
 
-    private val router = KeyRouter(touch, actionFor = ::actionFor, host = object : KeyRouter.Host {
+    private val router = KeyRouter(touch, host = object : KeyRouter.Host {
         override fun where() = where
         override fun wantsBack() = where != Where.MENUS
         override fun back() = Unit
     })
 
-    private fun actionFor(code: Int): Action? = when (code) {
-        PAD_A, SPACE, UP -> Action.JUMP
-        PAD_B -> Action.SLIDE
-        else -> null
-    }
-
     private fun poll(now: Long): Input = touch.poll(now, last).also { last = it.jumpHeld }
 
-    private fun press(code: Int, repeat: Int = 0) = router.key(code, down = true, repeatCount = repeat)
-    private fun lift(code: Int) = router.key(code, down = false)
+    private fun press(code: GameKey, repeat: Int = 0) = router.key(code, down = true, repeatCount = repeat)
+    private fun lift(code: GameKey) = router.key(code, down = false)
 
     @Test
     fun `a held jump stays held while another jump key taps and lets go when the last lifts`() {
@@ -130,10 +123,22 @@ class KeyRouterJumpHoldTest {
         assertEquals(Input.NONE, poll(32))
     }
 
+    @Test
+    fun `two platform keys that are one GameKey are told apart by their id`() {
+        // Android's Enter (66) and numpad Enter (160) are both GameKey.ENTER.
+        router.key(GameKey.ENTER, down = true, id = 66)
+        assertEquals(Input.JUMP, poll(16))
+        router.key(GameKey.ENTER, down = true, id = 160)
+        router.key(GameKey.ENTER, down = false, id = 160)
+        assertEquals("main Enter is still down", Input.JUMP, poll(32))
+        router.key(GameKey.ENTER, down = false, id = 66)
+        assertEquals(Input.NONE, poll(48))
+    }
+
     private companion object {
-        const val PAD_A = 96
-        const val SPACE = 62
-        const val UP = 19
-        const val PAD_B = 97
+        val PAD_A = GameKey.PAD_A
+        val SPACE = GameKey.SPACE
+        val UP = GameKey.UP
+        val PAD_B = GameKey.PAD_B
     }
 }

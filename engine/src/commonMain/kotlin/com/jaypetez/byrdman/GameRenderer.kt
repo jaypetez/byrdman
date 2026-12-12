@@ -887,6 +887,17 @@ class GameRenderer(images: ImageLoader) {
     var paused = false
 
     /**
+     * A keyboard or controller is being played with (#37, iOS): an unpaused run's touch buttons (pause,
+     * skip, retry) aren't drawn. They still work if touched, and the host shows them again on the next
+     * touch. Android never sets it.
+     */
+    var touchButtonsHidden = false
+
+    /** How many buttons the last [drawMenu] drew (tests). */
+    var buttonsDrawn = 0
+        private set
+
+    /**
      * True when the last game frame drew a phase banner (the start card, a clear, GAME OVER) in the
      * middle (tests, #183). Set only by the branches that draw one, so a banner drawn under the
      * pause menu shows here.
@@ -3211,7 +3222,9 @@ class GameRenderer(images: ImageLoader) {
         }
         val shown = menu.layout(w, height)
         buttonsShown = shown
-        for (i in shown.indices) drawButton(c, shown[i], menu, u)
+        val hideButtons = touchButtonsHidden && s is Screen.Playing && !s.paused
+        buttonsDrawn = if (hideButtons) 0 else shown.size
+        if (!hideButtons) for (i in shown.indices) drawButton(c, shown[i], menu, u)
         buttonsShown = emptyList()
         // Not over the Goals, Settings and Shop headers (those show the wallet anyway), nor over a
         // waiting tutorial prompt's panel and skip button.
