@@ -172,7 +172,7 @@ class GoalsE2ETest {
         val wallet = goals { it.wallet }
         waitFor("goals saved to ${prefsFile.name}", 5_000) {
             // SharedPreferences replaces the file as it writes: a read can miss it for a moment, so retry.
-            val text = runCatching { prefsFile.readText() }.getOrDefault("")
+            val text = storedText(prefsFile) ?: ""
             "wallet=$wallet;" in text && "s.stages=1;" in text && "v=${com.jaypetez.byrdman.ui.Progress.VERSION};" in text
         }
         scenario.close()

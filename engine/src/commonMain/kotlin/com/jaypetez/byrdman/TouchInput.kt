@@ -14,7 +14,7 @@ import kotlin.math.abs
  *   is a touch that moves more than [slop] pixels before it becomes a jump, so it doesn't jump.
  *   Swiping down or right while holding a jump also works: it lets go of the jump and then acts.
  * - **A second finger** while one is down is a fresh press (for a two-thumb double jump).
- * - **Keys** (a keyboard or gamepad, #171, mapped by [GameKeys]): a jump key is a held jump while
+ * - **Keys** (a keyboard or gamepad, #171, mapped by [GameKeys] on every platform, #37): a jump key is a held jump while
  *   it is down; slide and throw keys are one swipe each.
  *
  * Touch events arrive faster than ticks, so presses and releases are latched until the next
@@ -159,8 +159,16 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         if (!keyHeld) pendingRelease = true
     }
 
+    /**
+     * How many times [reset] has run. [KeyRouter] reads it to forget the jump keys it counts as
+     * down when play forgot them (#68).
+     */
+    @Volatile var resets = 0
+        private set
+
     /** Forgets every finger: play stopped (pause, menus) or a new game started. Nothing stays held. */
     @JvmSynchronized fun reset() {
+        resets++
         down = false
         deciding = false
         swiped = false

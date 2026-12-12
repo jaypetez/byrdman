@@ -42,6 +42,14 @@ These are the answers from the design Q&A. Change this file when a decision chan
   Jump (held while down): Space, Enter, Up, W, gamepad A. Slide: Down, S, B. Throw: Right, D, X.
   Start pauses and unpauses a run; Esc is back (where the game takes back; the title leaves it to
   the system). The keys feed the same `TouchInput` latches as touches (`GameKeys` maps them).
+- **Controllers, keyboards and trackpads on iOS (#37, decision 15 of #25):** the same keys and the
+  same routing, shared in `:engine` (`GameKey`, `GameKeys`, `KeyRouter`); only the platform codes
+  differ (`AndroidKeys`; `HidKeys` and the GameController handlers on iOS). `KeyInput` does for iOS
+  what Android's system does: merges devices (a key is down while any holds it), turns the left stick
+  into Up/Down/Right, and makes an unused controller B back. Menu on a pad pauses, as Start. While a
+  pad or keyboard is in use an unpaused run's touch buttons are hidden, until the next touch. A pad
+  or keyboard disconnecting mid-run pauses it. A trackpad or mouse click is a tap
+  (`UIApplicationSupportsIndirectInputEvents`); the menus stay touch (or click) only, as on Android.
 - **Smooth slow speeds (Launch 11, #170):** the sim only runs whole ticks; the renderer draws the
   bird and the camera part way between the last two ticks (`FrameClock`, `TickBlend`), so GAME
   SPEED 70% and 85%, and 90/120 Hz screens, move on every frame. Looks only: the sim never sees it.

@@ -16,20 +16,39 @@ class KeyInputTest {
 
     @Test
     fun `the keys map to jump, slide, throw and pause`() {
-        for (k in listOf(KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_BUTTON_A)) {
-            assertEquals("key $k", KeyRouter.Action.JUMP, GameKeys.actionFor(k))
+        for (k in listOf(KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_BUTTON_A)) {
+            assertEquals("key $k", KeyRouter.Action.JUMP, AndroidKeys.actionFor(k))
         }
         for (k in listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_BUTTON_B)) {
-            assertEquals("key $k", KeyRouter.Action.SLIDE, GameKeys.actionFor(k))
+            assertEquals("key $k", KeyRouter.Action.SLIDE, AndroidKeys.actionFor(k))
         }
         for (k in listOf(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_BUTTON_X)) {
-            assertEquals("key $k", KeyRouter.Action.THROW, GameKeys.actionFor(k))
+            assertEquals("key $k", KeyRouter.Action.THROW, AndroidKeys.actionFor(k))
         }
-        assertEquals(KeyRouter.Action.PAUSE, GameKeys.actionFor(KeyEvent.KEYCODE_BUTTON_START))
-        assertEquals("Esc is back", KeyRouter.Action.BACK, GameKeys.actionFor(KeyEvent.KEYCODE_ESCAPE))
+        assertEquals(KeyRouter.Action.PAUSE, AndroidKeys.actionFor(KeyEvent.KEYCODE_BUTTON_START))
+        assertEquals("Esc is back", KeyRouter.Action.BACK, AndroidKeys.actionFor(KeyEvent.KEYCODE_ESCAPE))
         // The back key stays the system's (#134), and the menus' keys are untouched.
-        assertNull(GameKeys.actionFor(KeyEvent.KEYCODE_BACK))
-        assertNull(GameKeys.actionFor(KeyEvent.KEYCODE_VOLUME_UP))
+        assertNull(AndroidKeys.actionFor(KeyEvent.KEYCODE_BACK))
+        assertNull(AndroidKeys.actionFor(KeyEvent.KEYCODE_VOLUME_UP))
+    }
+
+    @Test
+    fun `a keyboard key is the same game key on Android and on iOS (#37)`() {
+        // Android's code for each keyboard key, and its HID usage (what iOS reports for it).
+        val same = listOf(
+            KeyEvent.KEYCODE_SPACE to HidKeys.SPACE, KeyEvent.KEYCODE_ENTER to HidKeys.RETURN,
+            KeyEvent.KEYCODE_NUMPAD_ENTER to HidKeys.KEYPAD_ENTER, KeyEvent.KEYCODE_DPAD_UP to HidKeys.UP_ARROW,
+            KeyEvent.KEYCODE_DPAD_DOWN to HidKeys.DOWN_ARROW, KeyEvent.KEYCODE_DPAD_RIGHT to HidKeys.RIGHT_ARROW,
+            KeyEvent.KEYCODE_W to HidKeys.W, KeyEvent.KEYCODE_S to HidKeys.S, KeyEvent.KEYCODE_D to HidKeys.D,
+            KeyEvent.KEYCODE_ESCAPE to HidKeys.ESCAPE,
+            // Keys neither platform uses: Left (0x50) and A (0x04).
+            KeyEvent.KEYCODE_DPAD_LEFT to 0x50, KeyEvent.KEYCODE_A to 0x04,
+        )
+        for ((code, usage) in same) assertEquals("key $code / usage $usage", AndroidKeys.keyFor(code), HidKeys.keyFor(usage))
+        assertEquals(GameKey.PAD_MENU, AndroidKeys.keyFor(KeyEvent.KEYCODE_BUTTON_START))
+        assertEquals(GameKey.PAD_A, AndroidKeys.keyFor(KeyEvent.KEYCODE_BUTTON_A))
+        assertEquals(GameKey.PAD_B, AndroidKeys.keyFor(KeyEvent.KEYCODE_BUTTON_B))
+        assertEquals(GameKey.PAD_X, AndroidKeys.keyFor(KeyEvent.KEYCODE_BUTTON_X))
     }
 
     @Test
