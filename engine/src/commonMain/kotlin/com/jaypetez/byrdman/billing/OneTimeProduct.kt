@@ -185,7 +185,12 @@ open class OneTimeProduct(
         store.queryPurchases { found ->
             // After a sync that failed (offline, the sign-in cancelled), an answer without the product
             // proves nothing: it is taken as no answer ("couldn't reach"), and what was known is kept.
-            val purchases = found?.takeIf { synced || it.any { p -> p.productId == info.id && p.state == PurchaseState.PURCHASED } }
+            // One that carries the product, paid or still pending, is the store's answer all the same.
+            val purchases = found?.takeIf {
+                synced || it.any { p ->
+                    p.productId == info.id && (p.state == PurchaseState.PURCHASED || p.state == PurchaseState.PENDING)
+                }
+            }
             if (sentAt != updates) {
                 // Overtaken by a purchase update: still "Checking Google Play...", so ask again
                 // rather than leave the note stuck there (#261's sibling).

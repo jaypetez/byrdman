@@ -146,6 +146,18 @@ class AppStoreRulesTest {
     }
 
     @Test
+    fun `a restore whose sync failed but whose check finds a pending payment says it is pending`() {
+        val s = Scripted()
+        s.syncWorks = false
+        s.purchases = listOf(StorePurchase(FullFlight.PRODUCT_ID, "", PurchaseState.PENDING, acknowledged = false))
+        val ff = FullFlight(s, kv, { clock }).also { it.start() }
+        ff.restore()
+        assertEquals("the store's answer, not \"couldn't reach\"", Entitlement.PENDING, ff.state)
+        assertEquals("Your payment is still pending.", ff.note)
+        assertFalse(ff.unlocked)
+    }
+
+    @Test
     fun `a store without its own sync answers a restore from its plain check`() {
         // Play (and the fake) keep the default: a restore is the same check as before.
         val store = FakeStore(MemoryKeyValue()).also { it.unlockAll = false }
