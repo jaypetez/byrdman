@@ -75,19 +75,55 @@ final class AudioTests: XCTestCase {
     }
 
     func testEachConvertedFileHoldsExactlyItsOggsSamples() throws {
-        // Lossless and unpadded: the same length as the Ogg to the sample, so the loop point is where Android's is.
-        for (dir, names, channels, lossless) in [(sounds.MUSIC_DIR, sounds.tracks, 2, kAudioFormatAppleLossless),
-                                                (sounds.EFFECTS_DIR, sounds.effects, 1, kAudioFormatLinearPCM)] {
+        // The same length as the Ogg to the sample, so the loop point is where Android's is. The music is AAC: its
+        // encoder priming and padding must be left out by the decoder (the CAF's packet table), or the length is
+        // off by a thousand frames or more and a pass ends in silence. The effects are PCM.
+        for (dir, names, channels, format) in [(sounds.MUSIC_DIR, sounds.tracks, 2, kAudioFormatMPEG4AAC),
+                                               (sounds.EFFECTS_DIR, sounds.effects, 1, kAudioFormatLinearPCM)] {
             for name in names {
                 let url = try XCTUnwrap(converted(dir, name), "\(dir)/\(name)")
                 let f = try AVAudioFile(forReading: url)
                 let asbd = f.fileFormat.streamDescription.pointee
-                XCTAssertEqual(asbd.mFormatID, lossless, "\(name): \(asbd.mFormatID)")
+                XCTAssertEqual(asbd.mFormatID, format, "\(name): \(asbd.mFormatID)")
                 XCTAssertEqual(f.fileFormat.sampleRate, 44_100, name)
                 XCTAssertEqual(Int(f.fileFormat.channelCount), channels, name)
                 XCTAssertEqual(f.length, try oggFrames(try ogg(dir, name)), "\(name): samples")
             }
         }
+    }
+
+    /// The longest run of frames in [s] (from [range]) where every channel is below [quiet].
+    private func longestSilence(_ s: [[Float]], _ range: Range<Int>, quiet: Float = 1e-4) -> Int {
+        var best = 0
+        var run = 0
+        for i in range {
+            run = s.allSatisfy({ abs($0[i]) < quiet }) ? run + 1 : 0
+            best = max(best, run)
+        }
+        return best
+    }
+
+    func testTheMusicHasNoEncoderSilenceAtItsLoopPointAndIsSmall() throws {
+        // AAC's priming is 2112 frames of silence before the first sample, and its padding up to 1023 after the
+        // last. Decoded as it should be, neither is there: no track's Ogg has a silent run longer than 148 frames
+        // in its first or last 4096 (reef's opening), so a run of 1024 at either end is the encoder's, not the
+        // music's, and would be heard as a gap at every loop point.
+        let edge = 4096
+        var bytes = 0
+        for name in sounds.tracks {
+            let url = try XCTUnwrap(converted(sounds.MUSIC_DIR, name), name)
+            bytes += try XCTUnwrap(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+            let f = try AVAudioFile(forReading: url)
+            let total = Int(f.length)
+            let b = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(total)))
+            try f.read(into: b)
+            XCTAssertEqual(Int(b.frameLength), total, "\(name): decodes to its length")
+            let s = samples(b)
+            XCTAssertLessThan(longestSilence(s, 0..<min(edge, total)), 1024, "\(name): silence at the start (encoder priming)")
+            XCTAssertLessThan(longestSilence(s, max(0, total - edge)..<total), 1024, "\(name): silence at the end (encoder padding)")
+        }
+        // About 13 MB at 96 kbit/s (Apple Lossless was 124 MB): a format change that bloats the app fails here.
+        XCTAssertLessThan(bytes, 24 * 1024 * 1024, "music: \(bytes) bytes")
     }
 
     // MARK: - Music

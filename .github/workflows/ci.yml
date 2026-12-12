@@ -204,7 +204,7 @@ jobs:
         if: steps.paths.outputs.run == 'true'
         run: ./gradlew --no-daemon :engine:linkReleaseFrameworkIosSimulatorArm64
       # iOS can't play Ogg Vorbis (#36): the sounds are converted to CAF here (oggdec decodes, afconvert
-      # encodes: lossless ALAC for the music loops, 16-bit PCM for the effects). Generated, not committed;
+      # encodes: AAC for the music loops, its priming in the CAF's packet table; 16-bit PCM for the effects). Generated, not committed;
       # the app target's first build phase runs the same script again and finds them up to date.
       - name: Sounds for iOS (Ogg to CAF)
         if: steps.paths.outputs.run == 'true'

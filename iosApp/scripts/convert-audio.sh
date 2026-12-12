@@ -2,14 +2,18 @@
 # The game's sounds for iOS (#36). iOS can't decode Ogg Vorbis, so the Ogg files in Android's assets (the
 # source: they stay the only committed copy) are converted at build time into iosApp/build/audio, which
 # the app bundle carries as `audio/`:
-#   music  audio/music/<name>.caf  Apple Lossless (ALAC) in CAF, stereo, 44.1 kHz. Lossless and with no
-#                                  encoder priming or padding: the file holds exactly the Ogg's samples,
-#                                  so a loop point is gapless (#158), as AAC's priming would not be.
+#   music  audio/music/<name>.caf  AAC-LC in CAF, stereo, 44.1 kHz, 96 kbit/s (constrained VBR): about a
+#                                  tenth of Apple Lossless's size (124 MB). AAC adds encoder priming at the
+#                                  start and padding at the end; afconvert records both in the CAF's packet
+#                                  table ('pakt'), and AVAudioFile drops them when it decodes, so the decoded
+#                                  file holds exactly as many samples as the Ogg, starting where the Ogg starts,
+#                                  and the loop point stays gapless (#158). AudioTests checks both.
 #   sfx    audio/sfx/<id>.caf      16-bit PCM in CAF, mono, 44.1 kHz: decoded once into memory at launch,
 #                                  played with no decoder delay.
 # Decoding needs oggdec (Homebrew's vorbis-tools) or ffmpeg; encoding needs afconvert (macOS). CI's ios-app
 # job installs vorbis-tools and runs this before generating the project; the app target runs it again as
-# its first build phase, which only converts what is missing or older than its Ogg.
+# its first build phase, which only converts what is missing or older than its Ogg (or made in another
+# format: a stamp beside the output folder, `.audio-<kind>.format`, names the format its files were made in).
 #
 # Usage: convert-audio.sh [out-dir]   (default: iosApp/build/audio)
 set -euo pipefail
@@ -41,16 +45,25 @@ decode() {
 
 converted=0
 kept=0
-# convert <kind> <afconvert data format> <channels>
+# convert <kind> <afconvert options...>: each <kind>/<name>.ogg into <kind>/<name>.caf.
 convert() {
-  local kind="$1" format="$2" channels="$3" ogg name caf wav
+  local kind="$1" ogg name caf wav stamp format
+  shift
+  format="$*"
+  # Kept beside the output folder, not in it: the bundle copies that folder as it is.
+  stamp="$(dirname "$out")/.$(basename "$out")-$kind.format"
+  # Files made in another format (an older build of this script) are all made again.
+  if [ "$(cat "$stamp" 2>/dev/null || true)" != "$format" ]; then
+    rm -f "$out/$kind"/*.caf "$out/$kind"/*.caf.part
+    printf '%s\n' "$format" > "$stamp"
+  fi
   for ogg in "$src/$kind"/*.ogg; do
     name="$(basename "$ogg" .ogg)"
     caf="$out/$kind/$name.caf"
     if [ -f "$caf" ] && [ "$caf" -nt "$ogg" ]; then kept=$((kept + 1)); continue; fi
     wav="$tmp/$name.wav"
     decode "$ogg" "$wav"
-    afconvert -f caff -d "$format" -c "$channels" "$wav" "$caf.part"
+    afconvert "$@" "$wav" "$caf.part"
     mv -f "$caf.part" "$caf"
     rm -f "$wav"
     converted=$((converted + 1))
@@ -62,6 +75,8 @@ convert() {
   done
 }
 
-convert music "alac@44100" 2
-convert sfx "LEI16@44100" 1
+# -s 2: constrained VBR (about -b on average). The packet table afconvert writes into the CAF carries the
+# priming and remainder frames, which is what keeps the decoded length exact.
+convert music -f caff -d aac@44100 -c 2 -b 96000 -s 2
+convert sfx -f caff -d LEI16@44100 -c 1
 echo "iOS audio: $converted converted, $kept up to date, in $out ($(du -sh "$out" | cut -f1))"

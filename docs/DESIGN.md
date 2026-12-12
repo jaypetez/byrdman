@@ -1161,9 +1161,12 @@ shared `GameHost` queues each tick's effects (`SoundMap.sfxFor`'s rules), a menu
 tick's strongest buzz (`HapticMap`, now in `:engine`, only while VIBRATION is on) and the screen's
 music, as Android's GameView does; the app plays them after each frame. iOS can't decode Ogg
 Vorbis, so `iosApp/scripts/convert-audio.sh` makes CAF files from the Ogg files at build time
-(generated, never committed; the Ogg files stay the source): the music loops as **Apple Lossless**
-(no encoder priming, so the loop point is gapless, #158; AAC was rejected for that), the effects as
-16-bit PCM. Effects are preloaded on a pool of `AVAudioEngine` player nodes; each track streams
+(generated, never committed; the Ogg files stay the source): the music loops as **AAC in CAF**
+(96 kbit/s, about 13 MB; Apple Lossless was tried first and came to 124 MB, so the owner chose AAC
+on 2026-12-11), the effects as 16-bit PCM. AAC's encoder priming and padding are recorded in the
+CAF's packet table and `AVAudioFile` leaves them out when decoding, so a decoded track is exactly
+the Ogg's samples in length and starts on its first sample: the loop point stays gapless (#158).
+`AudioTests` checks the length, the edges and the rendered loop. Effects are preloaded on a pool of `AVAudioEngine` player nodes; each track streams
 from its file with two passes always queued (gapless) and crossfades over 0.6 s as on Android. The
 audio session is `.ambient` (the silent switch mutes the game, other apps' audio keeps playing); an
 interruption pauses the run and the sound comes back after it. Buzzes are

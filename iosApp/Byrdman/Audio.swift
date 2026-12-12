@@ -73,8 +73,11 @@ struct Crossfade {
 /// player node, about two seconds ahead of what has been played (topped up every frame, [fill]). At the end of
 /// the file the next chunk starts again at its first frame, so the node goes from the last sample to the first
 /// with nothing in between: buffers scheduled back to back play back to back, to the sample. The music files
-/// are lossless CAF (scripts/convert-audio.sh): they hold exactly the Ogg's samples, with no encoder priming to
-/// make a gap at the loop point (#158).
+/// are AAC in CAF (scripts/convert-audio.sh). AAC's encoder priming (silence before the first sample) and
+/// padding (after the last) are listed in the file's packet table, and `AVAudioFile` leaves both out when it
+/// decodes: its `length` is the Ogg's, its first frame is the Ogg's first, and going back to frame 0 at the
+/// loop point decodes the start again from the top. So the reading wraps from the last real sample to the
+/// first, with no priming or padding between them (#158).
 ///
 /// The audio session is `.ambient`: the silent switch mutes the game, and other apps' audio keeps playing.
 /// An interruption (a call, an alarm) pauses the game and the sound; the sound comes back after it. Called
@@ -227,14 +230,14 @@ final class GameAudio {
 
     private func loadEffects() {
         for id in IosSounds.shared.effects {
-            guard let url = url(effect: id) else { NSLog("byrdman-audio: no effect %@", id); continue }
+            guard let url = url(effect: id) else { continue }
             do {
                 let f = try AVAudioFile(forReading: url)
                 guard let raw = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)) else { continue }
                 try f.read(into: raw)
                 if let b = conformed(raw) { effects[id] = b }
             } catch {
-                NSLog("byrdman-audio: can't load %@: %@", id, String(describing: error))
+                // Left out: that effect is silent (the shipped app logs nothing, IosNoNetworkTest).
             }
         }
     }
@@ -316,7 +319,7 @@ final class GameAudio {
 
     private func open(_ track: String) -> MusicPlayer? {
         openAttempts += 1
-        guard let url = url(track: track) else { NSLog("byrdman-audio: no track %@", track); return nil }
+        guard let url = url(track: track) else { return nil }
         do {
             let p = MusicPlayer(track: track, file: try AVAudioFile(forReading: url))
             engine.attach(p.node)
@@ -325,7 +328,6 @@ final class GameAudio {
             fill(p)
             return p
         } catch {
-            NSLog("byrdman-audio: can't open %@: %@", track, String(describing: error))
             return nil
         }
     }
@@ -344,11 +346,17 @@ final class GameAudio {
                 if p.file.framePosition != p.nextFrame { p.file.framePosition = p.nextFrame }
                 try p.file.read(into: buf, frameCount: n)
             } catch {
-                NSLog("byrdman-audio: can't read %@: %@", p.track, String(describing: error))
                 return
             }
             let got = Int64(buf.frameLength)
-            guard got > 0 else { return }
+            guard got > 0 else {
+                // The decoder ran out before the length the file gives (a packet table that overstates it):
+                // that is the end, so wrap now rather than stall with nothing queued.
+                if p.nextFrame == 0 { return }
+                p.nextFrame = 0
+                p.passes += 1
+                continue
+            }
             let g = p.generation
             p.node.scheduleBuffer(buf, at: nil, options: [], completionCallbackType: .dataConsumed) { [weak p] _ in
                 p?.consumed(got, generation: g)
@@ -389,7 +397,6 @@ final class GameAudio {
             try engine.start()
             return true
         } catch {
-            NSLog("byrdman-audio: the engine didn't start: %@", String(describing: error))
             return false
         }
     }
@@ -423,7 +430,7 @@ final class GameAudio {
             try session.setCategory(.ambient, mode: .default, options: [])
             try session.setActive(true)
         } catch {
-            NSLog("byrdman-audio: session: %@", String(describing: error))
+            // The default session then: the game still plays, it just isn't ambient.
         }
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] n in
