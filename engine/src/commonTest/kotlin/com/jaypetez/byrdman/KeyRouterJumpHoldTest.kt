@@ -123,6 +123,18 @@ class KeyRouterJumpHoldTest {
         assertEquals(Input.NONE, poll(32))
     }
 
+    @Test
+    fun `two platform keys that are one GameKey are told apart by their id`() {
+        // Android's Enter (66) and numpad Enter (160) are both GameKey.ENTER.
+        router.key(GameKey.ENTER, down = true, id = 66)
+        assertEquals(Input.JUMP, poll(16))
+        router.key(GameKey.ENTER, down = true, id = 160)
+        router.key(GameKey.ENTER, down = false, id = 160)
+        assertEquals("main Enter is still down", Input.JUMP, poll(32))
+        router.key(GameKey.ENTER, down = false, id = 66)
+        assertEquals(Input.NONE, poll(48))
+    }
+
     private companion object {
         val PAD_A = GameKey.PAD_A
         val SPACE = GameKey.SPACE

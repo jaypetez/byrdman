@@ -540,7 +540,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
      * A key from a keyboard or gamepad (#171; the activity hands every key over, UI thread). Returns
      * true when the game used it. [KeyRouter] decides; this view only says where play is.
      */
-    fun gameKey(keyCode: Int, down: Boolean, repeatCount: Int = 0): Boolean = keys.key(AndroidKeys.keyFor(keyCode), down, repeatCount)
+    fun gameKey(keyCode: Int, down: Boolean, repeatCount: Int = 0): Boolean = keys.key(AndroidKeys.keyFor(keyCode), down, repeatCount, id = keyCode)
 
     private val keys = KeyRouter(touch, host = object : KeyRouter.Host {
         override fun where(): KeyRouter.Where = synchronized(lock) {

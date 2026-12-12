@@ -16,8 +16,8 @@ package com.jaypetez.byrdman
  * - Auto-repeat (repeatCount > 0) does nothing new.
  * - Jump is bound to several keys: a held jump lasts until the last jump key the game took lifts
  *   (#68), so tapping one (or nudging the stick up) while holding another doesn't cut it short.
- *   Keys are told apart by [GameKey], so two platform keys that are one [GameKey] (Android's Enter and
- *   numpad Enter) count as one.
+ *   Held jump keys are told apart by the platform's key identity ([key]'s `id`: Android passes its key
+ *   code, so Enter and numpad Enter, one [GameKey], stay two keys; iOS merges sources in [KeyInput]).
  *
  * Which platform key is which [GameKey] is the platform's (`AndroidKeys` from its key codes, [HidKeys] and
  * the GameController handlers on iOS); what each key does is [GameKeys]' and decided here, the same on every
@@ -71,11 +71,12 @@ class KeyRouter(
 
     /**
      * Handles one key ([key] null: one the game doesn't use); true when the game used it (the platform
-     * then doesn't pass it on).
+     * then doesn't pass it on). [id] tells held jump keys apart (#68): the platform's key code where two
+     * of its keys are one [GameKey], else the [GameKey] itself.
      */
-    fun key(key: GameKey?, down: Boolean, repeatCount: Int = 0): Boolean {
+    fun key(key: GameKey?, down: Boolean, repeatCount: Int = 0, id: Int = key?.ordinal ?: -1): Boolean {
         val action = GameKeys.actionFor(key ?: return false)
-        val keyCode = key.ordinal
+        val keyCode = id
         val fresh = down && repeatCount == 0
         when (action) {
             Action.BACK -> {
