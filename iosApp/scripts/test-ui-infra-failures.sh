@@ -94,5 +94,55 @@ check "passed run" pass.json 7 1
 # A missing summary file is not retried.
 check "no summary" nothing.json 7 1
 
+# A background-assertion failure names no app and `activate()` could raise it mid-test: alone, it is not
+# a simulator launch error, so it is not retried (review 6313328012).
+summary bga.json Failed 7 6 1 0 "$(failure ByrdmanUITests 'PlayThroughUITests/testLosingFocusPausesTheRun()' "$ASSERTION")"
+check "background assertion alone" bga.json 7 1
+
+# ...but beside a terminate failure in the same run it is that failure's aftermath.
+summary bgt.json Failed 7 5 2 0 \
+  "$(failure ByrdmanUITests 'PlayThroughUITests/testFullAndTallWindowsLayOutTheMap()' "$TERMINATE")" \
+  "$(failure ByrdmanUITests 'PlayThroughUITests/testLosingFocusPausesTheRun()' "$ASSERTION")"
+check "background assertion after a terminate failure" bgt.json 7 0 \
+  "$(printf '%s\n' ByrdmanUITests/PlayThroughUITests/testFullAndTallWindowsLayOutTheMap ByrdmanUITests/PlayThroughUITests/testLosingFocusPausesTheRun)"
+
+# checkl <name> <file> <ledger> <want-exit> [want-output]: as check, with a ledger shared across devices.
+checkl() {
+  local name=$1 file=$2 led=$3 want=$4 wantOut=${5:-} out code=0
+  out=$(bash "$here/ui-infra-failures.sh" "$tmp/$file" 7 "$tmp/$led") || code=$?
+  if [ "$code" != "$want" ] || [ "$out" != "$wantOut" ]; then
+    echo "FAIL $name: exit $code (want $want), output [$out] (want [$wantOut])"
+    fails=$((fails + 1))
+  else
+    echo "ok   $name"
+  fi
+}
+want() { # <ledger> <expected contents>
+  local got; got=$(tr -d '\r' < "$tmp/$1")
+  if [ "$got" != "$2" ]; then echo "FAIL ledger $1: [$got] (want [$2])"; fails=$((fails + 1)); else echo "ok   ledger $1"; fi
+}
+TAB=$'\t'
+
+# The first device's retry is recorded in the ledger.
+checkl "first device, launch timeout" r1.json led1 0 \
+  "$(printf '%s\n' ByrdmanUITests/PlayThroughUITests/testA21x9WindowLaysOutTheTitle ByrdmanUITests/PlayThroughUITests/testAResizeMidRunKeepsTheRun)"
+want led1 "PlayThroughUITests/testA21x9WindowLaysOutTheTitle()${TAB}launch
+PlayThroughUITests/testAResizeMidRunKeepsTheRun()${TAB}assertion"
+
+# The same test with the same error on a second device in the run: not retried, and the ledger is unchanged.
+summary again.json Failed 7 6 1 0 "$(failure ByrdmanUITests 'PlayThroughUITests/testA21x9WindowLaysOutTheTitle()' "${LAUNCH//0x10285db00/0x20000aa00}")"
+checkl "same test, same error, second device" again.json led1 1
+want led1 "PlayThroughUITests/testA21x9WindowLaysOutTheTitle()${TAB}launch
+PlayThroughUITests/testAResizeMidRunKeepsTheRun()${TAB}assertion"
+
+# Another test, or the same test with another kind of error, on a second device is retried.
+checkl "another test, second device" r2.json led1 0 ByrdmanUITests/PlayThroughUITests/testFullAndTallWindowsLayOutTheMap
+summary other-kind.json Failed 7 6 1 0 "$(failure ByrdmanUITests 'PlayThroughUITests/testA21x9WindowLaysOutTheTitle()' "$TERMINATE")"
+checkl "same test, another error, second device" other-kind.json led1 0 ByrdmanUITests/PlayThroughUITests/testA21x9WindowLaysOutTheTitle
+
+# A run that is not retried adds nothing to the ledger.
+checkl "real failure with a ledger" real.json led2 1
+if [ -s "$tmp/led2" ]; then echo "FAIL ledger led2 written"; fails=$((fails + 1)); else echo "ok   ledger led2 empty"; fi
+
 if [ "$fails" -ne 0 ]; then echo "$fails failed"; exit 1; fi
 echo "all passed"

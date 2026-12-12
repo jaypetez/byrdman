@@ -238,7 +238,8 @@ jobs:
           # simulator still booting. If a run still fails, and every failure is one of the simulator errors
           # that iosApp/scripts/ui-infra-failures.sh lists (raised by `app.launch()` before any test code
           # runs), only those tests run once more on a fresh boot and must all pass. Any other failure, or
-          # a missing or skipped test, fails the device with no retry. Every retry is posted as a warning.
+          # a missing or skipped test, fails the device with no retry, and so does the same test failing
+          # with the same error on an earlier device (the ledger). Every retry is posted as a warning.
           xctest() { # <device-udid> <result-name> <xcodebuild args...>
             local u=$1 r=$2; shift 2
             xcodebuild test-without-building -project iosApp/Byrdman.xcodeproj -scheme Byrdman \
@@ -249,7 +250,16 @@ jobs:
             mkdir -p "build/attachments/$r"
             xcrun xcresulttool export attachments --path "build/results/$r.xcresult" --output-path "build/attachments/$r" || true
           }
-          boot() { xcrun simctl boot "$1" 2>/dev/null || true; xcrun simctl bootstatus "$1" -b; }
+          # Boots and waits, for at most 10 minutes (perl's alarm: macOS has no `timeout`). A boot that fails
+          # or stalls fails that device and the loop goes on to the next.
+          boot() {
+            xcrun simctl boot "$1" 2>/dev/null || true
+            if ! perl -e 'alarm shift; exec @ARGV' 600 xcrun simctl bootstatus "$1" -b; then
+              echo "::error::simulator $1 did not finish booting in 10 minutes"
+              return 1
+            fi
+          }
+          ledger=build/results/retried.tsv; : > "$ledger"
           for d in iphone ipad11 ipad13 storekit; do
             pick=(-skip-testing:ByrdmanTests/StoreKitStoreTests); expected=$((all - sk))
             case $d in
@@ -259,7 +269,10 @@ jobs:
               storekit) udid='${{ steps.sims.outputs.storekit }}'; pick=(-only-testing:ByrdmanTests/StoreKitStoreTests); expected=$sk ;;
             esac
             echo "::group::$d ($udid)"
-            boot "$udid"
+            if ! boot "$udid"; then
+              echo "$d: result=NotBooted total=0 passed=0 skipped=0 (expected $expected)"
+              status=1; xcrun simctl shutdown "$udid" 2>/dev/null || true; echo "::endgroup::"; continue
+            fi
             if ! xctest "$udid" "$d" "${pick[@]}"; then status=1; fi
             result=$(jq -r '.result' "build/results/$d-summary.json" 2>/dev/null || echo unknown)
             passed=$(jq -r '.passedTests // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
@@ -268,15 +281,14 @@ jobs:
             echo "$d: result=$result total=$total passed=$passed skipped=$skipped (expected $expected)"
             # 0 tests run is a failure, never a pass; so is a missing or skipped test.
             if [ "$result" != "Passed" ] || [ "$total" -ne "$expected" ] || [ "$passed" -ne "$expected" ] || [ "$skipped" -ne 0 ]; then
-              if retry=$(bash iosApp/scripts/ui-infra-failures.sh "build/results/$d-summary.json" "$expected"); then
+              if retry=$(bash iosApp/scripts/ui-infra-failures.sh "build/results/$d-summary.json" "$expected" "$ledger"); then
                 n=$(echo "$retry" | wc -l | tr -d ' ')
                 echo "::warning::$d: $n UI test(s) failed on a simulator launch or terminate error; running them once more: $(echo $retry)"
                 jq -r '.testFailures[] | "  \(.testIdentifierString): \(.failureText)"' "build/results/$d-summary.json"
                 only=(); for t in $retry; do only+=("-only-testing:$t"); done
                 xcrun simctl shutdown "$udid" 2>/dev/null || true
-                boot "$udid"
                 rr=unknown; rp=0; rt=0; rs=0
-                if xctest "$udid" "$d-retry" "${only[@]}"; then
+                if boot "$udid" && xctest "$udid" "$d-retry" "${only[@]}"; then
                   rr=$(jq -r '.result' "build/results/$d-retry-summary.json" 2>/dev/null || echo unknown)
                   rp=$(jq -r '.passedTests // 0' "build/results/$d-retry-summary.json" 2>/dev/null || echo 0)
                   rt=$(jq -r '.totalTestCount // 0' "build/results/$d-retry-summary.json" 2>/dev/null || echo 0)
