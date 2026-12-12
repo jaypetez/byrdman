@@ -10,7 +10,7 @@ package com.jaypetez.byrdman.draw
  * of each is beside its op code below), so a backend reads the three streams with three cursors.
  * Paint state is copied once per change into the paint table ([paintInts], [paintFloats]); commands
  * name a row of it. Pictures, gradients, filters and the paints themselves are named by their index in
- * [refs]; text is copied into [chars]; paths into [pathVerbs] and [pathPoints].
+ * [refs]; paths into [pathVerbs] and [pathPoints].
  */
 class DrawList {
     var ops = IntArray(1024)
@@ -24,10 +24,6 @@ class DrawList {
     var floats = FloatArray(8192)
         private set
     var floatCount = 0
-        private set
-    var chars = CharArray(4096)
-        private set
-    var charCount = 0
         private set
     var refs = arrayOfNulls<Any>(512)
         private set
@@ -64,7 +60,6 @@ class DrawList {
         opCount = 0
         intCount = 0
         floatCount = 0
-        charCount = 0
         for (i in 0 until refCount) refs[i] = null
         refCount = 0
         paintCount = 0
@@ -104,22 +99,6 @@ class DrawList {
         if (refCount == refs.size) refs = refs.copyOf(refs.size * 2)
         refs[refCount] = r
         return refCount++
-    }
-
-    internal fun text(s: CharSequence, start: Int, end: Int): Int {
-        val n = end - start
-        while (charCount + n > chars.size) chars = chars.copyOf(chars.size * 2)
-        val at = charCount
-        for (k in start until end) chars[charCount++] = s[k]
-        return at
-    }
-
-    internal fun text(s: CharArray, start: Int, count: Int): Int {
-        while (charCount + count > chars.size) chars = chars.copyOf(chars.size * 2)
-        val at = charCount
-        s.copyInto(chars, charCount, start, start + count)
-        charCount += count
-        return at
     }
 
     /** Copies [p]'s verbs and points; writes where they start and how many there are to [ints]. */
@@ -225,8 +204,8 @@ class DrawList {
          * source left, top, right, bottom (in the bitmap), paint; f: destination left, top, right, bottom.
          */
         const val BITMAP = 27
-        /** i: first char, char count, paint; f: x, y (the baseline). */
-        const val TEXT = 28
+        // 28 was TEXT until #31: text is glyph sprites ([BITMAP]) from the pixel font's atlas, so no backend
+        // draws or measures text. Never reuse 28.
         /** The whole clip with a paint. i: paint. */
         const val PAINT = 29
         /** The whole clip in one colour (source over). i: colour. */
@@ -235,7 +214,7 @@ class DrawList {
         /** How many floats follow [op] (every op has a fixed count). */
         fun floatsOf(op: Int): Int = when (op) {
             SAVE_LAYER, SAVE_LAYER_ALPHA, SCALE_AT, CLIP_RECT, RECT, OVAL, LINE, BITMAP -> 4
-            TRANSLATE, SCALE, TEXT -> 2
+            TRANSLATE, SCALE -> 2
             ROTATE -> 1
             ROTATE_AT, CIRCLE -> 3
             ROUND_RECT, ARC -> 6
@@ -246,7 +225,7 @@ class DrawList {
         fun intsOf(op: Int): Int = when (op) {
             RESTORE_TO, SAVE_LAYER, SAVE_LAYER_ALPHA, RECT, ROUND_RECT, OVAL, CIRCLE, LINE, PAINT, COLOR -> 1
             ARC -> 2
-            CLIP_PATH, TEXT -> 3
+            CLIP_PATH -> 3
             PATH -> 4
             BITMAP -> 7
             else -> 0

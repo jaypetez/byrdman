@@ -6,10 +6,11 @@ import com.jaypetez.byrdman.core.GameEvent
 enum class Buzz { LIGHT, MEDIUM, HEAVY }
 
 /**
- * Which game moments buzz the phone. Pure Kotlin, shared by Android's vibrator and iOS's impact
- * feedback (#36), tested on the JVM and the iOS simulator. Kept sparing on purpose (Android's
- * haptics guidance): only hits, deaths, boss moments, a big coin, the finish, and a power-up (mega or
- * a rocket) starting or running out. Jumps, landings and coins happen too often to buzz.
+ * Which game moments buzz the phone, shared by Android's vibrator and iOS's impacts (#36). Pure
+ * Kotlin, tested on the JVM and the iOS simulator. Kept sparing on purpose
+ * (Android's haptics guidance): only hits, deaths, boss moments, a big coin, the finish, and a
+ * power-up (mega or a rocket) starting or running out.
+ * Jumps, landings and coins happen too often to buzz.
  */
 object HapticMap {
     private val BUZZES = mapOf(
@@ -31,6 +32,16 @@ object HapticMap {
     /** The buzz for one event, or null for none. */
     fun buzzOf(event: GameEvent): Buzz? = BUZZES[event]
 
-    /** The one buzz for a tick's [events]: the strongest, or null for none. */
-    fun buzzFor(events: Collection<GameEvent>): Buzz? = events.mapNotNull { BUZZES[it] }.maxOrNull()
+    /**
+     * The one buzz for a tick's [events]: the strongest, or null for none. GameView asks every
+     * tick, haptics on or off, so it goes by index and makes no list (#61).
+     */
+    fun buzzFor(events: List<GameEvent>): Buzz? {
+        var best: Buzz? = null
+        for (i in 0 until events.size) {
+            val b = BUZZES[events[i]] ?: continue
+            if (best == null || b > best) best = b
+        }
+        return best
+    }
 }

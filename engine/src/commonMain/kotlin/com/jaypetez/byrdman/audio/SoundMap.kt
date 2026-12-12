@@ -116,18 +116,30 @@ object SoundMap {
      * ([phase] is [Phase.GAME_OVER]: Endless, the daily, a remix, an Iron stage) is the game-over
      * jingle alone (#228). A Zen or stage death respawns: the death effect.
      */
-    fun sfxFor(events: List<GameEvent>, phase: Phase): List<String> {
-        if (events.isEmpty()) return emptyList()
-        val out = LinkedHashSet<String>()
-        for (e in events) EVENT_SOUNDS[e]?.let(out::add)
-        if (GameEvent.DIED in events) {
-            out -= EVENT_SOUNDS.getValue(GameEvent.HURT)
+    fun sfxFor(events: List<GameEvent>, phase: Phase): List<String> = ArrayList<String>().also { sfxInto(events, phase, it) }
+
+    /**
+     * [sfxFor] written into [out] (cleared first), in the same order: GameView asks every tick, so
+     * this makes no set, list or iterator (#61). [out] holds a handful of ids at most, so a linear
+     * "already there?" is cheaper than a set.
+     */
+    fun sfxInto(events: List<GameEvent>, phase: Phase, out: MutableList<String>) {
+        out.clear()
+        if (events.isEmpty()) return
+        var died = false
+        for (i in 0 until events.size) {
+            val e = events[i]
+            if (e == GameEvent.DIED) died = true
+            val id = EVENT_SOUNDS[e] ?: continue
+            if (!out.contains(id)) out.add(id)
+        }
+        if (died) {
+            out.remove(EVENT_SOUNDS.getValue(GameEvent.HURT))
             if (phase == Phase.GAME_OVER) {
-                out -= EVENT_SOUNDS.getValue(GameEvent.DIED)
-                out += GAME_OVER
+                out.remove(EVENT_SOUNDS.getValue(GameEvent.DIED))
+                if (!out.contains(GAME_OVER)) out.add(GAME_OVER)
             }
         }
-        return out.toList()
     }
 
     /**

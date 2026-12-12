@@ -1,7 +1,5 @@
 package com.jaypetez.byrdman.host
 
-import com.jaypetez.byrdman.draw.DrawPlatform
-import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.JvmImages
 import com.jaypetez.byrdman.draw.gpu.GpuAtlas
 import com.jaypetez.byrdman.draw.gpu.GpuBuilder
@@ -25,10 +23,6 @@ import kotlin.test.assertTrue
  * resize mid-run, with every frame turned into GPU triangles as the app does.
  */
 class GameHostTest {
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private val atlas = GpuAtlas()
     private val builder = GpuBuilder(atlas)
 

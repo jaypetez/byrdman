@@ -92,8 +92,10 @@ class AccessibilityRenderTest {
                         if (l.units < TextFit.MIN_UNITS - 0.01f) bad += "$t $name ${w}x$h: '${l.text}' at ${l.units}u"
                         // Review of #294: fitText judges a line by its inked width (fake bold's extra
                         // ink, #289), so what it records, and fits to the room, is never the bare width.
+                        // Measured in the face it was drawn in (#31: a locked tag on a 4:3 card, or a
+                        // crowded badge, falls back to the narrower Regular).
                         val px = l.units * h / 100f
-                        if (l.width < TextFit.inked(renderer.menuTextWidth(l.text, px), px) - 0.5f) bad += "$t $name ${w}x$h: '${l.text}' fitted by its bare width ${l.width}"
+                        if (l.width < TextFit.inked(renderer.menuTextWidth(l.text, px, l.bold), px) - 0.5f) bad += "$t $name ${w}x$h: '${l.text}' fitted by its bare width ${l.width}"
                     }
                     // No two lines overlap (a wrapped or grown line must not run into the next one).
                     for (i in drawn.indices) for (j in i + 1 until drawn.size) {
@@ -118,16 +120,38 @@ class AccessibilityRenderTest {
     fun biggerTextDrawsBiggerMenuLines_146() {
         renderer.recordFits = true
         try {
+            var lastFits = emptyList<GameRenderer.DrawnLine>()
             fun sizes(t: TextSize): List<Float> {
                 renderer.textScale = t.scale
                 renderer.fits.clear()
                 draw(menu(1, false, "play", "stage:1-2").apply { finished(StageResult("1-2", 1800, 24, 1, 3, 0, 0, 500)) }, 1920, 1080, null)
+                lastFits = renderer.fits.toList()
                 return renderer.fits.map { it.units }
             }
-            val normal = sizes(TextSize.NORMAL)
-            val largest = sizes(TextSize.LARGEST)
+            // #31: text is drawn in whole pixel-font steps, compared as drawn (the whole step), not as asked.
+            // Each line is as big or bigger at each size up. Review of #31: every body line (drawn at NORMAL
+            // no bigger than a 3.6-unit line's step) is at least a whole step bigger at LARGE unless its room
+            // can't hold that step (a fitted line; never most of them), and LARGEST
+            // draws the screen's lines at least 10% bigger in steps than NORMAL (rounding after the 1.15x
+            // once left LARGE drawing body text at NORMAL's step, and the old bound didn't notice).
+            fun drawn(units: List<Float>) = units.map { com.jaypetez.byrdman.draw.PixelFont.scaleOf(it * 1080 / 100f) }
+            val normal = drawn(sizes(TextSize.NORMAL))
+            val large = drawn(sizes(TextSize.LARGE))
+            val largeFits = lastFits
+            val largest = drawn(sizes(TextSize.LARGEST))
+            assertEquals(normal.size, large.size)
             assertEquals(normal.size, largest.size)
-            assertTrue("$normal vs $largest", largest.sum() > normal.sum() * 1.1f)
+            assertTrue("$normal vs $large", normal.indices.all { large[it] >= normal[it] })
+            assertTrue("$large vs $largest", normal.indices.all { largest[it] >= large[it] })
+            val body = com.jaypetez.byrdman.draw.PixelFont.scaleOf(3.6f * 1080 / 100f)
+            val bodyLines = normal.indices.filter { normal[it] <= body }
+            assertTrue("body lines: $normal", bodyLines.size >= 3)
+            // A body line that doesn't grow must be one its room can't hold a step bigger (a fitted line).
+            val stuck = bodyLines.filter { large[it] <= normal[it] }
+            val unfitted = stuck.filter { val l = largeFits[it]; l.room <= 0f || l.width * (large[it] + 1) / large[it] <= l.room }
+            assertTrue("LARGE grows every body line a step, or its room is full: $normal vs $large, ${unfitted.map { largeFits[it].text }}", unfitted.isEmpty())
+            assertTrue("LARGE grows most body lines: $normal vs $large", stuck.size * 2 < bodyLines.size)
+            assertTrue("LARGEST 10% bigger in steps: $normal vs $largest", largest.sum() >= normal.sum() * 1.1f)
         } finally {
             renderer.recordFits = false
             renderer.textScale = 1f
@@ -210,7 +234,8 @@ class AccessibilityRenderTest {
                     val cards = m.buttons(w.toFloat(), h.toFloat()).filter { it.id.startsWith("stage:") && it.fullFlight }
                     assertTrue("${w}x$h: locked cards", cards.isNotEmpty())
                     for (card in cards) {
-                        val l = LockedTag.layout(card, u, t.scale, { s, size -> renderer.menuTextWidth(s, size) }, stars = starred)
+                        // Laid out as the renderer does (#31: Bold, or Regular when Bold won't fit at the floor).
+                        val l = LockedTag.layout(card, u, t.scale, { s, size -> renderer.menuTextWidth(s, size) }, stars = starred, light = { s, size -> renderer.menuTextWidth(s, size, false) })
                         val tag = l.tag
                         val drawn = renderer.fits.filter { it.text in l.lines && it.left >= card.left && it.right <= card.right + 1f && it.top >= card.top - 4 * u && it.bottom <= card.bottom + 4 * u }
                         val where = "$t ${w}x$h ${card.id}${if (starred) " stars" else ""}"

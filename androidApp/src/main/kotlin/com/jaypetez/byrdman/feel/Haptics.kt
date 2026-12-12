@@ -6,8 +6,6 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 
-// Which moments buzz, and how hard (Buzz, HapticMap), is shared with iOS: :engine's feel/HapticMap.kt (#36).
-
 /**
  * Plays [Buzz]es on the phone's vibrator, when the haptics setting is on. [play] only posts to
  * its own thread (the vibrator calls are IPC), so the game can call it while holding its lock.

@@ -3,6 +3,7 @@ package com.jaypetez.byrdman.feel
 import com.jaypetez.byrdman.core.GameEvent
 import com.jaypetez.byrdman.testing.assertEquals
 import com.jaypetez.byrdman.testing.assertNull
+import kotlin.random.Random
 import kotlin.test.Test
 
 class HapticMapTest {
@@ -29,5 +30,25 @@ class HapticMapTest {
         assertEquals(Buzz.MEDIUM, HapticMap.buzzFor(listOf(GameEvent.POWER_END, GameEvent.HURT)))
         // A magnet running out changes nothing about danger: no buzz.
         assertNull(HapticMap.buzzFor(listOf(GameEvent.MAGNET_END)))
+    }
+
+    @Test
+    fun `the buzz is the strongest of the tick's events as the list it was worked out from gave - 61`() {
+        // The old way: every event's buzz in a list, then its strongest.
+        fun listed(events: List<GameEvent>): Buzz? = events.mapNotNull { e ->
+            when (e) {
+                GameEvent.DIED, GameEvent.BOSS_DEFEATED -> Buzz.HEAVY
+                GameEvent.HURT, GameEvent.SHIELD_BREAK, GameEvent.FINISHED -> Buzz.MEDIUM
+                GameEvent.BOSS_HIT, GameEvent.BIG_COIN, GameEvent.MEGA, GameEvent.ROCKET, GameEvent.POWER_END, GameEvent.FEATHER -> Buzz.LIGHT
+                else -> null
+            }
+        }.maxOrNull()
+        val r = Random(61)
+        val all = GameEvent.entries
+        for (n in 0 until 2000) {
+            val events = List(r.nextInt(0, 6)) { all[r.nextInt(all.size)] }
+            assertEquals("$events", listed(events), HapticMap.buzzFor(events))
+        }
+        for (e in all) assertEquals("$e", listed(listOf(e)), HapticMap.buzzFor(listOf(e)))
     }
 }

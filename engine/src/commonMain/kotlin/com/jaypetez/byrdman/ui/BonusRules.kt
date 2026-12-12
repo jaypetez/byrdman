@@ -53,14 +53,19 @@ object BonusRules {
     const val TOP = 88.5f
     const val BOTTOM = 98.5f
 
-    /** Its width, and the narrowest screen it must fit (4:3 is 133 units wide). */
-    const val WIDTH = 92f
+    /**
+     * Its width, and the narrowest screen it must fit (4:3 is 133 units wide). 120 since #31: in the pixel
+     * font the longest hint ("Find every Sky feather in Buttercup Meadows: 25/25") is about 98 units at
+     * the floor on a 1080-pixel screen, and the 92 it was wrapped it over the title and out of the card.
+     */
+    const val WIDTH = 120f
 
     /** The card's box on a [w] x [h] screen: left, top, right, bottom in pixels. */
     fun box(w: Float, h: Float): FloatArray {
         val u = h / 100f
-        val wide = minOf(WIDTH * u, w - 8 * u)
-        return floatArrayOf(w / 2 - wide / 2, TOP * u, w / 2 + wide / 2, BOTTOM * u)
+        // Too wide for the screen: 4 units from each side, exactly.
+        if (WIDTH * u > w - 8 * u) return floatArrayOf(4 * u, TOP * u, w - 4 * u, BOTTOM * u)
+        return floatArrayOf(w / 2 - WIDTH * u / 2, TOP * u, w / 2 + WIDTH * u / 2, BOTTOM * u)
     }
 
     /** The results' coin line: a coin icon, a gap, then "coins / total" (sizes in units of h/100). */
