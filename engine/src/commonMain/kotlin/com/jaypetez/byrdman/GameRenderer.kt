@@ -4722,8 +4722,19 @@ class GameRenderer(images: ImageLoader) {
         return fit.lines
     }
 
+    /**
+     * The smallest ring (radius, units) the power-up preview draws (#16 review). Below it the preview has no
+     * ring: the selected card under it still shows one. Only the magnet at 854 x 480 is below it (its four
+     * rows of details leave a 2.3 px ring at most); every other preview keeps a ring.
+     */
+    private val PREVIEW_RING_MIN = 1.5f
+
     /** The height (units) under a power-up's pips for its details, down to a unit above the card's bottom. */
     private val UPGRADE_DETAILS = 11f
+
+    /** Tests: the power-up preview's ring radius the last frame drew, in pixels (0: none, under [PREVIEW_RING_MIN]). */
+    @Volatile var previewRing = 0f
+        private set
 
     /** The size [fitText] last drew (or would draw) at, in pixels. */
     private var fitSize = 0f
@@ -5254,7 +5265,9 @@ class GameRenderer(images: ImageLoader) {
         // rocket's blurb and "Lasts ..." line, and at fixed baselines they drew over the name and the pips).
         // The details' line wraps downward to the card's foot; the pips, blurb and name sit at their old
         // places or higher, just clear of what is under them, and the ring's foot moves up with the name
-        // (it shrinks, its top staying put). Where the old pitch already clears (720 pixels and up), nothing moves.
+        // (it shrinks, its top staying put). Only single lines whose old pitch clears stay put: a blurb or
+        // "Lasts ..." line that wraps moves what is above it on any screen (MEGA's blurb wraps even at 1080
+        // pixels), and the floor's rows push the magnet's name up at a big TEXT SIZE.
         var pipsY = p.top + 32.5f * u - lift
         var lineRows = 1
         var lineSize = 0f
@@ -5275,7 +5288,9 @@ class GameRenderer(images: ImageLoader) {
         val nameSize = fitSize
         val nameLast = clearAbove(p.top + 24 * u - lift, nameSize, wrapFirst(blurbLast, blurbRows, blurbSize), blurbSize)
         val shift = (p.top + 24 * u - lift) - wrapFirst(nameLast, nameRows, nameSize)
-        drawRing(c, ringOf(chosen), cx, p.top + 11 * u - lift / 2 - shift / 2, maxOf(0f, 8 * u - lift / 2 - shift / 2), 1f)
+        val ringR = 8 * u - lift / 2 - shift / 2
+        previewRing = if (ringR >= PREVIEW_RING_MIN * u) ringR else 0f
+        if (previewRing > 0f) drawRing(c, ringOf(chosen), cx, p.top + 11 * u - lift / 2 - shift / 2, ringR, 1f)
         fitText(c, label, cx, wrapCentre(nameLast, nameRows, nameSize), room, 4.6f * u)
         fitText(c, chosen.blurb, cx, wrapCentre(blurbLast, blurbRows, blurbSize), room, 3.2f * u)
         levelPips(c, level, cx, pipsY, 2.6f * u)

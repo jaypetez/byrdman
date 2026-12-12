@@ -500,7 +500,9 @@ class TextLayoutTest {
         val screens = listOf("goals missions", "goals stats", "map world 1 bonus open", "shop power-ups", "shop event", "shop feathers", "birds") +
             (1..10).map { "map world $it" }
         val bad = ArrayList<String>()
-        var shot = 0
+        // What was shot, by text size and screen: the ids selected (or the screen's own name).
+        val shot = HashMap<TextSize, HashMap<String, MutableSet<String>>>()
+        val want = HashMap<String, Set<String>>()
         for (t in TextSize.entries) {
             val suffix = if (t == TextSize.NORMAL) "" else " (${t.name.lowercase()})"
             for (e in com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t).filter { it.name.removeSuffix(suffix) in screens }) {
@@ -518,11 +520,17 @@ class TextLayoutTest {
                     val s = shoot(what, t, w, h, cards) { r, c -> r.drawMenu(c, m) }
                     assertTrue(s.boxes.isNotEmpty(), "$what drew text")
                     bad += problems(s)
-                    shot++
+                    shot.getOrPut(t) { HashMap() }.getOrPut(name) { HashSet() } += what.removePrefix(name).trim().ifEmpty { name }
                 }
                 if (!picker) {
                     shootIt(name)
+                    want[name] = setOf(name)
                     continue
+                }
+                // Every item of the tab's shelf (every page), or every bird, must be shot.
+                want[name] = when (val sc = m.screen) {
+                    is Screen.Shop -> if (sc.tab == "power-ups") com.jaypetez.byrdman.ui.Upgrade.entries.map { "item:${it.id}" }.toSet() else m.shelf(sc.kind).map { "item:${it.id}" }.toSet()
+                    else -> com.jaypetez.byrdman.core.Bird.entries.map { "bird:${it.id}" }.toSet()
                 }
                 // #16 review: the preview shows what is selected, so each item (on every page of a paged shelf) and
                 // each bird is selected in turn (MEGA's and the rocket's blurbs wrap where the magnet's doesn't).
@@ -536,7 +544,33 @@ class TextLayoutTest {
                 } while ((m.screen as Screen.Shop).page != 0)
             }
         }
-        assertTrue(shot > screens.size * TextSize.entries.size, "screens shot: $shot")
+        assertTrue("item:mega" in want.getValue("shop power-ups") && "item:rocket" in want.getValue("shop power-ups"), "power-ups: ${want["shop power-ups"]}")
+        assertEquals(screens.toSet(), want.keys, "screens opened")
+        for (t in TextSize.entries) for (name in screens) assertEquals(want.getValue(name), shot[t]?.get(name).orEmpty(), "$name $t: what was shot")
+        assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * The power-up preview's ring (#16 review): when its lines move up it shrinks, and below 1.5 units
+     * it isn't drawn rather than drawn as a dot. That is only the magnet at 854 x 480 (four rows of
+     * details; it was a 2.3 px ring); every other power-up, screen and TEXT SIZE keeps a ring at least
+     * 1.5 units across the radius.
+     */
+    @Test
+    fun thePowerUpPreviewKeepsARingOrNone() {
+        val bad = ArrayList<String>()
+        for ((w, h) in listOf(854 to 480, 960 to 540) + sizes + goalsSizes) for (t in TextSize.entries) {
+            val suffix = if (t == TextSize.NORMAL) "" else " (${t.name.lowercase()})"
+            for (up in com.jaypetez.byrdman.ui.Upgrade.entries) {
+                val m = com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t).first { it.name == "shop power-ups$suffix" }.open()
+                m.press("item:${up.id}")
+                var ring = -1f
+                shoot("ring", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m); ring = r.previewRing }
+                val none = w == 854 && up == com.jaypetez.byrdman.ui.Upgrade.MAGNET
+                if (none && ring != 0f) bad += "${w}x$h $t ${up.id}: ring $ring, want none"
+                if (!none && ring < 1.5f * h / 100f) bad += "${w}x$h $t ${up.id}: ring $ring under 1.5 units"
+            }
+        }
         assertEquals(emptyList(), bad)
     }
 
