@@ -71,6 +71,34 @@ world, locked and open, at every size). The magnet's panel moves its ring, name,
 by what its wrapped lines need, the ring shrinking by half of it. The layouts use `FixedTextMeasurer` here (the golden frames' measure, and iOS's until
 #31); real fonts may wrap less, and the block layout is right either way.
 
+### Again in the pixel font (#31, 2026-12-12)
+#31 replaced the system font with a bitmap pixel font drawn at whole scales, and removed the TEXT
+draw command the audit read. The audit now reads `Canvas.textLog`, which logs each line's ink box, colour,
+rim pass, boldness and first draw op, and samples the pixels just before that op. A glyph's hard shadow is
+left out (it only helps), so the measure errs strict. Text drawn under a scale or rotate is not in the log
+yet, so it is not measured.
+
+At 854 x 480 the 3 unit floor (14.4 px) rounds *up* to the font's ×2 scale, 25 px (16.7 sp), and
+nothing smaller can be drawn there. Lines that fitted at 14.4 px wrapped, and fixed baselines drew them over
+the line next to them or off their card. 138 of 2673 measurements were under, on 8 screens. None was a
+colour fault: each was text drawn over text (1.00:1 is white on white), or over a card's edge.
+The table gives the worst case at any TEXT SIZE. All now pass, 2618 measured:
+
+| Screen | Text | Was | Now | Fix |
+| --- | --- | --- | --- | --- |
+| World maps (all 10) | Locked bonus card: "SECRET BONUS STAGE" and the hint | 1.03 to 2.77:1 | 9.8 and 13.6:1 | A hint that would wrap drops the world's name, which the heading already shows ("Find every Sky feather: 0/25", `BonusRules.shortHint`). The card is 14.5 units tall (was 12), so the title over one hint row fits at 25 px |
+| World map, bonus open | "151 coins to grab!" | 3.04:1 | 9.7:1 | The same taller card |
+| Goals, missions | "adds up over runs" | 1.00:1 | 10.8:1 | In 40 units it wrapped over the mission's title. When it would wrap there, it takes the row up to the count |
+| Goals, stats | "Coins collected", "Critters defeated", "Bosses defeated", "Distance run (m)", "Daily challenges" | 1.00 to 4.01:1 | 8.7 to 10.5:1 | Each label wrapped in 60% of its row. It now takes the row up to the value beside it |
+| Shop, power-ups | "ROCKET BURST" | 1.70:1 | 10.1:1 | A card's label that wraps takes its rows upward; the ring moves up and shrinks to stay on the card |
+| Shop, event and feathers | Names and tags ("SKY QUILL CAP", "WINTER HOLIDAYS", "SKY FEATHERS") | 1.00 to 4.01:1 | 7.2 to 11.4:1 | A tag that wraps takes its rows upward, the name sits over it, and the bird moves up (and shrinks) over both. The preview's name and state do the same |
+| Birds | Preview: name, "The standard bird", "Playing"; card: "QUICK DASHER" over its price | 1.00:1 | 10.1 to 11.4:1 | The preview's three lines stack from the state up, clear of each other's rims; a card name that wraps moves up with the bird |
+
+Lines that don't wrap keep their old baselines, so larger screens are unchanged. The two exceptions are
+the bonus card, which is now 2.5 units taller at every size, and the birds preview, whose lines move apart
+at 854 x 480 because 25 px rows are taller than their 4 unit pitch. The only golden that changes is
+`shop-4x3`, for the rimmed WEARING tag (above).
+
 ## Touch targets on every screen (#16)
 The 48 dp checks of #147 (`AccessibilityTest`) now walk the same 53 screens, not 11. Every enabled
 button already took taps over at least 48 dp each way at 854 x 480 hdpi: nothing new to fix. The

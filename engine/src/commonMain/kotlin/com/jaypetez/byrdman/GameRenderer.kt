@@ -3571,7 +3571,7 @@ class GameRenderer(images: ImageLoader) {
         val open = b.enabled
         val name = Content.default.bonusFor(world)?.name ?: "Bonus"
         val title = if (open) "BONUS: ${name.uppercase()}" else "SECRET BONUS STAGE"
-        val line = if (open) BonusRules.bestLine(world, menu.progress) else BonusRules.hint(world, menu.worldName(world), menu.progress)
+        var line = if (open) BonusRules.bestLine(world, menu.progress) else BonusRules.hint(world, menu.worldName(world), menu.progress)
         dst.set(b.left, b.top, b.right, b.bottom)
         fill.color = if (open) BonusRules.OPEN_FILL else BonusRules.LOCKED_FILL
         c.drawRoundRect(dst, 2 * u, 2 * u, fill)
@@ -3585,6 +3585,8 @@ class GameRenderer(images: ImageLoader) {
         val textLeft = left + icon + 1.4f * u
         val room = b.right - 1.6f * u - textLeft
         val cx = textLeft + room / 2
+        // A hint that would wrap drops the world's name (the heading above says it), so it keeps to one row (#16).
+        if (!open && fitText(c, line, cx, 0f, room, 3.2f * u, draw = false) > 1) line = BonusRules.shortHint(world, menu.progress)
         // The title over the hint, as one block in the card's middle: a hint that wraps pushes the
         // title up rather than running off the card (#16).
         fitBlock(
@@ -4714,6 +4716,23 @@ class GameRenderer(images: ImageLoader) {
     private var fitSize = 0f
 
     /**
+     * Where to centre a line that [fitText] wraps to [rows] rows at [size] so its last row's baseline is
+     * [last] (#16): a wrapped line's rows sit half a row either side of the y it is given.
+     */
+    private fun wrapCentre(last: Float, rows: Int, size: Float) = last - (rows - 1) * size * TextFit.LINE_GAP / 2
+
+    /** That line's first row's baseline: what is above it moves up by the rows under it. */
+    private fun wrapFirst(last: Float, rows: Int, size: Float) = last - (rows - 1) * size * TextFit.LINE_GAP
+
+    /**
+     * The baseline for a line at [size] that sits over a line at [belowSize] whose first row's baseline is
+     * [below]: [want], or higher when only that keeps the upper line's descenders and rim clear of the lower
+     * line's capitals and rim (#16: at 854 x 480 the pixel font's 25 px floor is taller than a 4 unit pitch).
+     */
+    private fun clearAbove(want: Float, size: Float, below: Float, belowSize: Float): Float =
+        minOf(want, below - (PixelFont.CAP + 1) * PixelFont.scaleOf(belowSize) - (PixelFont.DESCENT + 1) * PixelFont.scaleOf(size))
+
+    /**
      * Two lines of text, [first] (asked at [firstSize] in [firstColor]) over [second] ([secondSize],
      * [secondColor]), centred as one block on [cy] and kept within [room] high: each takes as many
      * rows as it wraps to, a row [TextFit.LINE_GAP] of its size, and two single lines are spread to
@@ -4969,7 +4988,10 @@ class GameRenderer(images: ImageLoader) {
                 }
                 fitText(c, "${m.progress} / ${m.goal}", b.right - pad, barTop - 1.2f * u, 30 * u, 3.2f * u)
                 text.textAlign = Paint.Align.LEFT
-                fitText(c, if (m.def.kind.singleRun) "in one run" else "adds up over runs", b.left + pad, barTop - 1.2f * u, 40 * u, 3.0f * u)
+                // In 40 units; when that wraps it (#16: at the 25 px floor, over the title), all the row left of the count's 30.
+                val sub = if (m.def.kind.singleRun) "in one run" else "adds up over runs"
+                val subRoom = if (fitText(c, sub, b.left + pad, 0f, 40 * u, 3.0f * u, draw = false) > 1) b.right - b.left - 2 * pad - 31 * u else 40 * u
+                fitText(c, sub, b.left + pad, barTop - 1.2f * u, subRoom, 3.0f * u)
                 text.textAlign = Paint.Align.CENTER
             }
             "event" -> drawEventMissions(c, menu, cells, u)
@@ -4983,11 +5005,19 @@ class GameRenderer(images: ImageLoader) {
                 val st = Stat.entries[i]
                 card(c, b, u, if (i % 2 == 0) Color.argb(200, 62, 39, 49) else Color.argb(160, 62, 39, 49))
                 val y = b.bottom - (b.bottom - b.top) * 0.28f
-                text.textAlign = Paint.Align.LEFT
-                fitText(c, st.label, b.left + 2 * u, y, (b.right - b.left) * 0.6f, 3.4f * u)
-                text.textAlign = Paint.Align.RIGHT
                 val v = goals[st]
-                fitText(c, if (st == Stat.TICKS) playTime(v) else "$v", b.right - 2 * u, y, (b.right - b.left) * 0.35f, 3.4f * u)
+                val value = if (st == Stat.TICKS) playTime(v) else "$v"
+                // The label takes the row up to the value, not a fixed 60% (#16: "Coins collected" wrapped at the
+                // 25 px floor over the next row, beside a one-digit value).
+                val valueRoom = (b.right - b.left) * 0.35f
+                fitText(c, value, b.right - 2 * u, y, valueRoom, 3.4f * u, draw = false)
+                text.textSize = fitSize
+                val valueWide = minOf(valueRoom, TextFit.inked(text.measureText(value), fitSize))
+                val labelRoom = maxOf((b.right - b.left) * 0.6f, b.right - b.left - 6 * u - valueWide)
+                text.textAlign = Paint.Align.LEFT
+                fitText(c, st.label, b.left + 2 * u, y, labelRoom, 3.4f * u)
+                text.textAlign = Paint.Align.RIGHT
+                fitText(c, value, b.right - 2 * u, y, valueRoom, 3.4f * u)
                 text.textAlign = Paint.Align.CENTER
             }
         }
@@ -5225,11 +5255,18 @@ class GameRenderer(images: ImageLoader) {
             if (selected) selectedCard(c, b, u)
             val bw = b.right - b.left
             val bcx = (b.left + b.right) / 2
-            val r = minOf(bw * 0.22f, 7f * u, (b.bottom - b.top) * 0.22f)
-            // The ring sits on its label (issue #101), not at the card's top.
-            val ringFoot = ShopLayout.artBottom(b, height, power = true)
+            // The ring sits on its label (issue #101), not at the card's top. A label that wraps takes its rows
+            // upward, and the ring moves up (and shrinks to stay on the card) with it (#16: at 854 x 480
+            // "ROCKET BURST" wrapped over its ring and its pips).
+            val label = up.label.uppercase()
+            val labelY = ShopLayout.labelBaseline(b, height, power = true)
+            val rows = fitText(c, label, bcx, 0f, bw - 2 * u, ShopLayout.LABEL_SIZE * u, draw = false)
+            val labelSize = fitSize
+            val ringFoot = ShopLayout.artBottom(b, height, power = true) - (labelY - wrapFirst(labelY, rows, labelSize))
+            var r = minOf(bw * 0.22f, 7f * u, (b.bottom - b.top) * 0.22f)
+            if (rows > 1) r = maxOf(0f, minOf(r, (ringFoot - b.top - 1 * u) / 2))
             drawRing(c, ringOf(up), bcx, ringFoot - r, r, 1f)
-            fitText(c, up.label.uppercase(), bcx, ShopLayout.labelBaseline(b, height, power = true), bw - 2 * u, ShopLayout.LABEL_SIZE * u)
+            fitText(c, label, bcx, wrapCentre(labelY, rows, labelSize), bw - 2 * u, ShopLayout.LABEL_SIZE * u)
             levelPips(c, upgrades.level(up), bcx, b.bottom - 6 * u, 2f * u)
             val price = upgrades.nextPrice(up)
             if (price == null) {
@@ -5259,9 +5296,7 @@ class GameRenderer(images: ImageLoader) {
         val item = s.item
         card(c, p, u, Color.argb(215, 62, 39, 49))
         val cx = (p.left + p.right) / 2
-        drawBird(c, tryOn(menu, item), runFrame(), cx, p.top + 30 * u, 16 * u)
         val room = p.right - p.left - 4 * u
-        fitText(c, item.name.uppercase(), cx, p.top + 37 * u, room, 5 * u)
         val state = when {
             wardrobe.isEquipped(item) -> Words.WEARING_LINE
             wardrobe.owns(item) -> "Owned"
@@ -5270,7 +5305,18 @@ class GameRenderer(images: ImageLoader) {
             item.featherTier > 0 -> Words.featherPreview(item.featherTier)
             else -> Counts.coins(item.price)
         }
-        fitText(c, state, cx, p.top + 43 * u, room, 3.6f * u)
+        // The name over the state, each on its baseline; one that wraps moves what is above it up by its
+        // rows (#16: at 854 x 480 both wrap at the 25 px floor and drew over each other), the bird too.
+        val itemName = item.name.uppercase()
+        val stateRows = fitText(c, state, cx, 0f, room, 3.6f * u, draw = false)
+        val stateSize = fitSize
+        val nameRows = fitText(c, itemName, cx, 0f, room, 5 * u, draw = false)
+        val nameSize = fitSize
+        val nameLast = clearAbove(p.top + 37 * u, nameSize, wrapFirst(p.top + 43 * u, stateRows, stateSize), stateSize)
+        val nameFirst = wrapFirst(nameLast, nameRows, nameSize)
+        drawBird(c, tryOn(menu, item), runFrame(), cx, nameFirst - 7 * u, 16 * u)
+        fitText(c, itemName, cx, wrapCentre(nameLast, nameRows, nameSize), room, 5 * u)
+        fitText(c, state, cx, wrapCentre(p.top + 43 * u, stateRows, stateSize), room, 3.6f * u)
 
         // The grid: every item, worn by a small bird, with its price or whether it is owned or on.
         for (b in ShopLayout.items(s.tab, w, height, menu.shelf(s.kind), s.page)) {
@@ -5284,31 +5330,49 @@ class GameRenderer(images: ImageLoader) {
             // TEXT SIZE the whole-step text is taller than the card's fixed gaps): capitals, so the name ends at its
             // rim. Both move up only when they must.
             val labelSize = menuSize(ShopLayout.LABEL_SIZE * u)
-            val tagTop = b.bottom - 1.6f * u - PixelFont.lineHeight(menuSize(3f * u)) * 10 / 14
+            val tag = when {
+                wardrobe.isEquipped(it) -> Words.WEARING
+                // A Supporter Pack item (shown only once owned): a thank-you tag, never a price.
+                it.supporter -> "SUPPORTER"
+                wardrobe.owns(it) -> "OWNED"
+                // An event hat: earned by its event's missions, never for coins.
+                it.event != null -> it.event!!.title.uppercase()
+                // A feather hat: earned by its colour's feathers, never for coins (#168: named by colour).
+                it.featherTier > 0 -> Words.featherTag(it.featherTier)
+                // A coin and the price.
+                else -> null
+            }
+            val name = it.name.uppercase()
+            // A tag or name that wraps takes its rows upward, moving what is above it up (#16: at 854 x 480 the 25 px
+            // floor wraps "WINTER HOLIDAYS" and "SKY QUILL CAP", and fixed baselines drew them over each other).
+            val tagFoot = b.bottom - 1.6f * u
+            val tagRows = if (tag != null) fitText(c, tag, bcx, 0f, bw - 2 * u, 3f * u, draw = false) else 1
+            val tagSize = fitSize
+            val tagTop = wrapFirst(tagFoot, tagRows, tagSize) - PixelFont.lineHeight(menuSize(3f * u)) * 10 / 14
             val labelY = minOf(ShopLayout.labelBaseline(b, height, power = false), tagTop - PixelFont.scaleOf(labelSize))
-            val artBottom = minOf(ShopLayout.artBottom(b, height, power = false), labelY - PixelFont.lineHeight(labelSize) * 10 / 14)
+            val nameRows = fitText(c, name, bcx, 0f, bw - 2 * u, ShopLayout.LABEL_SIZE * u, draw = false)
+            val nameSize = fitSize
+            val artBottom = minOf(
+                ShopLayout.artBottom(b, height, power = false),
+                wrapFirst(labelY, nameRows, nameSize) - PixelFont.lineHeight(labelSize) * 10 / 14,
+            )
             // Shorter cards (a third row, when the Supporter Pack adds its items) get a smaller bird.
-            val birdW = minOf(bw * 0.42f, 9.5f * u, artBottom - b.top - 1 * u)
+            val birdW = maxOf(0f, minOf(bw * 0.42f, 9.5f * u, artBottom - b.top - 1 * u))
             drawBird(c, tryOn(menu, it), "run1", bcx, artBottom, birdW)
-            fitText(c, it.name.uppercase(), bcx, labelY, bw - 2 * u, ShopLayout.LABEL_SIZE * u)
+            fitText(c, name, bcx, wrapCentre(labelY, nameRows, nameSize), bw - 2 * u, ShopLayout.LABEL_SIZE * u)
+            val tagY = wrapCentre(tagFoot, tagRows, tagSize)
             when {
+                tag == null -> {
+                    // A coin and the price, centred; dimmed when the wallet can't pay it.
+                    drawPrice(c, it.price, wardrobe.canBuy(it, menu.progress.goals), bcx, tagFoot, u)
+                }
                 wardrobe.isEquipped(it) -> {
                     text.color = Color.rgb(99, 199, 77)
                     // Rimmed (#16): green on the selected card was 3.4:1.
-                    fitText(c, Words.WEARING, bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u, rimmed = true)
+                    fitText(c, tag, bcx, tagY, bw - 2 * u, 3f * u, rimmed = true)
                     text.color = Color.WHITE
                 }
-                // A Supporter Pack item (shown only once owned): a thank-you tag, never a price.
-                it.supporter -> fitText(c, "SUPPORTER", bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
-                wardrobe.owns(it) -> fitText(c, "OWNED", bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
-                // An event hat: earned by its event's missions, never for coins.
-                it.event != null -> fitText(c, it.event!!.title.uppercase(), bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
-                // A feather hat: earned by its colour's feathers, never for coins (#168: named by colour).
-                it.featherTier > 0 -> fitText(c, Words.featherTag(it.featherTier), bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
-                else -> {
-                    // A coin and the price, centred; dimmed when the wallet can't pay it.
-                    drawPrice(c, it.price, wardrobe.canBuy(it, menu.progress.goals), bcx, b.bottom - 1.6f * u, u)
-                }
+                else -> fitText(c, tag, bcx, tagY, bw - 2 * u, 3f * u)
             }
         }
     }
@@ -5331,17 +5395,30 @@ class GameRenderer(images: ImageLoader) {
         val shown = Birds.card(s.selected)
         card(c, p, u, Color.argb(215, 62, 39, 49))
         val cx = (p.left + p.right) / 2
-        drawBird(c, outfit, runFrame(), cx, p.top + 30 * u, 16 * u, s.selected)
         val room = p.right - p.left - 4 * u
-        // Its three lines inside the card, clear of its bottom edge (#175).
-        fitText(c, shown.name.uppercase(), cx, p.top + ShopLayout.BIRD_NAME_Y * u, room, 5 * u)
-        fitText(c, shown.blurb, cx, p.top + ShopLayout.BIRD_BLURB_Y * u, room, ShopLayout.BIRD_BLURB_SIZE * u)
         val state = when {
             birds.chosen == s.selected -> Words.PLAYING_LINE
             birds.owns(s.selected) -> "Owned"
             else -> Counts.coins(shown.price)
         }
-        fitText(c, state, cx, p.top + ShopLayout.BIRD_STATE_Y * u, room, ShopLayout.BIRD_STATE_SIZE * u)
+        // Its three lines inside the card, clear of its bottom edge (#175), from the state up: each on its
+        // baseline, or higher when the line under it wraps or the floor's rows are taller than the pitch
+        // (#16: at 854 x 480 "The standard bird" wrapped over the name and the state). The bird moves up with them.
+        val birdName = shown.name.uppercase()
+        val stateY = p.top + ShopLayout.BIRD_STATE_Y * u
+        val stateRows = fitText(c, state, cx, 0f, room, ShopLayout.BIRD_STATE_SIZE * u, draw = false)
+        val stateSize = fitSize
+        val blurbRows = fitText(c, shown.blurb, cx, 0f, room, ShopLayout.BIRD_BLURB_SIZE * u, draw = false)
+        val blurbSize = fitSize
+        val blurbLast = clearAbove(p.top + ShopLayout.BIRD_BLURB_Y * u, blurbSize, wrapFirst(stateY, stateRows, stateSize), stateSize)
+        val nameRows = fitText(c, birdName, cx, 0f, room, 5 * u, draw = false)
+        val nameSize = fitSize
+        val nameLast = clearAbove(p.top + ShopLayout.BIRD_NAME_Y * u, nameSize, wrapFirst(blurbLast, blurbRows, blurbSize), blurbSize)
+        val nameFirst = wrapFirst(nameLast, nameRows, nameSize)
+        drawBird(c, outfit, runFrame(), cx, nameFirst - (ShopLayout.BIRD_NAME_Y - 30) * u, 16 * u, s.selected)
+        fitText(c, birdName, cx, wrapCentre(nameLast, nameRows, nameSize), room, 5 * u)
+        fitText(c, shown.blurb, cx, wrapCentre(blurbLast, blurbRows, blurbSize), room, ShopLayout.BIRD_BLURB_SIZE * u)
+        fitText(c, state, cx, wrapCentre(stateY, stateRows, stateSize), room, ShopLayout.BIRD_STATE_SIZE * u)
 
         for (b in menu.layout(w, height).filter { it.id.startsWith("bird:") }) {
             val bird = Bird.of(b.id.removePrefix("bird:")) ?: continue
@@ -5351,8 +5428,17 @@ class GameRenderer(images: ImageLoader) {
             if (selected) selectedCard(c, b, u)
             val bw = b.right - b.left
             val bcx = (b.left + b.right) / 2
-            drawBird(c, outfit, "run1", bcx, b.bottom - 10 * u, minOf(bw * 0.42f, 9.5f * u), bird)
-            fitText(c, info.name.uppercase(), bcx, b.bottom - 5.5f * u, bw - 2 * u, 3.2f * u)
+            // The name clear of the tag under it; a name that wraps takes its rows upward and the bird moves up
+            // with it (#16: at 854 x 480 "QUICK DASHER" wrapped over its price). Single lines keep their baselines.
+            val name = info.name.uppercase()
+            val tagTop = b.bottom - 1.6f * u - PixelFont.lineHeight(menuSize(3f * u)) * 10 / 14
+            val nameRows = fitText(c, name, bcx, 0f, bw - 2 * u, 3.2f * u, draw = false)
+            val nameSize = fitSize
+            val nameLast = if (nameRows > 1) minOf(b.bottom - 5.5f * u, tagTop - PixelFont.scaleOf(nameSize)) else b.bottom - 5.5f * u
+            val nameFirst = wrapFirst(nameLast, nameRows, nameSize)
+            val artBottom = nameFirst - 4.5f * u
+            drawBird(c, outfit, "run1", bcx, artBottom, maxOf(0f, minOf(bw * 0.42f, 9.5f * u, artBottom - b.top - 1 * u)), bird)
+            fitText(c, name, bcx, wrapCentre(nameLast, nameRows, nameSize), bw - 2 * u, 3.2f * u)
             when {
                 birds.chosen == bird -> {
                     text.color = Color.rgb(99, 199, 77)
