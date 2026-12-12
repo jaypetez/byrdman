@@ -2,7 +2,8 @@ package com.jaypetez.byrdman.billing
 
 /**
  * Where one-time products (Full Flight, the Supporter Pack) are bought: Google Play Billing in
- * release builds ([PlayStore]), a fake in tests and debug builds ([FakeStore]). Pure Kotlin, so the
+ * Android's release builds ([PlayStore]), StoreKit 2 on iOS (the Swift `StoreKitStore`, #35), a fake in
+ * tests and debug builds ([FakeStore]). Pure Kotlin, so the
  * entitlement rules ([OneTimeProduct]) are tested on the JVM. Several products share one store
  * through a [StoreRouter].
  *
@@ -25,7 +26,18 @@ interface Store {
      */
     fun queryPurchases(done: (List<StorePurchase>?) -> Unit)
 
-    /** Acknowledges a purchase, or Play refunds it after three days. [done] says whether it worked. */
+    /**
+     * Brings the store's record of this account's purchases up to date, where the store has a way to:
+     * StoreKit's `AppStore.sync()` (#35), which may ask the player to sign in, so only a restore the
+     * player asked for calls it; [queryPurchases] follows. [done] says whether it worked. Play keeps
+     * its record up to date itself: true at once.
+     */
+    fun syncPurchases(done: (Boolean) -> Unit) = done(true)
+
+    /**
+     * Acknowledges a purchase, or Play refunds it after three days (StoreKit: finishes the
+     * transaction). [done] says whether it worked.
+     */
     fun acknowledge(token: String, done: (Boolean) -> Unit)
 
     /** Stops talking to the store (the activity is gone). */
@@ -44,7 +56,18 @@ interface Store {
 enum class StoreAnswer { OK, CANCELLED, ALREADY_OWNED, FAILED }
 
 /** Where a purchase stands at the store. */
-enum class PurchaseState { PURCHASED, PENDING, OTHER }
+enum class PurchaseState {
+    PURCHASED,
+    PENDING,
+    OTHER,
+
+    /**
+     * The store says it was taken back: refunded or revoked (#35). StoreKit says so outright (a
+     * transaction with a revocation date), so it clears the unlock at once, unlike an answer that
+     * just lacks the purchase (which may only mean another account). Play never reports it.
+     */
+    REVOKED,
+}
 
 /** One purchase the store reported. */
 data class StorePurchase(

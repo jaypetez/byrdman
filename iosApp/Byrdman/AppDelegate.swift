@@ -42,4 +42,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidEnterBackground(_ scene: UIScene) {
         controller?.enteredBackground()
     }
+
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        controller?.enteredForeground()
+    }
 }
