@@ -201,13 +201,39 @@ final class StoreKitStoreTests: XCTestCase {
         XCTAssertFalse(ff.lapsed, "never owned, so nothing lapsed")
     }
 
+    /// What StoreKit itself sent through `Transaction.updates` (a box: the watching task sets it).
+    private final class Seen { var revocation = false }
+
+    /// A refund while the app is open. StoreKit's one in-app signal is `Transaction.updates`; the app
+    /// also checks on every resume. The test watches the updates itself, so it tells a revocation the
+    /// app missed (a bug: fails) from one StoreKitTest never sent (seen on CI's iOS 26.2 simulator, PR
+    /// #66): then the check that coming back to the app makes must relock it.
     func testARefundWhileTheAppIsOpenRelocks() async throws {
         let (ff, _) = try await bought()
+        let seen = Seen()
+        let watcher = Task { @MainActor in
+            for await result in StoreKit.Transaction.updates {
+                if case .verified(let t) = result, t.productID == StoreKitStoreTests.id, t.revocationDate != nil {
+                    seen.revocation = true
+                }
+            }
+        }
+        defer { watcher.cancel() }
+        try await pause()
         let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
         try session.refundTransaction(identifier: t.identifier)
-        try await eventually("locked again") { ff.state.name == "NONE" }
+        for _ in 0..<200 where ff.state.name != "NONE" {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        if ff.state.name != "NONE" {
+            XCTAssertFalse(seen.revocation, "StoreKit sent the revocation, but Full Flight stayed unlocked")
+            print("** StoreKitTest sent no Transaction.updates for the refund (revocation seen: \(seen.revocation)); checking as a resume does **")
+            ff.refresh()
+            try await eventually("locked again on resume") { ff.state.name == "NONE" }
+        }
         XCTAssertFalse(ff.unlocked)
         XCTAssertTrue(ff.lapsed, "RESTORE is pointed to")
+        XCTAssertEqual(ff.misses, 0, "cleared by the revocation itself, not by misses")
     }
 
     func testARefundRelocksOnTheNextLaunchWithNoDaysOfMisses() async throws {
