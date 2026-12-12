@@ -215,8 +215,15 @@ class Canvas(val list: DrawList = DrawList()) {
     private val glyphPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
     private val shadowPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
 
-    /** A drawn line of text (tests, #31): its characters and its ink box (with the rim) in screen pixels. */
-    class TextBox(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val size: Float)
+    /**
+     * A drawn line of text (tests, #31): its characters and its ink box (with the rim) in screen pixels.
+     * For the contrast audit (#16): its paint's [color], whether it is a [rim] (a stroked paint) and
+     * [bold], and [firstOp], the index in [list] of the first op its glyphs (or their shadow) wrote.
+     */
+    class TextBox(
+        val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val size: Float,
+        val color: Int = 0, val rim: Boolean = false, val bold: Boolean = false, val firstOp: Int = -1,
+    )
 
     /**
      * Tests (#31): when set, every line of text drawn is added here with its box, so a layout test can
@@ -250,7 +257,10 @@ class Canvas(val list: DrawList = DrawList()) {
         if (moved[depth] || count <= 0) return
         val b = FloatArray(4)
         if (!PixelFont.box(text, start, count, x, y, paint, b)) return
-        out += TextBox(text.concatToString(start, start + count), b[0] + tx[depth], b[1] + ty[depth], b[2] + tx[depth], b[3] + ty[depth], paint.textSize)
+        out += TextBox(
+            text.concatToString(start, start + count), b[0] + tx[depth], b[1] + ty[depth], b[2] + tx[depth], b[3] + ty[depth], paint.textSize,
+            paint.color, paint.style != Paint.Style.FILL, paint.isFakeBoldText, list.opCount,
+        )
     }
 
     /** A string's characters, copied out so one routine draws every kind of text (grows to the longest line). */
