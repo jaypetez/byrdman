@@ -1,8 +1,6 @@
 package com.jaypetez.byrdman.host
 
 import com.jaypetez.byrdman.core.Content
-import com.jaypetez.byrdman.draw.DrawPlatform
-import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.JvmImages
 import com.jaypetez.byrdman.draw.gpu.GpuAtlas
 import com.jaypetez.byrdman.draw.gpu.GpuBuilder
@@ -23,11 +21,6 @@ import kotlin.test.assertTrue
  */
 class GameHostAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     @Test
     fun theHostsDrawAndTheGpuBuildAllocateNothingAFrame() {
         val report = ArrayList<String>()

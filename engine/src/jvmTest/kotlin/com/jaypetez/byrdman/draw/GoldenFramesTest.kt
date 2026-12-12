@@ -22,10 +22,6 @@ import kotlin.test.assertTrue
  * writes what it drew to `build/golden-actual/`.
  */
 class GoldenFramesTest {
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private fun play(id: String, ticks: Int): Game {
         val g = Game.stage(id)
         val bot = Autopilot()

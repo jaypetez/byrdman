@@ -114,7 +114,9 @@ class PlayStore(
             }
             main.post {
                 if (pd != null) details[productId] = pd
-                done(pd?.oneTimePurchaseOfferDetails?.formattedPrice)
+                // Drawable in the pixel font (#31): a currency sign it lacks becomes the ISO code.
+                val offer = pd?.oneTimePurchaseOfferDetails
+                done(com.jaypetez.byrdman.billing.PriceText.forFont(offer?.formattedPrice, offer?.priceCurrencyCode, offer?.priceAmountMicros))
             }
         }
     }

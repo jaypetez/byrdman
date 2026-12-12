@@ -85,11 +85,15 @@ class RenamesRenderTest {
         for ((w, h) in screens) {
             val u = h / 100f
             val card = GoalsLayout.cells("missions", w.toFloat(), h.toFloat()).first()
-            val room = (card.right - card.left) * renderer.MISSION_TEXT_ROOM
+            // #31: the pixel font draws whole steps, and 4.2 units rounds to the nearest one, which on a
+            // 1080-pixel screen is 10% over the design's size: the line keeps to the step at or under 4.2
+            // units ([PixelFont.atMost]), never smaller, in the room left of the coin.
+            val size = com.jaypetez.byrdman.draw.PixelFont.atMost(renderer.MISSION_TEXT_SIZE * u)
             for (m in missions) {
                 val line = m.text(m.goal)
+                val room = renderer.missionTextRoom(card, "+${m.reward}", u)
                 // As fitText judges it (#289): with fake bold's extra ink.
-                val wide = TextFit.inked(renderer.menuTextWidth(line, renderer.MISSION_TEXT_SIZE * u), renderer.MISSION_TEXT_SIZE * u)
+                val wide = TextFit.inked(renderer.menuTextWidth(line, size), size)
                 assertTrue("\"$line\" on ${w}x$h: $wide px in $room", wide <= room)
             }
         }

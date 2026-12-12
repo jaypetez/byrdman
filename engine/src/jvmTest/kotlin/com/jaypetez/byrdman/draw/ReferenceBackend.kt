@@ -26,9 +26,8 @@ import java.awt.image.BufferedImage
  * simulator renders are compared against (#33), and a test fails when the draw list changes them.
  *
  * It follows Android's meaning of each command (angles clockwise from 3 o'clock, a rotate's pivot,
- * a layer's alpha, SRC_IN and lighting tints, DST_OUT). Text is drawn as a box per character, in the
- * paint's colour and at the advance [FixedTextMeasurer] gives: fonts differ between machines, and #31
- * replaces text with a pixel font from the atlas.
+ * a layer's alpha, SRC_IN and lighting tints, DST_OUT). There is no text op: text arrives as glyph
+ * sprites from the pixel font's atlas (#31), an alpha mask ([Bitmap.isMask]) drawn in the paint's colour.
  */
 class ReferenceBackend(val width: Int, val height: Int) {
     val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
@@ -90,7 +89,6 @@ class ReferenceBackend(val width: Int, val height: Int) {
                 }
                 DrawList.PATH -> shape(list, n[ii + 3], path(list, n[ii], n[ii + 1], n[ii + 2]))
                 DrawList.BITMAP -> bitmap(list, list.refs[n[ii]] as Bitmap, n, ii, f, fi)
-                DrawList.TEXT -> text(list, n[ii], n[ii + 1], n[ii + 2], f[fi], f[fi + 1])
                 DrawList.PAINT -> shape(list, n[ii], everywhere())
                 DrawList.COLOR -> {
                     g.paint = java.awt.Color(n[ii], true)
@@ -295,7 +293,8 @@ class ReferenceBackend(val width: Int, val height: Int) {
             alpha = Color.alpha(list.paintInts[a + DrawList.PI_COLOR])
             smooth = tri(list, row, Paint.FILTER_SHIFT, list.paintInts[a + DrawList.PI_CTOR_FLAGS] and Paint.FILTER_BITMAP_FLAG != 0 || true)
             val cf = list.paintInts[a + DrawList.PI_COLOR_FILTER]
-            if (cf >= 0) img = tint(b, list.refs[cf] as ColorFilter)
+            if (b.root.isMask) img = mask(b, list.paintInts[a + DrawList.PI_COLOR] and 0xFFFFFF)
+            else if (cf >= 0) img = tint(b, list.refs[cf] as ColorFilter)
             use(list, row)
         } else {
             g.composite = AlphaComposite.SrcOver
@@ -368,24 +367,11 @@ class ReferenceBackend(val width: Int, val height: Int) {
         }
     }
 
-    /** A box a character, at the fixed measure's advance, from the baseline up 0.7 of the size. */
-    private fun text(list: DrawList, start: Int, count: Int, row: Int, x: Float, y: Float) {
-        val a = paintRow(list, row)
-        val b = row * DrawList.PF_STRIDE
-        val size = list.paintFloats[b + DrawList.PF_TEXT_SIZE].let { if (it.isNaN()) Paint.DEFAULT_TEXT_SIZE else it }
-        val bold = tri(list, row, Paint.BOLD_SHIFT, list.paintInts[a + DrawList.PI_CTOR_FLAGS] and Paint.FAKE_BOLD_TEXT_FLAG != 0)
-        val adv = size * if (bold) 0.6f else 0.55f
-        val wide = adv * count
-        val left = when (list.paintInts[a + DrawList.PI_ALIGN]) {
-            Paint.Align.CENTER.ordinal -> x - wide / 2
-            Paint.Align.RIGHT.ordinal -> x - wide
-            else -> x
-        }
-        val outline = Path2D.Float()
-        for (k in 0 until count) {
-            if (list.chars[start + k] == ' ') continue
-            outline.append(Rectangle2D.Float(left + k * adv + adv * 0.1f, y - size * 0.7f, adv * 0.8f, size * 0.7f), false)
-        }
-        shape(list, row, outline)
+    /** Mask [b] in colour [rgb] (its alpha the mask's), as Android draws an ALPHA_8 bitmap. */
+    private fun mask(b: Bitmap, rgb: Int): BufferedImage = tinted.getOrPut(b.id to rgb) {
+        val src = picture(b)
+        val out = BufferedImage(b.width, b.height, BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until b.height) for (x in 0 until b.width) out.setRGB(x, y, (src.getRGB(x, y) and -0x1000000) or rgb)
+        out
     }
 }
