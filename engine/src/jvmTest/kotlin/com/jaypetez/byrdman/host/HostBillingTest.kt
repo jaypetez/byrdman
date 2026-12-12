@@ -8,8 +8,6 @@ import com.jaypetez.byrdman.billing.MemoryKeyValue
 import com.jaypetez.byrdman.billing.PurchaseState
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.StageResult
-import com.jaypetez.byrdman.draw.DrawPlatform
-import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.JvmImages
 import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
@@ -25,10 +23,6 @@ import kotlin.test.assertTrue
  * again, and BUY only reaches the store from the paywall, past the grown-up check.
  */
 class HostBillingTest {
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private class Mem : KeyValue {
         val map = HashMap<String, Any>()
         override fun getBoolean(key: String, default: Boolean) = map[key] as? Boolean ?: default
