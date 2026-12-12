@@ -14,7 +14,7 @@ import kotlin.math.abs
  *   is a touch that moves more than [slop] pixels before it becomes a jump, so it doesn't jump.
  *   Swiping down or right while holding a jump also works: it lets go of the jump and then acts.
  * - **A second finger** while one is down is a fresh press (for a two-thumb double jump).
- * - **Keys** (a keyboard or gamepad, #171, mapped by [GameKeys]): a jump key is a held jump while
+ * - **Keys** (a keyboard or gamepad, #171, mapped by [GameKeys] on every platform, #37): a jump key is a held jump while
  *   it is down; slide and throw keys are one swipe each.
  *
  * Touch events arrive faster than ticks, so presses and releases are latched until the next

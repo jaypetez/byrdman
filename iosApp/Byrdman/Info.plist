@@ -65,6 +65,18 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- Trackpad and mouse (#37): a click arrives as a touch (UITouch.TouchType.indirectPointer), so it is a
+	     tap, as a finger's; nothing in the game needs hover. -->
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<!-- Game controllers (#37): pads with the extended gamepad profile (Xbox, PlayStation, MFi). -->
+	<key>GCSupportedGameControllers</key>
+	<array>
+		<dict>
+			<key>ProfileName</key>
+			<string>ExtendedGamepad</string>
+		</dict>
+	</array>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>metal</string>
