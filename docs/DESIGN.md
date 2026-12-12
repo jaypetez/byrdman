@@ -1090,8 +1090,11 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   12 sp, on a 1080 x 2400 phone); a line that won't fit at that floor wraps onto two lines, then is
   cut with an ellipsis. Settings save version 4.
 - **Contrast (#147):** plain menu lines over the backdrop are drawn rimmed (results, daily, remix
-  and bonus results, notes, credits thanks, badge text); greyed buttons are an opaque dark grey
-  (white on it is over 4.5:1 on any sky).
+  and bonus results, notes, credits thanks, badge text, star captions, the WEARING and PLAYING
+  tags); greyed buttons are an opaque dark grey (white on it is over 4.5:1 on any sky). Every menu
+  screen's text is measured (#16, `MenuContrastTest`): 4.5:1, 3:1 for large text, at 854 x 480. A
+  card's lines that wrap are laid out as a block by how many lines they take, never over each
+  other or off the card.
 - **Touch targets (#147):** every enabled menu button takes taps over at least 48 dp each way
   (`ui/TouchTargets`); a tap beside a small button goes to the nearest one, a tap on a button always
   to that button, and a tap on a greyed button still gives its hint. The drawing is unchanged.

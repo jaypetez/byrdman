@@ -49,8 +49,12 @@ object BonusRules {
 
     // ------------------------------------------------------------------ layout (units of h/100)
 
-    /** The card under the stage cards, centred: below the lowest PRACTICE button (87), above the bottom edge. */
-    const val TOP = 88.5f
+    /**
+     * The card under the stage cards, centred: below the lowest PRACTICE button (82: a 20 unit card
+     * at 40, Iron's 14, PRACTICE's 8), above the bottom edge. 12 units, so a hint that wraps onto two
+     * lines still fits under the title (#16: at 10 units its second line ran onto the card's edge).
+     */
+    const val TOP = 86.5f
     const val BOTTOM = 98.5f
 
     /** Its width, and the narrowest screen it must fit (4:3 is 133 units wide). */

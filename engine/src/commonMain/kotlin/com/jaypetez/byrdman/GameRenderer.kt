@@ -3163,7 +3163,8 @@ class GameRenderer(images: ImageLoader) {
                     val lit = StarArt.earned(i, s.result)
                     starIcon(c, cx - star / 2, STAR_TOP * u, star, lit)
                     text.color = if (lit) Color.WHITE else STAR_CAPTION_DIM
-                    fitText(c, Words.STAR_CAPTIONS[i], cx, STAR_CAPTION_BASELINE * u, (STAR_PITCH - 1f) * u, STAR_CAPTION_SIZE * u)
+                    // Rimmed (#16): plain, a caption over the sky was 2.1 to 3.2:1.
+                    fitText(c, Words.STAR_CAPTIONS[i], cx, STAR_CAPTION_BASELINE * u, (STAR_PITCH - 1f) * u, STAR_CAPTION_SIZE * u, rimmed = true)
                 }
                 text.color = Color.WHITE
                 text.textSize = 10 * u
@@ -3503,17 +3504,19 @@ class GameRenderer(images: ImageLoader) {
         stroke.strokeWidth = 0.6f * u
         c.drawRoundRect(dst, 2 * u, 2 * u, stroke)
         val icon = (b.bottom - b.top) * 0.62f
-        val top = b.top
         val left = b.left + 1.6f * u
         val iconTop = (b.top + b.bottom) / 2 - icon / 2
         hudIcon(c, if (open) TileArt.item(EntityKind.COIN) else 28, left, iconTop, icon)
         val textLeft = left + icon + 1.4f * u
         val room = b.right - 1.6f * u - textLeft
         val cx = textLeft + room / 2
-        text.color = if (open) BonusRules.OPEN_TEXT else BonusRules.LOCKED_TITLE
-        fitText(c, title, cx, top + 4.4f * u, room, 3.6f * u)
-        text.color = if (open) BonusRules.OPEN_TEXT else BonusRules.LOCKED_HINT
-        fitText(c, line, cx, top + 8.6f * u, room, 3.2f * u)
+        // The title over the hint, as one block in the card's middle: a hint that wraps pushes the
+        // title up rather than running off the card (#16).
+        fitBlock(
+            c, cx, (b.top + b.bottom) / 2 + 0.3f * u, room, b.bottom - b.top - 1.2f * u, 4.34f * u,
+            title, 3.6f * u, if (open) BonusRules.OPEN_TEXT else BonusRules.LOCKED_TITLE,
+            line, 3.2f * u, if (open) BonusRules.OPEN_TEXT else BonusRules.LOCKED_HINT,
+        )
         text.color = Color.WHITE
         bonusCards[world] = listOf(title, line)
     }
@@ -3544,7 +3547,8 @@ class GameRenderer(images: ImageLoader) {
             },
             if (r.assisted) "Assisted" else null,
         )
-        fitText(c, notes.joinToString("  •  "), w / 2, 54 * u, w - 8 * u, 3.5f * u)
+        // Rimmed (#16) like the other results lines: plain over the sky it was 4.0:1.
+        fitText(c, notes.joinToString("  •  "), w / 2, 54 * u, w - 8 * u, 3.5f * u, rimmed = true)
         drawRunGoals(c, menu.progress.goals, w, u)
     }
 
@@ -4133,20 +4137,28 @@ class GameRenderer(images: ImageLoader) {
      * cut short) when even that won't fit ([TextFit.fit]). [rimmed]: with the dark rim. Widths are
      * measured with fake bold's extra ink ([TextFit.inked], #289). A wrapped line takes about
      * [size] more height than one line: a caller with a short box (a tag) lays its words out
-     * itself ([com.jaypetez.byrdman.ui.LockedTag]).
+     * itself ([com.jaypetez.byrdman.ui.LockedTag]), or stacks lines with [fitBlock].
+     *
+     * Returns how many rows it took (1 or 2), and leaves the size it drew at in [fitSize]. With [draw]
+     * false it only works that out ([fitBlock] places lines by it, #16).
      */
-    private fun fitText(c: Canvas, label: String, x: Float, y: Float, room: Float, size: Float, rimmed: Boolean = false, scaled: Boolean = true) {
+    private fun fitText(
+        c: Canvas, label: String, x: Float, y: Float, room: Float, size: Float,
+        rimmed: Boolean = false, scaled: Boolean = true, draw: Boolean = true,
+    ): Int {
         val min = TextFit.MIN_UNITS * height / 100f
         // [scaled] false: the caller already sized it for the menu text size (it is still kept over the floor).
         val asked = if (scaled) TextFit.scaled(size, menuScale, height / 100f) else maxOf(size, min)
         text.textSize = asked
         val wide = TextFit.inked(text.measureText(label), asked)
         if (wide <= room || room <= 0f) {
+            fitSize = asked
+            if (!draw) return 1
             if (recordFits) recordFit(label, wide, room, asked, x, y)
             if (rimmed) outlined(c, label, x, y) else c.drawText(label, x, y, text)
-            return
+            return 1
         }
-        if (recordShrunk && shrunk.size < 64) shrunk += label
+        if (draw && recordShrunk && shrunk.size < 64) shrunk += label
         var one = TextFit.size(asked, wide, room, min)
         text.textSize = one
         var oneWide = TextFit.inked(text.measureText(label), one)
@@ -4158,9 +4170,11 @@ class GameRenderer(images: ImageLoader) {
         }
         // Above the floor a shrunk line always stays one line; only at the floor does it wrap.
         if (one > min || oneWide <= room * 1.001f) {
+            fitSize = one
+            if (!draw) return 1
             if (recordFits) recordFit(label, oneWide, room, one, x, y)
             if (rimmed) outlined(c, label, x, y) else c.drawText(label, x, y, text)
-            return
+            return 1
         }
         // Too long at the floor: two lines (worked out once per text, size and room; no frame allocates).
         val known = wrapped[label]
@@ -4171,6 +4185,8 @@ class GameRenderer(images: ImageLoader) {
             f
         }
         text.textSize = fit.size
+        fitSize = fit.size
+        if (!draw) return fit.lines
         val gap = if (fit.second == null) 0f else fit.size * TextFit.LINE_GAP / 2
         for (i in 0 until fit.lines) {
             val line = if (i == 0) fit.first else fit.second!!
@@ -4178,6 +4194,45 @@ class GameRenderer(images: ImageLoader) {
             if (recordFits) recordFit(line, TextFit.inked(text.measureText(line), fit.size), room, fit.size, x, ly)
             if (rimmed) outlined(c, line, x, ly) else c.drawText(line, x, ly, text)
         }
+        return fit.lines
+    }
+
+    /** The height (units) under a power-up's pips for its details, down to a unit above the card's bottom. */
+    private val UPGRADE_DETAILS = 11f
+
+    /** The size [fitText] last drew (or would draw) at, in pixels. */
+    private var fitSize = 0f
+
+    /**
+     * Two lines of text, [first] (asked at [firstSize] in [firstColor]) over [second] ([secondSize],
+     * [secondColor]), centred as one block on [cy]: each takes as many rows as it wraps to, a row
+     * [TextFit.LINE_GAP] of its size, and the rows are spread to [pitch] when that leaves the block
+     * no taller than [room] high. Laid out at fixed baselines, two lines that both wrapped drew over
+     * each other, and a wrapped hint ran off its card (#16, the contrast audit at 854 x 480).
+     */
+    private fun fitBlock(
+        c: Canvas, x: Float, cy: Float, width: Float, room: Float, pitch: Float,
+        first: String, firstSize: Float, firstColor: Int, second: String, secondSize: Float, secondColor: Int,
+        rimmed: Boolean = false,
+    ) {
+        val rowsA = fitText(c, first, x, 0f, width, firstSize, draw = false)
+        val sizeA = fitSize
+        val rowsB = fitText(c, second, x, 0f, width, secondSize, draw = false)
+        val sizeB = fitSize
+        val rowA = sizeA * TextFit.LINE_GAP
+        val rowB = sizeB * TextFit.LINE_GAP
+        val tight = rowsA * rowA + rowsB * rowB
+        // Single lines keep the spacing they always had; wrapped ones close up to rows.
+        val spread = if (rowsA == 1 && rowsB == 1 && pitch * 2 <= room) pitch * 2 else tight
+        val stretch = spread / tight
+        val top = cy - spread / 2
+        // A line's baseline sits about 0.35 of its size below its middle.
+        val midA = top + rowsA * rowA * stretch / 2
+        val midB = top + rowsA * rowA * stretch + rowsB * rowB * stretch / 2
+        text.color = firstColor
+        fitText(c, first, x, midA + sizeA * 0.35f, width, firstSize, rimmed)
+        text.color = secondColor
+        fitText(c, second, x, midB + sizeB * 0.35f, width, secondSize, rimmed)
     }
 
     /** A wrapped line's fit, kept while its size and room stay the same. */
@@ -4546,18 +4601,40 @@ class GameRenderer(images: ImageLoader) {
         card(c, p, u, Color.argb(215, 62, 39, 49))
         val cx = (p.left + p.right) / 2
         val room = p.right - p.left - 4 * u
-        drawRing(c, ringOf(chosen), cx, p.top + 11 * u, 8 * u, 1f)
-        text.textAlign = Paint.Align.CENTER
-        fitText(c, chosen.label.uppercase(), cx, p.top + 24 * u, room, 4.6f * u)
-        fitText(c, chosen.blurb, cx, p.top + 28.5f * u, room, 3.2f * u)
         val level = upgrades.level(chosen)
-        levelPips(c, level, cx, p.top + 32.5f * u, 2.6f * u)
         val now = seconds(chosen.ticksAt(level))
         val line = if (upgrades.maxed(chosen)) "Lasts $now (max)" else "Lasts $now, next ${seconds(chosen.ticksAt(level + 1))}"
-        fitText(c, line, cx, p.top + 37.5f * u, room, 3.2f * u)
-        if (chosen == Upgrade.MAGNET) {
-            val reach = Words.magnetReach(chosen.reachAt(level), if (upgrades.maxed(chosen)) null else chosen.reachAt(level + 1))
-            fitText(c, reach, cx, p.top + 41.5f * u, room, 3.2f * u)
+        // The magnet's two lines go as one block under the pips, a unit from each side so they wrap
+        // less (#16). At the smallest size both wrap: four rows, taller than the 11 units under the
+        // pips, so the ring, name, blurb and pips move up by what is over (the ring shrinks by half
+        // of it). At fixed baselines the two lines drew over each other.
+        val reach = if (chosen == Upgrade.MAGNET) {
+            Words.magnetReach(chosen.reachAt(level), if (upgrades.maxed(chosen)) null else chosen.reachAt(level + 1))
+        } else {
+            null
+        }
+        val wide = p.right - p.left - 2 * u
+        var lift = 0f
+        var single = true
+        if (reach != null) {
+            val rowsA = fitText(c, line, cx, 0f, wide, 3.2f * u, draw = false)
+            val sizeA = fitSize
+            val rowsB = fitText(c, reach, cx, 0f, wide, 3.2f * u, draw = false)
+            val sizeB = fitSize
+            single = rowsA == 1 && rowsB == 1
+            lift = maxOf(0f, (rowsA * sizeA + rowsB * sizeB) * TextFit.LINE_GAP - UPGRADE_DETAILS * u)
+        }
+        drawRing(c, ringOf(chosen), cx, p.top + 11 * u - lift / 2, 8 * u - lift / 2, 1f)
+        text.textAlign = Paint.Align.CENTER
+        fitText(c, chosen.label.uppercase(), cx, p.top + 24 * u - lift, room, 4.6f * u)
+        fitText(c, chosen.blurb, cx, p.top + 28.5f * u - lift, room, 3.2f * u)
+        levelPips(c, level, cx, p.top + 32.5f * u - lift, 2.6f * u)
+        if (reach != null) {
+            // Single lines keep their old baselines (37.5 and 41.5); wrapped ones fill the room under the pips.
+            val cy = if (single) p.top + 38.4f * u else p.top + (34.5f + UPGRADE_DETAILS / 2) * u - lift / 2
+            fitBlock(c, cx, cy, wide, UPGRADE_DETAILS * u + lift, 4f * u, line, 3.2f * u, Color.WHITE, reach, 3.2f * u, Color.WHITE)
+        } else {
+            fitText(c, line, cx, p.top + 37.5f * u, room, 3.2f * u)
         }
         for (b in ShopLayout.items(s.tab, w, height)) {
             val up = Upgrade.of(b.id.removePrefix("item:")) ?: continue
@@ -4628,7 +4705,8 @@ class GameRenderer(images: ImageLoader) {
             when {
                 wardrobe.isEquipped(it) -> {
                     text.color = Color.rgb(99, 199, 77)
-                    fitText(c, Words.WEARING, bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
+                    // Rimmed (#16): green on the selected card was 3.4:1.
+                    fitText(c, Words.WEARING, bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u, rimmed = true)
                     text.color = Color.WHITE
                 }
                 // A Supporter Pack item (shown only once owned): a thank-you tag, never a price.
@@ -4689,7 +4767,8 @@ class GameRenderer(images: ImageLoader) {
             when {
                 birds.chosen == bird -> {
                     text.color = Color.rgb(99, 199, 77)
-                    fitText(c, Words.PLAYING, bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
+                    // Rimmed (#16), as WEARING.
+                    fitText(c, Words.PLAYING, bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u, rimmed = true)
                     text.color = Color.WHITE
                 }
                 birds.owns(bird) -> fitText(c, "OWNED", bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
