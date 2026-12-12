@@ -83,7 +83,7 @@ class TutorialE2ETest {
     private fun skipShown() = view.withMenu { m -> m!!.buttons(view.width.toFloat(), view.height.toFloat()).any { it.id == "skip" } }
 
     private fun waitForOnDisk(text: String) =
-        waitFor("'$text' saved to ${prefsFile.name}", 5_000) { prefsFile.exists() && text in prefsFile.readText() }
+        waitFor("'$text' saved to ${prefsFile.name}", 5_000) { storedText(prefsFile)?.contains(text) == true }
 
     /** Plays the tutorial stage with real gestures until its results show, answering every prompt. */
     private fun playTutorial(driver: GestureDriver) {
@@ -196,7 +196,7 @@ class TutorialE2ETest {
             tap("continue")
             waitFor("map", 3_000) { screen() is Screen.WorldMap }
         }
-        assertFalse("not saved as done either", prefsFile.exists() && "tutorialDone=1" in prefsFile.readText())
+        assertFalse("not saved as done either", storedText(prefsFile)?.contains("tutorialDone=1") == true)
     }
 
     @Test

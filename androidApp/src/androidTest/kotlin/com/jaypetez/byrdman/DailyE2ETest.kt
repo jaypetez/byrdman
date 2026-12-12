@@ -108,7 +108,7 @@ class DailyE2ETest {
     }
 
     private fun savedDaily(): String =
-        Regex("d\\.last=[^;\"<]*;d\\.streak=[^;\"<]*;d\\.top=[^;\"<]*;d\\.bday=[^;\"<]*;d\\.best=[0-9-]*").find(prefsFile.readText())?.value ?: ""
+        storedText(prefsFile)?.let { Regex("d\\.last=[^;\"<]*;d\\.streak=[^;\"<]*;d\\.top=[^;\"<]*;d\\.bday=[^;\"<]*;d\\.best=[0-9-]*").find(it)?.value } ?: ""
 
     @Test
     fun dailyFromTheTitleWithRealGestures_paysOnce_andKeepsBestAndStreakAfterARelaunch() {
