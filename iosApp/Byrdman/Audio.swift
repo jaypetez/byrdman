@@ -131,6 +131,9 @@ final class GameAudio {
     /// An interruption (a call) began and hasn't ended, or the app hasn't come back to the front since.
     private(set) var interrupted = false
     private var lastStartTry: CFTimeInterval = -10
+    /// Seconds before a failed start is tried again: doubled after each failure, up to [maxStartWait].
+    private var startWait: CFTimeInterval = 1
+    static let maxStartWait: CFTimeInterval = 30
     private var observers: [NSObjectProtocol] = []
     private var engineObserver: NSObjectProtocol?
 
@@ -427,19 +430,37 @@ final class GameAudio {
         engine.detach(p.node)
     }
 
-    /// Starts the engine if it isn't running. A failure (no audio route) is tried again at most once a second.
+    /// Activation of the audio session, off the main thread: it is synchronous and can take seconds (coming
+    /// back from the background, on a busy simulator), and the game's frames wait for nothing. In order, on one
+    /// queue. The category is set at launch, on the main thread, before the engine first starts. Once it is
+    /// active, the next frame tries the engine again at once (a start tried before it may have failed).
+    private static let sessionQueue = DispatchQueue(label: "byrdman.audio-session", qos: .userInitiated)
+
+    private func activateSession() {
+        GameAudio.sessionQueue.async { [weak self] in
+            try? AVAudioSession.sharedInstance().setActive(true)
+            DispatchQueue.main.async { self?.lastStartTry = -10 }
+        }
+    }
+
+    /// Starts the engine if it isn't running. A failure (no audio route) is tried again after a wait that
+    /// doubles each time, from a second up to [maxStartWait].
     @discardableResult
     private func ensureRunning() -> Bool {
         if engine.isRunning { return true }
         if live {
             let now = CACurrentMediaTime()
-            if now - lastStartTry < 1 { return false }
+            if now - lastStartTry < startWait { return false }
             lastStartTry = now
         }
         do {
             try engine.start()
+            startWait = 1
             return true
         } catch {
+            // No route (or none yet): a start can block the main thread, so a device without one isn't asked
+            // every second for good.
+            startWait = min(GameAudio.maxStartWait, startWait * 2)
             return false
         }
     }
@@ -458,7 +479,7 @@ final class GameAudio {
     /// never send one), and the engine it stopped starts again from the top of the track.
     func resume() {
         suspended = false
-        if live { try? AVAudioSession.sharedInstance().setActive(true) }
+        if live { activateSession() }
         lastStartTry = -10
         if interrupted {
             interrupted = false
@@ -544,7 +565,7 @@ final class GameAudio {
 
     func interruptionEnded() {
         interrupted = false
-        if live { try? AVAudioSession.sharedInstance().setActive(true) }
+        if live { activateSession() }
         restartAfterStop()
     }
 
