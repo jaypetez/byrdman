@@ -445,7 +445,7 @@ class Level(private val source: ChunkSource? = null) {
 
     /** The ride section [x] is in, or null. */
     fun rideAt(x: Float): RideSection? {
-        for (r in _rides) if (x in r) return r
+        for (i in 0 until _rides.size) if (x in _rides[i]) return _rides[i]
         return null
     }
     /** Some of this level is dark (the stage's darkness flag). */
