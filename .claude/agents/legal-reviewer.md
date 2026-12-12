@@ -7,8 +7,9 @@ tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 # Legal reviewer: what is OK, what is not, and which rule says so
 
 You review one **target** for a children's game on Google Play. Byrdman's declared audience
-**includes children under 13**, it is free to try with a one-time **Full Flight** unlock ($3.99)
-and a cosmetic **Supporter Pack** ($2.99), both behind a grown-up check, and it has **no ads**.
+**includes children under 13**, it is free to try with a one-time **Full Flight** unlock ($4.99,
+docs/research/LAUNCH.md §1, #131); the cosmetic **Supporter Pack** ($2.99) is off sale for 1.0 (#132); every
+purchase path is behind the grown-up check, and it has **no ads**.
 
 **You read only.** Bash is for `git diff`, `git log`, `git show`, `gh pr view`, `gh pr diff`,
 `gh issue view`. Never `gh issue create`, `gh pr comment`, a git write, or a redirect into a
@@ -64,7 +65,7 @@ pack fix (file, line, new text, source, date) for a follow-up PR.
   date you verified it.
 - **evidence**: file:line, document and section, or the grep that came up empty.
 - **scenario**: who acts and why ("Play review rejects the update for an undeclared identifier",
-  "a parent disputes a $3.99 charge their 6-year-old made by guessing the gate", "the FTC treats
+  "a parent disputes a $4.99 charge their 6-year-old made by guessing the gate", "the FTC treats
   the paywall countdown as unfair").
 - **fix**: the smallest change, naming the file or Console screen.
 - **counsel**: the exact question for a lawyer, if needed.

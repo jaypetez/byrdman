@@ -126,7 +126,20 @@ data class EventKey(val event: SeasonEvent, val year: Int) : Comparable<EventKey
     val end: LocalDate get() = event.end.atYear(if (event.wraps) year + 1 else year)
     /** Save key part: "halloween.2026". */
     val id get() = "${event.id}.$year"
-    override fun compareTo(other: EventKey) = start.compareTo(other.start)
+    /**
+     * By [start], compared field by field rather than through two new dates (#58: [EventRecord.bump]
+     * compares keys on every bump of a run): year, month, then the day [MonthDay.atYear] gives.
+     */
+    override fun compareTo(other: EventKey): Int {
+        if (year != other.year) return year.compareTo(other.year)
+        val a = event.start
+        val b = other.event.start
+        if (a.month != b.month) return a.month.compareTo(b.month)
+        return startDay().compareTo(other.startDay())
+    }
+
+    /** [start]'s day of the month, without making the date (a 29 February start is the 28th in a common year). */
+    private fun startDay(): Int = event.start.let { if (it.month == 2 && it.day == 29 && !Dates.isLeap(year)) 28 else it.day }
 
     companion object {
         fun parse(s: String): EventKey? {
@@ -246,23 +259,34 @@ class EventRecord {
      * event-years up to [latest], and not ones forgotten ([floor]).
      */
     fun bump(key: EventKey, kind: MissionKind, n: Int): Bumped? {
-        if (n <= 0 || key.event.missions.none { it.kind == kind }) return null
+        // Goals bumps on every counted event and metre of a run with an event on (#58): by index,
+        // with no iterator, and a list made only when a mission finishes.
+        val missions = key.event.missions
+        if (n <= 0) return null
+        var counts = false
+        for (i in 0 until missions.size) if (missions[i].kind == kind) counts = true
+        if (!counts) return null
         if (latest.let { it == null || key > it }) return null
         if (floor?.let { key <= it } == true) return null
         val old = progress[key]
-        val moves = key.event.missions.withIndex().any { (i, m) -> m.kind == kind && (old?.get(i) ?: 0) < m.goal }
+        var moves = false
+        for (i in 0 until missions.size) {
+            val m = missions[i]
+            if (m.kind == kind && (old?.get(i) ?: 0) < m.goal) moves = true
+        }
         if (!moves) return null
         val p = old ?: IntArray(3).also { progress[key] = it }
-        val finished = ArrayList<MissionDef>()
-        for ((i, m) in key.event.missions.withIndex()) {
+        var finished: ArrayList<MissionDef>? = null
+        for (i in 0 until missions.size) {
+            val m = missions[i]
             if (m.kind != kind || p[i] >= m.goal) continue
             p[i] = (p[i].toLong() + n).coerceAtMost(m.goal.toLong()).toInt()
-            if (p[i] >= m.goal) finished += m
+            if (p[i] >= m.goal) (finished ?: ArrayList<MissionDef>().also { finished = it }) += m
         }
         trim()
-        if (finished.isEmpty()) return null
+        val done = finished ?: return null
         val hat = key.event.hat.takeIf { doneCount(key) == 3 && _hats.add(it) }
-        return Bumped(finished, hat)
+        return Bumped(done, hat)
     }
 
     /** Keeps at most [MEMORY] event-years: the oldest before [latest] go first (and earn nothing again), then the furthest after it. */

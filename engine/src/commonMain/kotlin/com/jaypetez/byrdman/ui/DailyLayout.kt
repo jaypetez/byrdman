@@ -9,9 +9,20 @@ object DailyLayout {
     /** The DAILY button on the title screen: bottom left, level with SHOP. */
     fun titleButton(u: Float, enabled: Boolean) = Button("daily", 4 * u, 74 * u, 30 * u, 86 * u, enabled, label = "DAILY")
 
-    /** The daily card (a label, not a button), between GOALS and DAILY on the left. */
+    /**
+     * The space the daily card (a label, not a button) may take, between GOALS and DAILY on the left.
+     * The card is drawn from [USUAL_TOP] down, and grows upwards in this space when its lines need it
+     * (#31): in the pixel font its streak and reward lines ("Streak 12 days", "Reward claimed") can each
+     * take two rows at the floor, as its title can, and the floor can be big for the safe area's units.
+     */
     fun card(h: Float): Button {
         val u = h / 100f
-        return Button("dailyCard", 4 * u, 40 * u, 30 * u, 71 * u, enabled = false)
+        return Button("dailyCard", 4 * u, 20 * u, 30 * u, 71 * u, enabled = false)
     }
+
+    /** Where the card's top usually is, in units: it is taller only when its lines need it. */
+    const val USUAL_TOP = 40f
+
+    /** The least space between the card's lines when it grows, in units. */
+    const val LINE_GAP = 0.8f
 }

@@ -1,0 +1,264 @@
+import XCTest
+import StoreKit
+import StoreKitTest
+import ByrdmanEngine
+@testable import Byrdman
+
+/// Full Flight through StoreKit 2 (#35), on the simulator with StoreKitTest: the app's `StoreKitStore`
+/// under the shared engine's `FullFlight`, against the local configuration (StoreKit/Byrdman.storekit,
+/// `full_flight` at $4.99), with no App Store Connect account. Each path the issue names: buy, cancel,
+/// Ask to Buy approved and declined, a refund while open and on the next launch, and RESTORE on a
+/// fresh install. (The host app runs no store of its own here: GameViewController.makeStore.)
+@MainActor
+final class StoreKitStoreTests: XCTestCase {
+    private static let id = "full_flight"
+    private var session: SKTestSession!
+    private var stores: [StoreKitStore] = []
+    /// The wall clock the stores and the engine see: it stands still unless a test moves it.
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUp() async throws {
+        let url = try XCTUnwrap(Bundle(for: StoreKitStoreTests.self).url(forResource: "Byrdman", withExtension: "storekit"))
+        session = try SKTestSession(contentsOf: url)
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        session.askToBuyEnabled = false
+    }
+
+    override func tearDown() async throws {
+        for s in stores { s.end() }
+        stores = []
+        session?.clearTransactions()
+        session?.resetToDefaultState()
+        session = nil
+    }
+
+    // MARK: - Helpers
+
+    private func makeStore(marks: ByrdmanEngine.KeyValue = IosFiles.shared.memory()) -> StoreKitStore {
+        let s = StoreKitStore(productIds: [StoreKitStoreTests.id], marks: marks, now: { [weak self] in self?.clock ?? Date() })
+        stores.append(s)
+        return s
+    }
+
+    /// Full Flight as the app makes it at launch: from its saved file, connected to [store].
+    private func fullFlight(_ store: StoreKitStore, _ saved: ByrdmanEngine.KeyValue) -> FullFlight {
+        let ff = FullFlight(store: store, saved: saved,
+                            now: { [weak self] in KotlinLong(value: Int64((self?.clock ?? Date()).timeIntervalSince1970 * 1000)) },
+                            onChange: { _ in })
+        ff.start()
+        return ff
+    }
+
+    /// Waits (up to 10 s) until [condition] holds, or fails naming [what].
+    private func eventually(_ what: String, _ condition: () async -> Bool) async throws {
+        for _ in 0..<200 {
+            if await condition() { return }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTFail("timed out waiting for \(what)")
+    }
+
+    private func pause() async throws {
+        try await Task.sleep(nanoseconds: 500_000_000)
+    }
+
+    /// Launch, the price loaded (as the paywall asks for it), then BUY.
+    private func buy(_ ff: FullFlight) async throws {
+        ff.refresh()
+        try await eventually("the price") { ff.price != nil }
+        XCTAssertTrue(ff.buy(), "the purchase sheet opens")
+    }
+
+    private func bought() async throws -> (FullFlight, ByrdmanEngine.KeyValue) {
+        let saved = IosFiles.shared.memory()
+        let ff = fullFlight(makeStore(), saved)
+        try await buy(ff)
+        try await eventually("owned") { ff.state.name == "OWNED" }
+        return (ff, saved)
+    }
+
+    private func unfinishedCount() async -> Int {
+        var n = 0
+        for await _ in StoreKit.Transaction.unfinished { n += 1 }
+        return n
+    }
+
+    private func askToBuyTransaction() throws -> SKTestTransaction {
+        try XCTUnwrap(session.allTransactions().first { $0.pendingAskToBuyConfirmation || $0.state == .deferred },
+                      "no transaction waiting for approval")
+    }
+
+    // MARK: - Tests
+
+    func testTheAppNamesTheAppStoreNeverGooglePlay() {
+        // The host app's IosGame set it at launch (App Review 2.3.10: no other platform named).
+        XCTAssertTrue(StoreBrand.Companion.shared.current === StoreBrand.Companion.shared.APP_STORE)
+        XCTAssertEqual(OneTimeProduct.Companion.shared.UNAVAILABLE, "The App Store isn't available right now.")
+        XCTAssertEqual(FullFlight.Companion.shared.NOT_FOUND, "The extra worlds weren't found on this Apple Account.")
+    }
+
+    func testThePriceIsStoreKitsAndBuyingUnlocksSavesAndFinishes() async throws {
+        let saved = IosFiles.shared.memory()
+        let ff = fullFlight(makeStore(), saved)
+        XCTAssertEqual(ff.state.name, "NONE")
+        try await buy(ff)
+        let products = try await StoreKit.Product.products(for: [StoreKitStoreTests.id])
+        let product = try XCTUnwrap(products.first)
+        XCTAssertEqual(ff.price, product.displayPrice, "the price shown is the one StoreKit gives")
+        try await eventually("owned") { ff.state.name == "OWNED" }
+        XCTAssertTrue(ff.unlocked)
+        XCTAssertEqual(ff.note, "Thank you! Full Flight is unlocked.")
+        try await eventually("the transaction finished") { await self.unfinishedCount() == 0 }
+        // The next launch reads the saved unlock before StoreKit answers, then StoreKit agrees.
+        let next = fullFlight(makeStore(), saved)
+        XCTAssertEqual(next.state.name, "OWNED", "saved in the unlock file")
+        next.refresh()
+        try await eventually("checked") { next.verified }
+        XCTAssertEqual(next.state.name, "OWNED")
+    }
+
+    func testACancelledPurchaseUnlocksNothing() async throws {
+        let ff = fullFlight(makeStore(), IosFiles.shared.memory())
+        try await session.setSimulatedError(.generic(.userCancelled), forAPI: StoreKitPurchaseAPI())
+        try await buy(ff)
+        try await eventually("the cancelled note") { ff.note == OneTimeProduct.Companion.shared.CANCELLED }
+        XCTAssertEqual(ff.state.name, "NONE")
+        XCTAssertFalse(ff.unlocked)
+        try await session.setSimulatedError(nil, forAPI: StoreKitPurchaseAPI())
+    }
+
+    func testEverySheetAnswerMapsToTheSharedRules() async throws {
+        let store = makeStore()
+        let ff = fullFlight(store, IosFiles.shared.memory())
+        store.purchased(StoreKitStoreTests.id, .success(.userCancelled))
+        XCTAssertEqual(ff.note, OneTimeProduct.Companion.shared.CANCELLED)
+        store.purchased(StoreKitStoreTests.id, .failure(StoreKitError.userCancelled))
+        XCTAssertEqual(ff.note, OneTimeProduct.Companion.shared.CANCELLED)
+        store.purchased(StoreKitStoreTests.id, .failure(StoreKitError.networkError(URLError(.notConnectedToInternet))))
+        XCTAssertEqual(ff.note, OneTimeProduct.Companion.shared.CONFIRMING, "an error: checked again")
+        store.purchased(StoreKitStoreTests.id, .success(.pending))
+        XCTAssertEqual(ff.state.name, "PENDING")
+        XCTAssertFalse(ff.unlocked, "pending unlocks nothing")
+        XCTAssertTrue(store.waitingForApproval(StoreKitStoreTests.id))
+        // Remembered a day, then forgotten.
+        clock = clock.addingTimeInterval(StoreKitStore.askToBuyLifetime + 60)
+        XCTAssertFalse(store.waitingForApproval(StoreKitStoreTests.id))
+    }
+
+    /// Two checks at once, started off the main actor (as the engine's callbacks may be): each runs on
+    /// the main actor, so neither races the other, the updates listener or `acknowledge` over what the
+    /// store remembers. Off it, `check()`'s main-queue precondition stops the test.
+    func testChecksRunOnTheMainActorWhoeverStartsThem() async throws {
+        let store = makeStore()
+        store.purchased(StoreKitStoreTests.id, .success(.pending))
+        // Each answer as its states' names (a Kotlin object can't leave a child task).
+        let answers = await withTaskGroup(of: [String].self) { group -> [[String]] in
+            for _ in 0..<2 { group.addTask { await store.check().map { $0.state.name } } }
+            var all: [[String]] = []
+            for await answer in group { all.append(answer) }
+            return all
+        }
+        XCTAssertEqual(answers, [["PENDING"], ["PENDING"]], "both run, and both see the pending mark")
+    }
+
+    func testAskToBuyWaitsAsPendingThenTheApprovalUnlocks() async throws {
+        session.askToBuyEnabled = true
+        let marks = IosFiles.shared.memory()
+        let ff = fullFlight(makeStore(marks: marks), IosFiles.shared.memory())
+        try await buy(ff)
+        try await eventually("pending") { ff.state.name == "PENDING" }
+        XCTAssertFalse(ff.unlocked)
+        XCTAssertEqual(ff.note, "Payment pending. Full Flight unlocks when it goes through.")
+        // A resume while it waits: StoreKit lists no pending purchase, the remembered one keeps it pending.
+        ff.refresh()
+        try await eventually("checked") { ff.verified }
+        XCTAssertEqual(ff.state.name, "PENDING")
+        let t = try askToBuyTransaction()
+        try session.approveAskToBuyTransaction(identifier: t.identifier)
+        try await eventually("owned once approved") { ff.state.name == "OWNED" }
+        XCTAssertTrue(ff.unlocked)
+        XCTAssertNil(marks.getString(key: "pendingSince:" + StoreKitStoreTests.id), "the pending mark is gone")
+        try await eventually("the transaction finished") { await self.unfinishedCount() == 0 }
+    }
+
+    func testAskToBuyDeclinedUnlocksNothingAndEndsAfterADay() async throws {
+        session.askToBuyEnabled = true
+        let ff = fullFlight(makeStore(), IosFiles.shared.memory())
+        try await buy(ff)
+        try await eventually("pending") { ff.state.name == "PENDING" }
+        let t = try askToBuyTransaction()
+        try session.declineAskToBuyTransaction(identifier: t.identifier)
+        try await pause()
+        XCTAssertFalse(ff.unlocked, "declined: nothing unlocks")
+        // StoreKit tells the app nothing about a decline: a day later the wait is over.
+        clock = clock.addingTimeInterval(StoreKitStore.askToBuyLifetime + 60)
+        ff.refresh()
+        try await eventually("not pending any more") { ff.state.name == "NONE" }
+        XCTAssertFalse(ff.unlocked)
+        XCTAssertEqual(ff.note, OneTimeProduct.Companion.shared.DROPPED)
+        XCTAssertFalse(ff.lapsed, "never owned, so nothing lapsed")
+    }
+
+    /// What StoreKit itself sent through `Transaction.updates` (a box: the watching task sets it).
+    private final class Seen { var revocation = false }
+
+    /// A refund while the app is open. StoreKit's one in-app signal is `Transaction.updates`; the app
+    /// also checks on every resume. The test watches the updates itself, so it tells a revocation the
+    /// app missed (a bug: fails) from one StoreKitTest never sent (seen on CI's iOS 26.2 simulator, PR
+    /// #66): then the check that coming back to the app makes must relock it.
+    func testARefundWhileTheAppIsOpenRelocks() async throws {
+        let (ff, _) = try await bought()
+        let seen = Seen()
+        let watcher = Task { @MainActor in
+            for await result in StoreKit.Transaction.updates {
+                if case .verified(let t) = result, t.productID == StoreKitStoreTests.id, t.revocationDate != nil {
+                    seen.revocation = true
+                }
+            }
+        }
+        defer { watcher.cancel() }
+        try await pause()
+        let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
+        try session.refundTransaction(identifier: t.identifier)
+        for _ in 0..<200 where ff.state.name != "NONE" {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        if ff.state.name != "NONE" {
+            XCTAssertFalse(seen.revocation, "StoreKit sent the revocation, but Full Flight stayed unlocked")
+            print("** StoreKitTest sent no Transaction.updates for the refund (revocation seen: \(seen.revocation)); checking as a resume does **")
+            ff.refresh()
+            try await eventually("locked again on resume") { ff.state.name == "NONE" }
+        }
+        XCTAssertFalse(ff.unlocked)
+        XCTAssertTrue(ff.lapsed, "RESTORE is pointed to")
+        XCTAssertEqual(ff.misses, 0, "cleared by the revocation itself, not by misses")
+    }
+
+    func testARefundRelocksOnTheNextLaunchWithNoDaysOfMisses() async throws {
+        let (_, saved) = try await bought()
+        // The app is closed, then the purchase is refunded.
+        for s in stores { s.end() }
+        let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
+        try session.refundTransaction(identifier: t.identifier)
+        let next = fullFlight(makeStore(), saved)
+        XCTAssertEqual(next.state.name, "OWNED", "the saved unlock, until StoreKit answers")
+        next.refresh()
+        try await eventually("locked on this launch") { next.state.name == "NONE" }
+        XCTAssertFalse(next.unlocked)
+        XCTAssertEqual(next.misses, 0, "cleared by the revocation itself, not by misses")
+    }
+
+    func testRestoreOnAFreshInstallUnlocks() async throws {
+        _ = try await bought()
+        for s in stores { s.end() }
+        // Deleted and installed again: the unlock file is gone; the Apple Account still has the purchase.
+        let fresh = fullFlight(makeStore(), IosFiles.shared.memory())
+        XCTAssertEqual(fresh.state.name, "NONE")
+        fresh.restore()
+        try await eventually("restored") { fresh.state.name == "OWNED" }
+        XCTAssertTrue(fresh.unlocked)
+        XCTAssertEqual(fresh.note, "Full Flight restored.")
+    }
+}
