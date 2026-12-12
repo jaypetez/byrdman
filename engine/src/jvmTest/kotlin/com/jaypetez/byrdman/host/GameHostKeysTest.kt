@@ -3,8 +3,6 @@ package com.jaypetez.byrdman.host
 import com.jaypetez.byrdman.GameKey
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.Phase
-import com.jaypetez.byrdman.draw.DrawPlatform
-import com.jaypetez.byrdman.draw.FixedTextMeasurer
 import com.jaypetez.byrdman.draw.JvmImages
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Progress
@@ -21,10 +19,6 @@ import kotlin.test.assertTrue
  * mid-run pausing it, and B and Esc as back on the menus.
  */
 class GameHostKeysTest {
-    init {
-        DrawPlatform.text = FixedTextMeasurer
-    }
-
     private fun host(): GameHost = GameHost(JvmImages, Menu(Content.default, Progress(), Settings(tutorialDone = true))).also {
         it.layout(2556, 1179, 3f)
     }
