@@ -4,6 +4,7 @@ package com.jaypetez.byrdman.ios
 
 import com.jaypetez.byrdman.GameKey
 import com.jaypetez.byrdman.HidKeys
+import com.jaypetez.byrdman.KeyboardPaths
 import com.jaypetez.byrdman.draw.Canvas
 import com.jaypetez.byrdman.draw.Color
 import com.jaypetez.byrdman.draw.DrawPlatform
@@ -147,21 +148,15 @@ class IosGame(private val clock: BootClock) {
 
     // Keyboards and controllers (#37). Which key does what is shared with Android (GameKeys, KeyRouter).
 
-    /**
-     * A GCKeyboard is connected (the app sets it on GCKeyboard's connect and disconnect). Once its key handler
-     * has reported a key, it is the keyboard's one path and UIKit's presses for the game's keys are only kept
-     * from the responder chain: both report every key, out of step (a quick press can come down and up through
-     * one before the other reports its down), so taking both would make one press two. Until it has, UIKit's
-     * presses play: a GCKeyboard can be connected and still report nothing (the simulator under XCUITest's
-     * typeKey: CI saw gcKeys=0, uiKeys=1).
-     */
-    var gcKeyboard = false
-        set(v) {
-            field = v
-            if (!v) gcDelivered = false
-        }
+    /** Which keyboard path reaches the game: UIKit's until GCKeyboard reports a key ([KeyboardPaths]). */
+    private val paths = KeyboardPaths { clock.nanos() / 1_000_000L }
 
-    private var gcDelivered = false
+    /** A GCKeyboard is connected (the app sets it on GCKeyboard's connect and disconnect). */
+    var gcKeyboard: Boolean
+        get() = paths.gcConnected
+        set(v) { paths.gcConnected = v }
+
+    private val gcDelivered: Boolean get() = paths.gcDelivered
 
     private var gcKeys = 0
     private var uiKeys = 0
@@ -179,13 +174,9 @@ class IosGame(private val clock: BootClock) {
      */
     fun keyboardKey(usage: Int, down: Boolean, fromUIKit: Boolean): Boolean {
         val key = HidKeys.keyFor(usage) ?: return false
-        if (fromUIKit) {
-            if (down) uiKeys++
-            if (gcDelivered) return true
-        } else {
-            if (down) gcKeys++
-            gcDelivered = true
-        }
+        if (down) if (fromUIKit) uiKeys++ else gcKeys++
+        // An event the other path has (or had) is only kept from UIKit's chain.
+        if (!paths.take(usage, down, fromUIKit)) return true
         return host.keyboardKey(key, down)
     }
 

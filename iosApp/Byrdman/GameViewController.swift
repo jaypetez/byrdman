@@ -265,8 +265,8 @@ final class GameViewController: UIViewController {
             if usage == Self.escape {
                 game.noteEscape(byCommand: false)
                 // The key command had this press already (it can come first): keep it from the chain only.
-                if CACurrentMediaTime() - lastEscapeCommand < 0.5 { continue }
-                if down { lastEscapePress = CACurrentMediaTime() }
+                if now() - lastEscapeCommand < 0.5 { continue }
+                if down { lastEscapePress = now() }
             }
             _ = game.keyboardKey(usage: usage, down: down, fromUIKit: true)
         }
@@ -277,19 +277,25 @@ final class GameViewController: UIViewController {
     private var lastEscapePress: CFTimeInterval = -10
     private var lastEscapeCommand: CFTimeInterval = -10
 
+    /// The clock the Esc dedupe reads (tests set their own).
+    var now: () -> CFTimeInterval = { CACurrentMediaTime() }
+
     // Esc also as a key command, ahead of the system's own use of it, in case UIKit keeps it from
     // pressesBegan. When pressesBegan had it (just now), the command does nothing: one press is one back.
-    // A key command has no release: it is one press, down and up.
+    // A key command has no release: it is one press, down and up. It doesn't repeat while Esc is held, and a
+    // command within 0.5 s of the last one is dropped too: each would be a fresh back (pause, unpause, ...).
     override var keyCommands: [UIKeyCommand]? {
         let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapeCommand))
         esc.wantsPriorityOverSystemBehavior = true
+        esc.repeatBehavior = .nonRepeatable
         return [esc]
     }
 
     @objc func escapeCommand() {
         game.noteEscape(byCommand: true)
-        if CACurrentMediaTime() - lastEscapePress < 0.5 { return }
-        lastEscapeCommand = CACurrentMediaTime()
+        let t = now()
+        if t - lastEscapePress < 0.5 || t - lastEscapeCommand < 0.5 { return }
+        lastEscapeCommand = t
         _ = game.keyboardKey(usage: Self.escape, down: true, fromUIKit: true)
         _ = game.keyboardKey(usage: Self.escape, down: false, fromUIKit: true)
     }

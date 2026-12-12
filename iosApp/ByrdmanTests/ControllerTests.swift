@@ -108,6 +108,27 @@ final class ControllerTests: XCTestCase {
         XCTAssertEqual(value("paused"), 1, game.status())
     }
 
+    /// UIKit's down and up first, then GCKeyboard's first down and up for the same press: one jump (KeyboardPaths).
+    func testUIKitFirstThenGCKeyboardsFirstReportOfTheSamePressIsOneJump() {
+        game.startStage(id: "1-1", toBoss: false)
+        game.gcKeyboard = true
+        frames(5)
+        space(down: true, fromUIKit: true)
+        frames(3)
+        space(down: false, fromUIKit: true)
+        frames(90)
+        // That started the run through UIKit. Now a quick press seen by UIKit, then late by GCKeyboard.
+        let jumps = value("jumps")
+        space(down: true, fromUIKit: true)
+        space(down: false, fromUIKit: true)
+        space(down: true, fromUIKit: false)
+        frames(3)
+        space(down: false, fromUIKit: false)
+        frames(60)
+        XCTAssertEqual(value("jumps"), jumps + 1, "one press, one jump: \(game.status())")
+        XCTAssertTrue(game.status().contains("kb=gc "), game.status())
+    }
+
     func testUIKitsPressesPlayUntilAGCKeyboardReportsAKey() {
         game.startStage(id: "1-1", toBoss: false)
         game.gcKeyboard = true // connected but silent, as the simulator under typeKey
@@ -132,7 +153,10 @@ final class ControllerTests: XCTestCase {
         vc.loadViewIfNeeded()
         let esc = try XCTUnwrap(vc.keyCommands?.first { $0.input == UIKeyCommand.inputEscape })
         XCTAssertTrue(esc.wantsPriorityOverSystemBehavior)
+        XCTAssertEqual(esc.repeatBehavior, .nonRepeatable, "a held Esc must not repeat")
         XCTAssertEqual(esc.action, #selector(GameViewController.escapeCommand))
+        var t: CFTimeInterval = 100
+        vc.now = { t }
         game = vc.game
         game.startStage(id: "1-1", toBoss: false)
         frames(5)
@@ -141,9 +165,27 @@ final class ControllerTests: XCTestCase {
         frames(2)
         XCTAssertEqual(value("paused"), 1, "Esc pauses: \(game.status())")
         XCTAssertEqual(value("escCommands"), 1, game.status())
+        t += 1
         vc.escapeCommand()
         frames(2)
-        XCTAssertEqual(value("paused"), 0, "Esc again resumes: \(game.status())")
+        XCTAssertEqual(value("paused"), 0, "Esc again, a second later, resumes: \(game.status())")
+    }
+
+    /// Two Esc commands 0.1 s apart (a held Esc repeating, on a system that repeats key commands) are one back.
+    func testTwoEscCommandsInQuickSuccessionAreOneBack() {
+        let vc = GameViewController()
+        vc.loadViewIfNeeded()
+        var t: CFTimeInterval = 100
+        vc.now = { t }
+        game = vc.game
+        game.startStage(id: "1-1", toBoss: false)
+        frames(5)
+        vc.escapeCommand()
+        t += 0.1
+        vc.escapeCommand()
+        frames(2)
+        XCTAssertEqual(value("paused"), 1, "one back: paused, not paused and resumed: \(game.status())")
+        XCTAssertEqual(value("escCommands"), 2, "both arrived: \(game.status())")
     }
 
     func testInfoPlistTakesTrackpadClicksAsTouchesAndListsControllers() throws {
