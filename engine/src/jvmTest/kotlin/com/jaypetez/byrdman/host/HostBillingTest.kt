@@ -90,6 +90,29 @@ class HostBillingTest {
     }
 
     @Test
+    fun aLapseStoredBeforeTheLastSaveRetiresThePaidWorldsMissionOnceTheStoreSaysNotOwned() {
+        // Issue #19: last session the store confirmed the lapse (full_flight.xml: not owned, lapsed),
+        // but the process died before progress was saved again, so the save still deals World 5's mission.
+        val seq = 28
+        assertEquals(5, com.jaypetez.byrdman.ui.Goals.POOL[seq].world, "index 28 is World 5's mission")
+        unlock.putBoolean(com.jaypetez.byrdman.billing.OneTimeProduct.KEY_LAPSED, true)
+        val main = Mem().apply {
+            putString(HostSetup.KEY_PROGRESS, "v=14;pool=${com.jaypetez.byrdman.ui.Goals.POOL.size};m0=$seq;mp0=1;m1=0;m2=1;mseq=3")
+        }
+        store.online = false
+        val h = HostSetup.create(JvmImages, HostSaves(main, Mem(), unlock) { 0L }, nanoTime = { 0L })
+        val billing = HostBilling(store, unlock, h) { clock }.also { it.start() }
+        assertEquals(seq, h.menu.progress.goals.missions[0].seq, "offline: nothing confirmed, the mission stays")
+        // Online: the store checks and says not owned. This phone confirmed the lapse before, so the
+        // mission can't be played and gives way now, not at the next daily swap.
+        store.online = true
+        billing.resumed()
+        assertTrue(billing.fullFlight.verified, "the store answered")
+        assertEquals(Entitlement.NONE, billing.fullFlight.state)
+        assertTrue(h.menu.progress.goals.missions.none { it.def.needsFullFlight }, "retired: ${h.menu.progress.goals.missions}")
+    }
+
+    @Test
     fun restoreFromTheMenusRunsTheStoresRestore() {
         val (h, billing) = launch()
         val before = store.queries

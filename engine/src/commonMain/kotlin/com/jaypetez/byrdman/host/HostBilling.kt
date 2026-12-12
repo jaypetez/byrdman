@@ -33,7 +33,7 @@ class HostBilling(
     }
 
     private fun show(ff: FullFlight) {
-        host.menu.setFullFlight(ff.unlocked, ff.state, ff.price, ff.note, checked = ff.verified)
+        host.menu.setFullFlight(ff.unlocked, ff.state, ff.price, ff.note, checked = ff.verified, lapsed = ff.lapsed)
     }
 
     /** A request from the menus ([GameHost.onBilling]). Anything else (debug rows) has no store here. */
