@@ -100,44 +100,69 @@ final class AudioTests: XCTestCase {
 
     // MARK: - Music
 
-    /// Plays [track] offline and checks the samples across its first loop point are its last ones, then its
-    /// first ones, with nothing in between.
+    /// [b]'s samples, channel by channel.
+    private func samples(_ b: AVAudioPCMBuffer) -> [[Float]] {
+        (0..<Int(b.format.channelCount)).map { c in Array(UnsafeBufferPointer(start: b.floatChannelData![c], count: Int(b.frameLength))) }
+    }
+
+    /// The largest difference between [got] from frame [at] and [want] (stops early past [limit]).
+    private func diff(_ got: [[Float]], at: Int, _ want: [[Float]], limit: Float = .infinity) -> Float {
+        var worst: Float = 0
+        for c in 0..<want.count {
+            let g = got[c]
+            let w = want[c]
+            if at < 0 || at + w.count > g.count { return .infinity }
+            for i in 0..<w.count {
+                worst = max(worst, abs(g[at + i] - w[i]))
+                if worst > limit { return worst }
+            }
+        }
+        return worst
+    }
+
+    /// Where in [shifts] (added to [from]) [want] lines up best with [got]: the shift and its difference.
+    private func align(_ got: [[Float]], from: Int, _ want: [[Float]], shifts: Range<Int>) -> (Int, Float) {
+        var best = Float.infinity
+        var at = -1
+        for k in shifts {
+            let d = diff(got, at: from + k, want, limit: best)
+            if d < best { best = d; at = k }
+        }
+        return (at, best)
+    }
+
+    /// Plays [track] offline through its first loop point and checks the samples across it are the file's
+    /// last ones, then its first ones, with nothing in between.
     private func checkLoopIsGapless(_ track: String) throws {
         let engine = try offlineEngine()
         let audio = GameAudio(engine: engine, live: false)
         // A second's step: the fade in is over, the track is at full volume.
         audio.update(dt: 1, track: track, musicVolume: 1, sfxVolume: 0)
         XCTAssertEqual(audio.level(track), 1)
+        XCTAssertEqual(audio.player(track)?.node.volume, 1)
         let file = try AVAudioFile(forReading: try XCTUnwrap(audio.url(track: track)))
         let total = Int(file.length)
         let half = 2048
-        let ref = (try read(file, from: file.length - AVAudioFramePosition(half), frames: half),
-                   try read(file, from: 0, frames: half))
-        var loudest: Float = 0
-        for c in 0..<2 {
-            for i in 0..<half { loudest = max(loudest, abs(ref.0.floatChannelData![c][i]), abs(ref.1.floatChannelData![c][i])) }
+        let tail = samples(try read(file, from: file.length - AVAudioFramePosition(half), frames: half))
+        let head = samples(try read(file, from: 0, frames: half))
+        let seam = (0..<2).map { tail[$0] + head[$0] }
+        XCTAssertGreaterThan(seam.flatMap { $0 }.map { abs($0) }.max() ?? 0, 0.01, "\(track): the loop point is heard")
+        // The whole first pass and a little more.
+        let got = try render(engine, frames: total + 16384)
+        // Where the first pass started in the render (a stretch from the middle of the file, lined up).
+        let probeAt = total / 2
+        let probe = samples(try read(file, from: AVAudioFramePosition(probeAt), frames: 4096))
+        let (start, startErr) = align(got, from: probeAt, probe, shifts: 0..<16384)
+        XCTAssertLessThan(startErr, 1e-3, "\(track): the render plays the file (best match \(startErr) at +\(start); loudest rendered sample \(got.flatMap { $0 }.map { abs($0) }.max() ?? 0))")
+        // Across the loop point: the last frames, then the first, with nothing between.
+        let err = diff(got, at: start + total - half, seam)
+        if err >= 1e-3 {
+            // Where did the start of the file come back (a gap or an overlap, and how long)?
+            let (back, backErr) = align(got, from: start + total - 4096, head, shifts: 0..<(got[0].count - (start + total - 4096) - half))
+            let (tailAt, tailErr) = align(got, from: start + total - 4096, tail, shifts: 0..<8192)
+            XCTFail("\(track): across the loop point the render differs by \(err); the pass started at +\(start); its last frames are at " +
+                    "\(tailAt - 4096 + half) from the expected place (\(tailErr)); its first frames came back at \(back - 4096) (\(backErr))")
         }
-        XCTAssertGreaterThan(loudest, 0.01, "\(track): the loop point is heard")
-        // Up to 8192 frames before the end, then 16384 frames round the loop point.
-        _ = try render(engine, frames: total - 8192, keep: false)
-        let got = try render(engine, frames: 16384)
-        // The player may start a few frames into the render: find where the loop point landed.
-        var best = Float.infinity
-        var at = -1
-        for k in 0..<4096 {
-            var worst: Float = 0
-            for c in 0..<2 {
-                let g = got[c]
-                for i in 0..<(2 * half) {
-                    let want = i < half ? ref.0.floatChannelData![c][i] : ref.1.floatChannelData![c][i - half]
-                    worst = max(worst, abs(g[8192 - half + k + i] - want))
-                    if worst > best { break }
-                }
-                if worst > best { break }
-            }
-            if worst < best { best = worst; at = k }
-        }
-        XCTAssertLessThan(best, 1e-3, "\(track): no stretch of the render matches the end then the start (best \(best) at \(at))")
         XCTAssertEqual(audio.player(track)?.queued, 2, "two passes stay queued until the main queue runs")
     }
 
