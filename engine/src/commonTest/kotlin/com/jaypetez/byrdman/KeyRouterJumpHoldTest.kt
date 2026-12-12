@@ -48,8 +48,8 @@ class KeyRouterJumpHoldTest {
     fun `either key can lift first`() {
         press(SPACE)
         assertEquals(Input.JUMP, poll(16))
-        press(PAD_A)
-        poll(32) // a released tick: the second key is a fresh press
+        press(PAD_A) // the jump is already held by a key: no new press, no released tick
+        assertEquals(Input.JUMP, poll(32))
         assertEquals(Input.JUMP, poll(48))
         lift(SPACE)
         assertEquals(Input.JUMP, poll(64))
@@ -62,12 +62,15 @@ class KeyRouterJumpHoldTest {
         press(PAD_A)
         press(PAD_A, repeat = 1)
         press(PAD_A, repeat = 2)
+        assertEquals(Input.JUMP, poll(16)) // the press is seen, so later ticks show only the hold
         press(SPACE)
+        assertEquals(Input.JUMP, poll(32))
         lift(SPACE)
         lift(SPACE) // an up the game already saw
-        assertEquals(Input.JUMP, poll(16))
+        assertEquals("pad A is still down", Input.JUMP, poll(48))
+        assertEquals(Input.JUMP, poll(64))
         lift(PAD_A)
-        assertEquals(Input.NONE, poll(32))
+        assertEquals(Input.NONE, poll(80))
     }
 
     @Test
@@ -82,6 +85,18 @@ class KeyRouterJumpHoldTest {
         assertEquals(Input.JUMP, poll(64))
         lift(SPACE)
         assertEquals(Input.NONE, poll(80))
+    }
+
+    @Test
+    fun `a key held through a pause doesn't count as down, so a later jump's key lets go`() {
+        press(PAD_A)
+        assertEquals(Input.JUMP, poll(16))
+        touch.reset() // paused and back (resetTouch); pad A stays down
+        assertEquals(Input.NONE, poll(32))
+        press(SPACE)
+        assertEquals(Input.JUMP, poll(48))
+        lift(SPACE)
+        assertEquals("the jump that pad A started was forgotten by the pause", Input.NONE, poll(64))
     }
 
     @Test
