@@ -129,7 +129,10 @@ class MusicLoopE2ETest {
     }
 
     private companion object {
-        /** How far the player must move (ms) before [goesRound] seeks: its audio output is running. */
-        const val MOVING_MS = 200
+        /**
+         * How far the player must move (ms) before [goesRound] seeks: its audio output is running. 300 is what
+         * the loaded diagnostic measured (#79: none stuck in 75 hand-overs).
+         */
+        const val MOVING_MS = 300
     }
 }
