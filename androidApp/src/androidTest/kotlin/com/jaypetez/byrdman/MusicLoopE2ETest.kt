@@ -70,10 +70,20 @@ class MusicLoopE2ETest {
         }
     }
 
-    /** Moves the title track to just before its loop point and waits for the chain to carry it round. */
+    /**
+     * Moves the title track to just before its loop point and waits for the chain to carry it round.
+     *
+     * It seeks only once the player is seen moving (#79). A player the chain has only just started,
+     * or one just started again, can be "playing" before its audio output is going; a seek then
+     * leaves it stuck at the seek point for good (the platform logs "audio sink is not ready"), so
+     * the loop never comes round. The game never seeks, and a hand-over followed at once by a focus
+     * loss and a restart (no seek) went on fine in the same runs, so it is the test's seek that sticks.
+     */
     private fun goesRound(what: String) {
         val before = audio().loops
         assertTrue("$what: chained before the loop point", audio().chained)
+        val from = audio().positionMs
+        waitFor("$what: the player moving before the seek", 5_000) { audio().positionMs >= from + MOVING_MS }
         assertTrue("$what: seeked near the end", view.audio!!.seekNearLoopEnd())
         waitFor("$what: round the loop point through the chain", 10_000) { audio().loops > before }
         waitFor("$what: still the title music, chained again", 5_000) { audio().let { it.playing == Track.TITLE && it.chained } }
@@ -116,5 +126,13 @@ class MusicLoopE2ETest {
         scenario.onActivity { view = it.gameView }
         waitFor("back once the game is opened again", 5_000) { audio().playing == Track.TITLE }
         goesRound("after a lasting loss")
+    }
+
+    private companion object {
+        /**
+         * How far the player must move (ms) before [goesRound] seeks: its audio output is running. 300 is what
+         * the loaded diagnostic measured (#79: none stuck in 75 hand-overs).
+         */
+        const val MOVING_MS = 300
     }
 }
