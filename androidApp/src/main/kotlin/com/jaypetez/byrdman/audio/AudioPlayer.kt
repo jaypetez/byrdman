@@ -215,7 +215,16 @@ class AudioPlayer(context: Context) {
      * track: [chained] when its next player is set up behind the one playing (#158), and [loops],
      * how often it has gone round through the chain.
      */
-    data class Snapshot(val soundsLoaded: Int, val soundsTotal: Int, val playing: Track?, val chained: Boolean = false, val loops: Int = 0)
+    data class Snapshot(
+        val soundsLoaded: Int,
+        val soundsTotal: Int,
+        val playing: Track?,
+        val chained: Boolean = false,
+        val loops: Int = 0,
+        /** Where the newest track's player is and how long it is, in ms (-1: no track), so a stalled loop shows where it stalled (#79). */
+        val positionMs: Int = -1,
+        val durationMs: Int = -1,
+    )
 
     /** Waits up to [timeoutMs] for both audio threads to report a [Snapshot]; null if they don't. */
     fun snapshot(timeoutMs: Long = 2_000): Snapshot? {
@@ -225,22 +234,30 @@ class AudioPlayer(context: Context) {
         var playing: Track? = null
         var chained = false
         var loops = 0
+        var position = -1
+        var duration = -1
         sfx.post { sounds = loaded.size to soundIds.size; latch.countDown() }
         music.post {
             playing = voices.lastOrNull { it.target > 0f && safe(it) { it.player.isPlaying } == true }?.track
             voices.lastOrNull { it.target > 0f }?.let {
                 chained = it.next != null
                 loops = it.loops
+                safe(it) {
+                    position = it.player.currentPosition
+                    duration = it.player.duration
+                }
             }
             latch.countDown()
         }
         if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) return null
-        return Snapshot(sounds.first, sounds.second, playing, chained, loops)
+        return Snapshot(sounds.first, sounds.second, playing, chained, loops, position, duration)
     }
 
     /**
      * Device tests (#158): moves the newest track's player to [msBeforeEnd] before its end, so its
      * loop point comes in a moment instead of up to 46 s from now. Returns false if no track is on.
+     * Call it only once [Snapshot.positionMs] is seen moving (#79): a seek on a player that the chain
+     * (or a restart) has only just started can leave it stuck at the seek point for good.
      */
     fun seekNearLoopEnd(msBeforeEnd: Int = 400, timeoutMs: Long = 2_000): Boolean {
         if (released) return false
@@ -249,7 +266,9 @@ class AudioPlayer(context: Context) {
         music.post {
             voices.lastOrNull { it.target > 0f }?.let { v ->
                 safe(v) {
-                    v.player.seekTo(maxOf(0, v.player.duration - msBeforeEnd))
+                    val to = maxOf(0, v.player.duration - msBeforeEnd)
+                    v.player.seekTo(to)
+                    Log.i(TAG, "seek ${v.track} to $to of ${v.player.duration}: at ${v.player.currentPosition}, playing=${v.player.isPlaying}, chained=${v.next != null}, loops=${v.loops}")
                     done = true
                 }
             }
