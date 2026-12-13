@@ -97,7 +97,7 @@ class LifecycleE2ETest {
     private fun send(down: Long, action: Int, x: Float, y: Float) {
         val before = view.touchEvents
         val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
-        assertTrue("injected", automation.injectInputEvent(e, true))
+        injectTouch(e, view) { view.touchEvents > before }
         e.recycle()
         waitFor("the event to reach the view", 2_000) { view.touchEvents > before }
     }
