@@ -21,17 +21,78 @@ final class StoreKitStoreTests: XCTestCase {
         let url = try XCTUnwrap(Bundle(for: StoreKitStoreTests.self).url(forResource: "Byrdman", withExtension: "storekit"))
         session = try SKTestSession(contentsOf: url)
         session.resetToDefaultState()
-        session.clearTransactions()
         session.disableDialogs = true
         session.askToBuyEnabled = false
+        try await clearStoreKit()
     }
 
     override func tearDown() async throws {
         for s in stores { s.end() }
         stores = []
-        session?.clearTransactions()
-        session?.resetToDefaultState()
+        if let session {
+            try? await session.setSimulatedError(nil, forAPI: StoreKitPurchaseAPI())
+            if let left = await leftovers() { print("** \(name) left in StoreKit: \(left) **") }
+            session.clearTransactions()
+            session.resetToDefaultState()
+        }
         session = nil
+    }
+
+    // MARK: - One test's purchases never reach the next (#74)
+
+    /// Thrown from setUp when StoreKit still holds an earlier test's transactions: the test would run on them.
+    private struct Leftovers: Error, CustomStringConvertible { let description: String }
+
+    /// What StoreKit still holds that a check, a new store's `Transaction.updates` or the test itself would
+    /// see, or nil when there is nothing. Unfinished transactions are finished on the way: StoreKit hands
+    /// every unfinished one to each new `Transaction.updates` listener, so the next test's store would get it.
+    private func leftovers() async -> String? {
+        var left: [String] = []
+        let listed = session.allTransactions().count
+        if listed > 0 { left.append("\(listed) in the session") }
+        var unfinished: [VerificationResult<StoreKit.Transaction>] = []
+        for await result in StoreKit.Transaction.unfinished { unfinished.append(result) }
+        for result in unfinished { await result.unsafePayloadValue.finish() }
+        if !unfinished.isEmpty { left.append("\(unfinished.count) unfinished") }
+        var held = 0
+        for await _ in StoreKit.Transaction.currentEntitlements { held += 1 }
+        if held > 0 { left.append("\(held) held") }
+        // A refund's revocation is what `check()` reports from `latest(for:)`.
+        if let latest = await StoreKit.Transaction.latest(for: StoreKitStoreTests.id),
+           latest.unsafePayloadValue.revocationDate != nil {
+            left.append("a revoked latest")
+        }
+        return left.isEmpty ? nil : left.joined(separator: ", ")
+    }
+
+    /// Clears StoreKit and waits until this process sees it cleared (#74). `clearTransactions()` returns
+    /// before storekitd has told the app: on CI's simulator the previous test's purchase was still in
+    /// `currentEntitlements` (and its unfinished transaction in `Transaction.updates`) when the next test
+    /// started, then vanished mid-test. Seen as: two checks answering PURCHASED and nothing, a new launch
+    /// already OWNED so BUY opened no sheet, RESTORE finding nothing, a transaction never finished.
+    /// A purchase that lands after the clear (an Ask to Buy approved late) is cleared again here.
+    /// Empty must be read twice in a row, 0.5 s apart: one empty read can be a moment before a late
+    /// purchase (or the rest of a half-applied clear) shows up.
+    private func clearStoreKit() async throws {
+        session.clearTransactions()
+        var last: String?
+        var emptyReads = 0
+        for poll in 0..<60 {
+            guard let left = await leftovers() else {
+                emptyReads += 1
+                if emptyReads >= 2 {
+                    if let last { print("** StoreKit showed an earlier test's transactions (\(last)) for \((poll - 1) * 500) ms after clearTransactions() **") }
+                    return
+                }
+                try await Task.sleep(nanoseconds: 500_000_000)
+                continue
+            }
+            emptyReads = 0
+            last = left
+            if poll % 4 == 3 { session.clearTransactions() }
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        throw Leftovers(description: "StoreKit still holds an earlier test's transactions 30 s after clearTransactions(): \(last ?? "?")")
     }
 
     // MARK: - Helpers
@@ -175,9 +236,31 @@ final class StoreKitStoreTests: XCTestCase {
         ff.refresh()
         try await eventually("checked") { ff.verified }
         XCTAssertEqual(ff.state.name, "PENDING")
+        // The approval reaches the app through `Transaction.updates`. The test watches them too, so it tells
+        // an approval the app missed (a bug: fails) from one StoreKitTest never sent (#74: on CI's iOS 26.2
+        // simulator the pending mark was still there 10 s after the approval, and the purchase only showed in
+        // the next test's check): then the check that coming back to the app makes must unlock it.
+        let seen = Seen()
+        let watcher = Task { @MainActor in
+            for await result in StoreKit.Transaction.updates {
+                if case .verified(let t) = result, t.productID == StoreKitStoreTests.id, t.revocationDate == nil {
+                    seen.approval = true
+                }
+            }
+        }
+        defer { watcher.cancel() }
+        try await pause()
         let t = try askToBuyTransaction()
         try session.approveAskToBuyTransaction(identifier: t.identifier)
-        try await eventually("owned once approved") { ff.state.name == "OWNED" }
+        for _ in 0..<200 where ff.state.name != "OWNED" {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        if ff.state.name != "OWNED" {
+            XCTAssertFalse(seen.approval, "StoreKit sent the approval, but Full Flight stayed pending")
+            print("** StoreKitTest sent no Transaction.updates for the approval (approval seen: \(seen.approval)); checking as a resume does **")
+            ff.refresh()
+            try await eventually("owned once approved, on resume") { ff.state.name == "OWNED" }
+        }
         XCTAssertTrue(ff.unlocked)
         XCTAssertNil(marks.getString(key: "pendingSince:" + StoreKitStoreTests.id), "the pending mark is gone")
         try await eventually("the transaction finished") { await self.unfinishedCount() == 0 }
@@ -202,7 +285,7 @@ final class StoreKitStoreTests: XCTestCase {
     }
 
     /// What StoreKit itself sent through `Transaction.updates` (a box: the watching task sets it).
-    private final class Seen { var revocation = false }
+    private final class Seen { var revocation = false; var approval = false }
 
     /// A refund while the app is open. StoreKit's one in-app signal is `Transaction.updates`; the app
     /// also checks on every resume. The test watches the updates itself, so it tells a revocation the
