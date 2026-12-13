@@ -431,8 +431,9 @@ final class AudioTests: XCTestCase {
     }
 
     func testTwoMusicTracksLoopWithNoGap() throws {
+        // Check only, do not merge: title once, moon four times (#65).
         try checkLoopIsGapless("title")
-        try checkLoopIsGapless("moon")
+        for _ in 0..<4 { try checkLoopIsGapless("moon") }
     }
 
     func testCrossfadeTakesAndroidsTimeAndATrackFadingOutCanComeBack() {

@@ -196,6 +196,13 @@ final class GameAudio {
             self.file = file
         }
 
+        /// Frames the callbacks have reported so far (tests).
+        var consumedSoFar: Int64 {
+            lock.lock()
+            defer { lock.unlock() }
+            return consumedFrames
+        }
+
         func consumed(_ n: Int64, generation g: Int) {
             lock.lock()
             if g == generation { consumedFrames += n }
@@ -438,6 +445,8 @@ final class GameAudio {
             }
             let g = p.generation
             p.node.scheduleBuffer(buf, at: nil, options: [], completionCallbackType: .dataConsumed) { [weak p] _ in
+                // Check only, do not merge: the engine's callback thread held up 20 ms a buffer (#65).
+                usleep(20_000)
                 p?.consumed(got, generation: g)
             }
             onScheduled?(buf, p.nextFrame)
