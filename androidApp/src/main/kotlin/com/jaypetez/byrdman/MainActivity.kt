@@ -95,7 +95,7 @@ class MainActivity : Activity() {
         // Both products share the store through a router (it has one listener); each sees only its own purchases.
         val router = StoreRouter(store)
         fullFlight = FullFlight(router.forProduct(FullFlight.PRODUCT_ID), PrefsKeyValue(unlockPrefs)) { ff ->
-            gameView.withMenu { m -> m?.setFullFlight(ff.unlocked, ff.state, ff.price, ff.note, checked = ff.verified) }
+            gameView.withMenu { m -> m?.setFullFlight(ff.unlocked, ff.state, ff.price, ff.note, checked = ff.verified, lapsed = ff.lapsed) }
         }
         // The Supporter Pack: its own file too (supporter_pack.xml, excluded from backup).
         val supporterPrefs = getSharedPreferences(SupporterPack.INFO.prefs, Context.MODE_PRIVATE)
@@ -136,7 +136,7 @@ class MainActivity : Activity() {
             val menu = Menu(Content.default, progress, settings, clock = { clock?.invoke() ?: com.jaypetez.byrdman.ui.Dates.today() }, nanoTime = System::nanoTime)
             // Until the store answers, the stored unlock is trusted (offline play keeps it).
             // Its note too: a lapsed unlock says so from the start of the session (#218).
-            menu.setFullFlight(fullFlight.unlocked, fullFlight.state, fullFlight.price, fullFlight.note, checked = false)
+            menu.setFullFlight(fullFlight.unlocked, fullFlight.state, fullFlight.price, fullFlight.note, checked = false, lapsed = fullFlight.lapsed)
             menu.setSupporter(supporter.state, supporter.price, supporter.note)
             // In byrdman.xml (backed up with the stars): a restored phone doesn't show it again.
             menu.bossPaywallShown = prefs.getBoolean(KEY_BOSS_PAYWALL, false)
