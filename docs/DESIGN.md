@@ -1116,9 +1116,10 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   fit at that floor (#76, `TextLayoutTest` at 854 x 480): the paywall and the credits line take the
   narrower Regular face a unit from each side (the paywall keeps all three fine-print lines, an owner
   decision); the daily card widens to the right, up to 2 units short of PLAY; a stage card is wider
-  than tall so its target time fits between its badges (`StageCard.leastWidth`; also on 960 x 540);
-  the credits results' buttons rise over a three-line credits line; and a locked badge whose
-  description can't keep one line drops it, keeping its tag and reward in the card.
+  than tall so its target time fits between its badges (`StageCard.leastWidth`; also on 960 x 540),
+  and its name moves down to stay a font pixel under the time; the credits results' buttons rise over
+  a three-line credits line; and a locked badge that can't keep a description line beside its LOCKED
+  strip puts the strip's lock alone beside the reward instead: every badge keeps its "how to earn it" line.
 - **Touch targets (#147):** every enabled menu button takes taps over at least 48 dp each way
   (`ui/TouchTargets`); a tap beside a small button goes to the nearest one, a tap on a button always
   to that button, and a tap on a greyed button still gives its hint. The drawing is unchanged.

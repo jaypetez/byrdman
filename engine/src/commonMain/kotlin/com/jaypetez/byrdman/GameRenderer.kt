@@ -3290,10 +3290,13 @@ class GameRenderer(images: ImageLoader) {
             if (b.enabled) lookSwatch(c, Content.default.lookFor(id, 0L), dst, u)
             // A stage hiding feathers (batch 27) has its id a little higher and smaller, so the feather row fits above the stars on every card size.
             val featherRow = b.enabled && menu.progress.feathers.tierFor(id) > 0
-            text.textSize = if (featherRow) 4.4f * u else 5 * u
+            text.textSize = (if (featherRow) StageCard.FEATHER_NAME_SIZE else StageCard.NAME_SIZE) * u
             // Dark on the light card (and on a locked card's grey), like the PRACTICE and IRON labels.
             text.color = CARD_TEXT
-            c.drawText(id, dst.centerX(), dst.top + if (featherRow) 7.4f * u else 9 * u, text)
+            // #76: lower where the floor pushes the target time down; the feather row moves with it.
+            val nameY = StageCard.nameBaseline(b, u, featherRow)
+            val nameShift = nameY - (b.top + (if (featherRow) StageCard.FEATHER_NAME_BASELINE else StageCard.NAME_BASELINE) * u)
+            c.drawText(id, dst.centerX(), nameY, text)
             text.color = Color.WHITE
             if (b.enabled) {
                 // A count, not which stars: Progress keeps only the best star count, so the card lights
@@ -3306,7 +3309,7 @@ class GameRenderer(images: ImageLoader) {
                 for (i in 0 until 3) {
                     starIcon(c, cx + (i - 1.5f) * (star + 0.5f * u), bottom - 7 * u, star, i < stars)
                 }
-                cardFeathersRow(c, id, menu, cx, b.top, u)
+                cardFeathersRow(c, id, menu, cx, b.top + nameShift, u)
                 // 3 stars open Iron and the target time: their badges sit in the card's top corners,
                 // faint until earned.
                 if (menu.progress.ironUnlocked(id)) {
@@ -4298,6 +4301,9 @@ class GameRenderer(images: ImageLoader) {
 
     // ------------------------------------------------------------------ the daily challenge
 
+    /** Tests (#76 review): the daily card as last drawn, in screen pixels (its width grows when a line needs it). */
+    val dailyCardDrawn = RectF()
+
     /** The title's daily card: today's date, today's best, the streak and whether today's reward is claimed. */
     private fun drawDailyCard(c: Canvas, menu: Menu, w: Float, u: Float) {
         var card = DailyLayout.card(height)
@@ -4338,6 +4344,7 @@ class GameRenderer(images: ImageLoader) {
         val x = (card.left + card.right) / 2
         val top = (card.bottom - need - 2 * pad).coerceIn(card.top, DailyLayout.USUAL_TOP * u)
         dst.set(card.left, top, card.right, card.bottom)
+        dailyCardDrawn.set(dst.left + safe.left, dst.top + safe.top, dst.right + safe.left, dst.bottom + safe.top)
         fill.color = Color.argb(215, 38, 43, 68)
         c.drawRoundRect(dst, 2 * u, 2 * u, fill)
         stroke.color = Color.rgb(62, 39, 49)
@@ -5112,6 +5119,9 @@ class GameRenderer(images: ImageLoader) {
     private val badgeCards = arrayOfNulls<GoalsLayout.BadgeCard>(Goals.ACHIEVEMENTS.size)
     private val badgeCardsKey = FloatArray(Goals.ACHIEVEMENTS.size * 4)
 
+    /** Tests (#76): by each badge's index in [Goals.ACHIEVEMENTS], the description lines it drew last (-1: never drawn). */
+    val badgeLinesDrawn = IntArray(Goals.ACHIEVEMENTS.size) { -1 }
+
     /**
      * One badge card [b] ("achievement:<index>"), its lines stacked by [GoalsLayout.badgeCard] (issue #133, #31):
      * the name, the description over as many lines as it takes, the LOCKED tag in its own strip (a
@@ -5156,6 +5166,7 @@ class GameRenderer(images: ImageLoader) {
             badgeCardsKey[k + 2] = menuScale
             badgeCardsKey[k + 3] = tagKey
         }
+        badgeLinesDrawn[i] = card.lines.size
         // Laid out on a card at (0, 0): moved to this one.
         val dy = b.top
         text.isFakeBoldText = card.nameBold
@@ -5169,6 +5180,10 @@ class GameRenderer(images: ImageLoader) {
             fill.color = Color.rgb(62, 39, 49)
             c.drawRoundRect(dst, 1.2f * u, 1.2f * u, fill)
             val lock = (t.bottom - t.top) * GoalsLayout.TAG_LOCK
+            if (!card.tagWords) {
+                // #76: no room for the word beside the reward (854 x 480): the strip holds its lock alone.
+                hudIcon(c, 28, b.left + (t.left + t.right) / 2 - lock / 2, dy + (t.top + t.bottom) / 2 - lock / 2, lock)
+            } else {
             text.color = Color.rgb(255, 214, 92)
             text.textSize = card.tagSize
             val words = text.measureText(FullFlightRules.BADGE_TAG)
@@ -5181,6 +5196,7 @@ class GameRenderer(images: ImageLoader) {
             fitText(c, FullFlightRules.BADGE_TAG, left + lock + GoalsLayout.TAG_LOCK_GAP * u, dy + card.tagBaseline, tagRoom, card.tagSize, scaled = false)
             text.textAlign = Paint.Align.CENTER
             text.color = Color.WHITE
+            }
         }
         fitText(c, FullFlightRules.achievementReward(a.reward, got), b.left + card.rewardX, dy + card.rewardBaseline, room, card.rewardSize, rimmed = true, scaled = false)
     }
