@@ -3,7 +3,6 @@ package com.jaypetez.byrdman
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
-import androidx.test.platform.app.InstrumentationRegistry
 import com.jaypetez.byrdman.core.Autopilot
 import com.jaypetez.byrdman.core.Input
 import com.jaypetez.byrdman.core.Phase
@@ -24,7 +23,6 @@ import com.jaypetez.byrdman.ui.Move
  */
 class GestureDriver(private val view: GameView) {
     private val autopilot = Autopilot()
-    private val automation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
 
     private var fingerDown = false
     private var downTime = 0L
@@ -200,7 +198,7 @@ class GestureDriver(private val view: GameView) {
         val before = view.touchEvents
         val e = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
         e.source = InputDevice.SOURCE_TOUCHSCREEN
-        check(automation.injectInputEvent(e, true)) { "could not inject $e" }
+        injectTouch(e, view) { view.touchEvents > before }
         e.recycle()
         val end = SystemClock.uptimeMillis() + 2_000
         while (view.touchEvents == before) {
