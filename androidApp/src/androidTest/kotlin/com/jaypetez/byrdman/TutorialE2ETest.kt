@@ -8,7 +8,6 @@ import android.view.MotionEvent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.jaypetez.byrdman.ui.Move
 import com.jaypetez.byrdman.ui.Screen
 import org.junit.After
@@ -69,12 +68,11 @@ class TutorialE2ETest {
         val loc = IntArray(2).also { view.getLocationOnScreen(it) }
         val x = loc[0] + (b.left + b.right) / 2
         val y = loc[1] + (b.top + b.bottom) / 2
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val before = view.touchEvents
         val down = SystemClock.uptimeMillis()
         for ((action, t) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to down + 50)) {
             val e = MotionEvent.obtain(down, t, action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
-            assertTrue("injected the tap on '$id'", automation.injectInputEvent(e, true))
+            injectTouch(e, view)
             e.recycle()
         }
         waitFor("the tap on '$id' to reach the view", 2_000) { view.touchEvents >= before + 2 }

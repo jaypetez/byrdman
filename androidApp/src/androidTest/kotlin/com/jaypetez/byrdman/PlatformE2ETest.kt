@@ -85,7 +85,7 @@ class PlatformE2ETest {
         val down = SystemClock.uptimeMillis()
         for ((action, t) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to down + 50)) {
             val e = MotionEvent.obtain(down, t, action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
-            assertTrue("injected the tap on '$id'", automation.injectInputEvent(e, true))
+            injectTouch(e, view)
             e.recycle()
         }
         waitFor("the tap on '$id' to reach the view", 2_000) { view.touchEvents >= before + 2 }

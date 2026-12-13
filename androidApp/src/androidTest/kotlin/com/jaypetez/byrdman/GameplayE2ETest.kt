@@ -7,7 +7,6 @@ import android.view.MotionEvent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.jaypetez.byrdman.core.Config
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Phase
@@ -65,12 +64,10 @@ class GameplayE2ETest {
         throw AssertionError("Timed out after ${timeoutMs}ms waiting for: $what (phase=${phase()})")
     }
 
-    private val automation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
-
     private fun inject(downTime: Long, action: Int, x: Float, y: Float) {
         val e = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
         e.source = InputDevice.SOURCE_TOUCHSCREEN
-        automation.injectInputEvent(e, true)
+        injectTouch(e, view)
         e.recycle()
     }
 
@@ -99,7 +96,7 @@ class GameplayE2ETest {
         val before = view.touchEvents
         val e = MotionEvent.obtain(downTime, eventTime, action, x, y, 0)
         e.source = InputDevice.SOURCE_TOUCHSCREEN
-        assertTrue("injected $e", automation.injectInputEvent(e, true))
+        injectTouch(e, view) { view.touchEvents > before }
         e.recycle()
         waitFor("the view to handle a touch", 2_000) { view.touchEvents > before }
     }
