@@ -259,6 +259,9 @@ final class GameAudio {
     /// Each music player keeps its [MusicPlayer.log] (tests).
     var keepMusicLogs = false
 
+    /// Called with each music buffer as it is scheduled and the file frame it was read from (tests).
+    var onScheduled: ((AVAudioPCMBuffer, AVAudioFramePosition) -> Void)?
+
     init(bundle: Bundle = .main, engine: AVAudioEngine = AVAudioEngine(), live: Bool = true) {
         self.bundle = bundle
         self.engine = engine
@@ -437,6 +440,7 @@ final class GameAudio {
             p.node.scheduleBuffer(buf, at: nil, options: [], completionCallbackType: .dataConsumed) { [weak p] _ in
                 p?.consumed(got, generation: g)
             }
+            onScheduled?(buf, p.nextFrame)
             p.scheduled += got
             p.nextFrame += got
             if p.nextFrame >= length {

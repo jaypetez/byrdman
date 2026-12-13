@@ -180,6 +180,9 @@ final class AudioTests: XCTestCase {
         try engine.enableManualRenderingMode(.offline, format: file.processingFormat, maximumFrameCount: 4096)
         let audio = GameAudio(engine: engine, live: false)
         audio.keepMusicLogs = true
+        // Every buffer scheduled, as read: the file frame it came from and its samples.
+        var scheduled: [(from: Int, samples: [[Float]])] = []
+        audio.onScheduled = { [unowned self] b, from in scheduled.append((Int(from), self.samples(b))) }
         // A second's step: the fade in is over, the track is at full volume.
         audio.update(dt: 1, track: track, musicVolume: 1, sfxVolume: 0)
         XCTAssertEqual(audio.level(track), 1)
@@ -198,6 +201,20 @@ final class AudioTests: XCTestCase {
             for c in 0..<channels { got[c].append(contentsOf: UnsafeBufferPointer(start: data[c], count: Int(buf.frameLength))) }
             audio.update(dt: Double(slice) / 44_100, track: track, musicVolume: 1, sfxVolume: 0)
         }
+
+        // What was scheduled: each buffer the file's frames where it was read, and each following on from the last.
+        var queued = 0
+        var expectFrom = 0
+        var scheduleFaults: [String] = []
+        for (k, b) in scheduled.enumerated() {
+            let n = b.samples[0].count
+            if b.from != expectFrom { scheduleFaults.append("buffer \(k) (render frame \(queued)) read from \(b.from), not \(expectFrom)") }
+            let d = b.from + n <= total ? diff(b.samples, at: 0, ref.map { Array($0[b.from..<(b.from + n)]) }) : .infinity
+            if d >= 1e-3 { scheduleFaults.append("buffer \(k) (render frame \(queued), \(n) frames from \(b.from)) differs from the file by \(d)") }
+            queued += n
+            expectFrom = (b.from + n) % total
+        }
+        XCTAssertEqual(scheduleFaults, [], "\(track): the buffers scheduled aren't the file in order")
 
         // Where playback started: the first loud stretch of the render lined up, to the sample, with the file's.
         let loud: Float = 0.01
@@ -227,6 +244,54 @@ final class AudioTests: XCTestCase {
         let before = got.map { $0[0..<start].map(\.magnitude).max() ?? 0 }.max() ?? 0
         XCTAssertLessThan(before, 1e-3, "\(track): silence before playback starts")
 
+        /// What the render holds from frame [i] on: the file's frames at some offset from where they should be
+        /// (a chunk skipped or played again), silence, or neither; at [i] and further on; and the buffer that
+        /// should have been playing there, as scheduled, against the file.
+        func jump(at i: Int) -> String {
+            let chunk = Int(GameAudio.chunkFrames)
+            let w = 2048
+            func place(_ at: Int) -> String {
+                guard at + w <= got[0].count else { return "\(at): past the render" }
+                let window = got.map { Array($0[at..<(at + w)]) }
+                let loudest = window.map { $0.map(\.magnitude).max() ?? 0 }.max() ?? 0
+                if loudest < 1e-4 { return "\(at): silent" }
+                let should = (at - start) % total
+                var best = Float.infinity
+                var bestShift = 0
+                for shift in -8 * chunk...8 * chunk {
+                    let from = should + shift
+                    guard from >= 0, from + w <= total else { continue }
+                    var worstHere: Float = 0
+                    for c in 0..<channels {
+                        for j in 0..<w {
+                            worstHere = max(worstHere, abs(window[c][j] - ref[c][from + j]))
+                            if worstHere >= best { break }
+                        }
+                        if worstHere >= best { break }
+                    }
+                    if worstHere < best { best = worstHere; bestShift = shift }
+                }
+                return best < 1e-3 ? "\(at): the file \(bestShift >= 0 ? "+" : "")\(bestShift) frames off (\(Double(bestShift) / Double(chunk)) chunks)"
+                    : "\(at): not the file within 8 chunks (closest \(bestShift), off by \(best)), loudest \(loudest)"
+            }
+            var held = 0
+            var covering = "none"
+            for (k, b) in scheduled.enumerated() {
+                let n = b.samples[0].count
+                if i - start < held + n {
+                    let o = i - start - held
+                    let f = b.from + o
+                    let firstLast = "first \(b.samples[0][0]) (file \(ref[0][b.from])), last \(b.samples[0][n - 1]) (file \(ref[0][min(total - 1, b.from + n - 1)]))"
+                    let here = f < total ? "at the bad frame \(b.samples[0][o]) (file \(ref[0][f]))" : ""
+                    covering = "buffer \(k): render frames \(held)..<\(held + n), file \(b.from)..<\(b.from + n), frameLength \(n), \(firstLast), \(here)"
+                    break
+                }
+                held += n
+            }
+            return "jump: " + [place(i), place(i + 4096), place(i + chunk), place(i + 4 * chunk)].joined(separator: "; ") +
+                "; " + covering + "; \(scheduled.count) buffers scheduled"
+        }
+
         // From there on, the file and the file again: every frame, the loop point included.
         var worst: Float = 0
         var firstBad = -1
@@ -239,8 +304,10 @@ final class AudioTests: XCTestCase {
                 if d >= 1e-3 && (firstBad < 0 || i - start < firstBad) { firstBad = i - start }
             }
         }
+        var detail = ""
+        if worst >= 1e-3 { detail = jump(at: start + firstBad) + "; " + topUps(near: start + firstBad) }
         XCTAssertLessThan(worst, 1e-3, "\(track): the render differs from the file by up to \(worst); first at frame \(firstBad % total) of \(total), " +
-                          "pass \(firstBad / total + 1) (playback started at +\(start)); \(worst < 1e-3 ? "" : topUps(near: start + firstBad))")
+                          "pass \(firstBad / total + 1) (playback started at +\(start)); \(detail)")
         XCTAssertGreaterThanOrEqual(p.passes, 1, "\(track): the reading went round the loop point")
         XCTAssertGreaterThan(p.ahead, 0, "\(track): the queue is kept topped up")
     }
