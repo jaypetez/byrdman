@@ -437,9 +437,9 @@ final class GameAudio {
                 continue
             }
             let g = p.generation
-            p.node.scheduleBuffer(buf, at: nil, options: [], completionCallbackType: .dataConsumed) { [weak p] _ in
-                p?.consumed(got, generation: g)
-            }
+            // Check only: no completion callbacks (#65).
+            _ = g
+            p.node.scheduleBuffer(buf, at: nil, options: [], completionHandler: nil)
             onScheduled?(buf, p.nextFrame)
             p.scheduled += got
             p.nextFrame += got
