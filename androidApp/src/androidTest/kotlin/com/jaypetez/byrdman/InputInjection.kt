@@ -1,7 +1,7 @@
 package com.jaypetez.byrdman
 
 import android.os.SystemClock
-import android.view.InputEvent
+import android.view.MotionEvent
 import android.view.View
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.TimeoutException
@@ -20,14 +20,16 @@ internal object InputInjection {
     const val FOCUS_WAIT_MS = 2_000L
 
     /**
-     * Calls [inject] on [event] until it returns true, at most [attempts] times. Before each retry
-     * it asks [delivered] whether an earlier refusal got through after all (a sync injection can
-     * time out after the event was delivered), and stops if so, so a touch is never handled twice.
-     * Otherwise it runs [settle] (wait for idle and focus) and tries again. Throws an
-     * [AssertionError] naming the event and the attempts when every try is refused.
+     * Injects the event [eventFor] builds for each attempt until [inject] returns true, at most
+     * [attempts] times. After each refusal it runs [settle] (wait for idle and focus) and then asks
+     * [delivered] whether the refused event got through after all: a sync injection can time out
+     * while the event still waits in the app's input queue, and settling lets the app handle it.
+     * If so it stops, so a touch is never handled twice, and that includes the last attempt.
+     * Throws an [AssertionError] naming [what] and the attempts when every try is refused.
      */
     fun <E> injectWithRetry(
-        event: E,
+        what: Any?,
+        eventFor: (attempt: Int) -> E,
         attempts: Int = ATTEMPTS,
         delivered: () -> Boolean = { false },
         settle: (failedAttempt: Int) -> Unit,
@@ -35,13 +37,12 @@ internal object InputInjection {
     ) {
         require(attempts >= 1) { "attempts must be at least 1, was $attempts" }
         for (attempt in 1..attempts) {
-            if (inject(event)) return
-            if (attempt == attempts) break
-            if (delivered()) return
+            if (inject(eventFor(attempt))) return
             settle(attempt)
+            if (delivered()) return
         }
         throw AssertionError(
-            "injectInputEvent refused $event $attempts times in a row, after waiting for idle and " +
+            "injectInputEvent refused $what $attempts times in a row, after waiting for idle and " +
                 "window focus between tries (issue #78): is a system dialog or another window on top?",
         )
     }
@@ -57,19 +58,46 @@ internal object InputInjection {
         val end = SystemClock.uptimeMillis() + FOCUS_WAIT_MS
         while (!view.hasWindowFocus() && SystemClock.uptimeMillis() < end) SystemClock.sleep(20)
     }
+
+    /**
+     * A copy of [e] whose eventTime is [shiftMs] later, everything else (downTime, action,
+     * pointers, source) the same. A retry sends this, shifted by the time spent retrying, so the
+     * event is exactly as old as the caller made it, never older: InputDispatcher drops motion
+     * events about 10 s stale, and a caller's deliberate eventTime (such as eventTime = downTime)
+     * keeps its meaning.
+     */
+    fun retimed(e: MotionEvent, shiftMs: Long): MotionEvent {
+        val n = e.pointerCount
+        val props = Array(n) { i -> MotionEvent.PointerProperties().also { e.getPointerProperties(i, it) } }
+        val coords = Array(n) { i -> MotionEvent.PointerCoords().also { e.getPointerCoords(i, it) } }
+        return MotionEvent.obtain(
+            e.downTime, e.eventTime + shiftMs, e.action, n, props, coords, e.metaState, e.buttonState,
+            e.xPrecision, e.yPrecision, e.deviceId, e.edgeFlags, e.source, e.flags,
+        )
+    }
 }
 
 /**
  * Injects [event] synchronously through the instrumentation's UiAutomation, retrying a refusal
  * (see [InputInjection.injectWithRetry]) after waiting for idle and for [view]'s window focus.
- * Pass [delivered] when the caller can tell the event already reached the view.
+ * Each retry sends a fresh copy, retimed by the time spent retrying ([InputInjection.retimed]).
+ * Pass [delivered] when the caller can tell the event already reached the view. The caller still
+ * owns and recycles [event].
  */
-internal fun injectTouch(event: InputEvent, view: View? = null, delivered: () -> Boolean = { false }) {
+internal fun injectTouch(event: MotionEvent, view: View? = null, delivered: () -> Boolean = { false }) {
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    val firstTry = SystemClock.uptimeMillis()
     InputInjection.injectWithRetry(
-        event,
+        what = event,
+        eventFor = { attempt -> if (attempt == 1) event else InputInjection.retimed(event, SystemClock.uptimeMillis() - firstTry) },
         delivered = delivered,
         settle = { InputInjection.settle(view) },
-        inject = { automation.injectInputEvent(it, true) },
+        inject = { e ->
+            try {
+                automation.injectInputEvent(e, true)
+            } finally {
+                if (e !== event) e.recycle()
+            }
+        },
     )
 }
