@@ -195,6 +195,11 @@ final class AudioTests: XCTestCase {
         var got = [[Float]](repeating: [], count: channels)
         for c in 0..<channels { got[c].reserveCapacity(want + Int(slice)) }
         while got[0].count < want {
+            // Check only: the render waits for the callbacks to come within 4 chunks of it (#65).
+            if let p = audio.player(track) {
+                let deadline = Date().addingTimeInterval(5)
+                while p.consumedSoFar < Int64(got[0].count) - 4 * Int64(GameAudio.chunkFrames) && Date() < deadline { usleep(500) }
+            }
             let status = try engine.renderOffline(slice, to: buf)
             XCTAssertEqual(status, .success, "\(track): offline render")
             guard status == .success, buf.frameLength > 0, let data = buf.floatChannelData else { break }
@@ -431,8 +436,9 @@ final class AudioTests: XCTestCase {
     }
 
     func testTwoMusicTracksLoopWithNoGap() throws {
+        // Check only, do not merge: title once, moon four times (#65).
         try checkLoopIsGapless("title")
-        try checkLoopIsGapless("moon")
+        for _ in 0..<4 { try checkLoopIsGapless("moon") }
     }
 
     func testCrossfadeTakesAndroidsTimeAndATrackFadingOutCanComeBack() {
