@@ -4,6 +4,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** Same start + same inputs = same game. Replays and the autopilot rely on it. */
 class DeterminismTest {
@@ -81,6 +82,19 @@ class DeterminismTest {
         }
         assertEquals(Replay(Mode.ENDLESS, 42, "endless", listOf(0, 1, 1, 6)), Replay.decode("byrdman2:endless:42:a1b2g1"))
         assertEquals(Replay(Mode.STAGE, 0, "0-1", emptyList()), Replay.decode("byrdman2:stage:0-1:"))
+    }
+
+    @Test
+    fun `a replay longer than the cap is refused before it is expanded`() {
+        // A saved ghost is read with a tick cap (Ghosts.MAX_TICKS): the runs are summed, so many short
+        // runs over the cap are refused as surely as one huge count.
+        assertEquals(1000, Replay.decode("byrdman2:endless:42:a400b600", maxInputs = 1000).inputs.size, "exactly the cap is fine")
+        for (bad in listOf("byrdman2:endless:42:a400b601", "byrdman2:endless:42:a9999999", "byrdman2:endless:42:" + "a9".repeat(112))) {
+            val e = assertFailsWith<IllegalArgumentException>(bad) { Replay.decode(bad, maxInputs = 1000) }
+            assertTrue(e.message!!.startsWith("Replay too long"), "$bad: ${e.message}")
+        }
+        // A letter with no count is damaged, not an empty run.
+        assertFailsWith<IllegalArgumentException> { Replay.decode("byrdman2:endless:42:a5b") }
     }
 
     @Test
