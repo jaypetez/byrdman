@@ -101,6 +101,47 @@ class PixelFontTest {
     }
 
     @Test
+    fun pricesWithNoCodeOrAmountAreWrittenWithASCIIDigitsAndTheSignsCode() {
+        // #90: StoreKit's displayPrice reaches the shared path as text alone (no code, no amount).
+        assertEquals("$4.99", PriceText.forFont("$4.99", null))
+        assertEquals("4,99 €", PriceText.forFont("4,99 €", null))
+        assertEquals("INR 499.00", PriceText.forFont("₹499.00", null))
+        assertEquals("KRW 5,900", PriceText.forFont("₩5,900", null))
+        assertEquals("4,99 PLN", PriceText.forFont("4,99 zł", null))
+        // Arabic-Indic digits, with the Arabic decimal separator, and with and without bidi marks.
+        assertEquals("18.99 SAR", PriceText.forFont("١٨٫٩٩ ر.س.", null))
+        assertEquals("‏18.99 SAR", PriceText.forFont("‏١٨٫٩٩ ر.س.‏", null))
+        assertEquals("1,234.50 AED", PriceText.forFont("١٬٢٣٤٫٥٠ د.إ.", null))
+        // Eastern Arabic (Persian) and Devanagari digits.
+        assertEquals("499", PriceText.forFont("۴۹۹", null))
+        assertEquals("INR 499.00", PriceText.forFont("₹४९९.००", null))
+        // An unknown sign is dropped; the amount stays.
+        assertEquals("249.00", PriceText.forFont("₨249.00", null))
+        // A code given still wins over the sign's own.
+        assertEquals("XYZ 499.00", PriceText.forFont("₹499.00", "XYZ"))
+    }
+
+    @Test
+    fun forFontTwiceIsForFontOnce() {
+        // #90: Play's price is made drawable in PlayStore and again in OneTimeProduct.loadPrice; the second pass must change nothing.
+        val play = listOf(
+            Triple("$4.99", "USD", 4_990_000L), Triple("4,99 €", "EUR", 4_990_000L), Triple("4,99 zł", "PLN", 4_990_000L),
+            Triple("₹420.00", "INR", 420_000_000L), Triple("₩5,900", "KRW", 5_900_000_000L), Triple("R$ 24,99", "BRL", 24_990_000L),
+            Triple("‏١٨٫٩٩ ر.س.‏", "SAR", 18_990_000L), Triple("199 ₴", "UAH", 199_000_000L), Triple("₨249.00", "PKR", 249_000_000L),
+        )
+        for ((text, code, micros) in play) {
+            val once = PriceText.forFont(text, code, micros)
+            assertEquals(text, once, PriceText.forFont(once, null))
+            assertEquals(text, once, PriceText.forFont(once, code, micros))
+        }
+        for (p in listOf("₹499.00", "١٨٫٩٩ ر.س.", "۴۹۹ ریال", "₫25.000", "₨249.00", "Ж")) {
+            val once = PriceText.forFont(p, null)
+            if (once != null) assertTrue(p, PixelFont.covers(once))
+            assertEquals(p, once, PriceText.forFont(once, null))
+        }
+    }
+
+    @Test
     fun textIsGlyphSpritesNotText() {
         val c = Canvas()
         c.begin(200, 100)
