@@ -5117,7 +5117,7 @@ class GameRenderer(images: ImageLoader) {
 
     /** Each badge card laid out ([GoalsLayout.badgeCard]), and the card size, text scale and tag it was laid out for. */
     private val badgeCards = arrayOfNulls<GoalsLayout.BadgeCard>(Goals.ACHIEVEMENTS.size)
-    private val badgeCardsKey = FloatArray(Goals.ACHIEVEMENTS.size * 4)
+    private val badgeCardsKey = FloatArray(Goals.ACHIEVEMENTS.size * 5)
 
     /** Tests (#76): by each badge's index in [Goals.ACHIEVEMENTS], the description lines it drew last (-1: never drawn). */
     val badgeLinesDrawn = IntArray(Goals.ACHIEVEMENTS.size) { -1 }
@@ -5151,11 +5151,13 @@ class GameRenderer(images: ImageLoader) {
             pixel.alpha = 255
         }
         // #31: the name, the description, the tag and the reward stacked down the card, every line whole
-        // and clear of the next (worked out once per badge, card size, text size and tag).
-        val k = 4 * i
+        // and clear of the next (worked out once per badge, card size, text size, tag and earned: the
+        // reward line, DONE or not, is formatted here once, not every frame).
+        val k = 5 * i
         var card = badgeCards[i]
         val tagKey = if (tagged) 1f else 0f
-        if (card == null || badgeCardsKey[k] != b.right - b.left || badgeCardsKey[k + 1] != b.bottom - b.top || badgeCardsKey[k + 2] != menuScale || badgeCardsKey[k + 3] != tagKey) {
+        val gotKey = if (got) 1f else 0f
+        if (card == null || badgeCardsKey[k] != b.right - b.left || badgeCardsKey[k + 1] != b.bottom - b.top || badgeCardsKey[k + 2] != menuScale || badgeCardsKey[k + 3] != tagKey || badgeCardsKey[k + 4] != gotKey) {
             card = GoalsLayout.badgeCard(
                 Button("badge", 0f, 0f, b.right - b.left, b.bottom - b.top, enabled = false), u, menuScale,
                 a.name.uppercase(), a.text, if (tagged) FullFlightRules.BADGE_TAG else null, FullFlightRules.achievementReward(a.reward, got), measureInked, measureLight,
@@ -5165,6 +5167,7 @@ class GameRenderer(images: ImageLoader) {
             badgeCardsKey[k + 1] = b.bottom - b.top
             badgeCardsKey[k + 2] = menuScale
             badgeCardsKey[k + 3] = tagKey
+            badgeCardsKey[k + 4] = gotKey
         }
         badgeLinesDrawn[i] = card.lines.size
         // Laid out on a card at (0, 0): moved to this one.
@@ -5198,7 +5201,7 @@ class GameRenderer(images: ImageLoader) {
             text.color = Color.WHITE
             }
         }
-        fitText(c, FullFlightRules.achievementReward(a.reward, got), b.left + card.rewardX, dy + card.rewardBaseline, room, card.rewardSize, rimmed = true, scaled = false)
+        fitText(c, card.reward, b.left + card.rewardX, dy + card.rewardBaseline, room, card.rewardSize, rimmed = true, scaled = false)
     }
 
     /** The Goals screen's event tab: the event's three missions, or, between events, when they come. */

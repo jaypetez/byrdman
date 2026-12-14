@@ -34,8 +34,11 @@ enum class Stat(val key: String) {
     FEATHERS("feathers"),
     ;
 
-    /** Its name on the stats screen (#17: the text key is the save key). */
-    val label get() = Text["stat_$key"]
+    /** Its text key (#17: the save key), built once: the stats screen reads [label] per row per frame. */
+    private val textKey = "stat_$key"
+
+    /** Its name on the stats screen. */
+    val label get() = Text[textKey]
 }
 
 /**
@@ -103,9 +106,12 @@ class MissionDef(val kind: MissionKind, val goal: Int, val reward: Int, private 
  */
 class AchievementDef(val id: String, val reward: Int, val world: Int? = null) {
     /** The id as a text key: `achievement_<id>_name` and `_text`, lower case. */
-    val textKey get() = "achievement_${id.lowercase()}"
-    val name get() = Text["${textKey}_name"]
-    val text get() = if (world == null) Text["${textKey}_text"] else Text.format("${textKey}_text", Words.badgeWorld(world))
+    val textKey = "achievement_${id.lowercase()}"
+    // Built once, not per read: the Goals screen reads them each frame.
+    private val nameKey = "${textKey}_name"
+    private val textTextKey = "${textKey}_text"
+    val name get() = Text[nameKey]
+    val text get() = if (world == null) Text[textTextKey] else Text.format(textTextKey, Words.badgeWorld(world))
 }
 
 /**

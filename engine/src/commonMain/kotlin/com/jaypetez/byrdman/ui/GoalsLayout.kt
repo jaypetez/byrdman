@@ -224,7 +224,7 @@ object GoalsLayout {
     /**
      * A badge card's lines as drawn (#31), on a card whose top left is (0, 0): the name's [nameLines] (one,
      * or two when it is too wide), the description's [lines], the tag strip [tag] with its words' baseline
-     * (null: no tag), and the reward line centred on [rewardX]. Each group's first baseline; each next
+     * (null: no tag), and the reward line [reward] centred on [rewardX]. Each group's first baseline; each next
      * line one [pitch] of its size below. [nameBold] and [bold]: the Bold face, else the narrower Regular.
      */
     class BadgeCard(
@@ -232,6 +232,8 @@ object GoalsLayout {
         val lines: List<String>, val size: Float, val bold: Boolean, val baseline: Float,
         val tag: Button?, val tagSize: Float, val tagBaseline: Float,
         val rewardSize: Float, val rewardBaseline: Float, val rewardX: Float,
+        /** The reward line's text, as asked for: kept here so the renderer formats it once per layout, not per frame. */
+        val reward: String,
         /** #76: false when the tag strip beside the reward holds only its lock (no room for its word). */
         val tagWords: Boolean = true,
     )
@@ -352,7 +354,7 @@ object GoalsLayout {
                 }
                 rewardBase = y + cap(rewardSize)
             }
-            return BadgeCard(names, nameSize, nameBold, nameBase, desc, size, descBold, descBase, strip, tagSize, tagBase, rewardSize, rewardBase, rewardX, !iconOnly)
+            return BadgeCard(names, nameSize, nameBold, nameBase, desc, size, descBold, descBase, strip, tagSize, tagBase, rewardSize, rewardBase, rewardX, reward, !iconOnly)
         }
 
         fun either(nameSize: Float, nameBold: Boolean, size: Float, descBold: Boolean, breakNames: Boolean, tagSize: Float, rewardSize: Float, cut: Boolean = false) =
