@@ -344,4 +344,23 @@ final class StoreKitStoreTests: XCTestCase {
         XCTAssertTrue(fresh.unlocked)
         XCTAssertEqual(fresh.note, "Full Flight restored.")
     }
+
+    /// #94 (BH-2026-12-14-4): refunded, then asked for again with Ask to Buy. The request makes no transaction
+    /// until it is answered, so `latest(for:)` is still the refunded one; a resume must still say pending.
+    func testAskToBuyAfterARefundStaysPendingOnTheNextCheck() async throws {
+        let (ff, _) = try await bought()
+        let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
+        try session.refundTransaction(identifier: t.identifier)
+        ff.refresh()
+        try await eventually("locked after the refund") { ff.state.name == "NONE" }
+        session.askToBuyEnabled = true
+        try await buy(ff)
+        try await eventually("pending") { ff.state.name == "PENDING" }
+        // A resume while the grown-up hasn't answered yet.
+        ff.refresh()
+        try await eventually("checked") { ff.verified }
+        XCTAssertEqual(ff.state.name, "PENDING", "the request is still waiting")
+        XCTAssertNotEqual(ff.note, OneTimeProduct.Companion.shared.DROPPED)
+        XCTAssertFalse(ff.buy(), "BUY stays off: no second request")
+    }
 }

@@ -167,4 +167,54 @@ class AppStoreRulesTest {
         assertEquals(before + 1, store.queries)
         assertEquals(FullFlight.NOT_FOUND, ff.note)
     }
+
+    private fun waiting() = StorePurchase(FullFlight.PRODUCT_ID, "", PurchaseState.PENDING, acknowledged = false)
+
+    /**
+     * #94 (BH-2026-12-14-4). Refunded, then bought again with Ask to Buy. StoreKit makes no transaction for
+     * a request still waiting, so `Transaction.latest(for:)` is still the refunded one. `StoreKitStore.check()`
+     * reports that revocation and, from its pending mark, the waiting request with it (it used to clear the
+     * mark and answer REVOKED alone). This pins the shared rules for that answer; the XCTest
+     * `testAskToBuyAfterARefundStaysPendingOnTheNextCheck` pins the Swift side.
+     */
+    @Test
+    fun `an Ask to Buy after a refund stays pending through the next check`() {
+        val s = Scripted()
+        val ff = owned(s)
+        // Refunded: the next check reports the transaction revoked.
+        s.purchases = listOf(bought(PurchaseState.REVOKED, "t1"))
+        ff.refresh()
+        assertEquals(Entitlement.NONE, ff.state)
+        // BUY again; Ask to Buy: the sheet answers pending (StoreKitStore.purchased).
+        assertTrue(ff.buy())
+        s.listener!!.onPurchasesUpdated(StoreAnswer.OK, listOf(waiting()))
+        assertEquals(Entitlement.PENDING, ff.state)
+        assertEquals(FullFlight.INFO.pending, ff.note)
+        // A resume, the request still waiting: latest(for:) is still the refunded transaction, and the
+        // pending mark is reported with it.
+        s.purchases = listOf(bought(PurchaseState.REVOKED, "t1"), waiting())
+        ff.refresh()
+        assertEquals("the request is still with the grown-up: it isn't a payment that failed", FullFlight.INFO.pending, ff.note)
+        assertEquals(Entitlement.PENDING, ff.state)
+        assertFalse("BUY stays off: no second request", ff.buy())
+    }
+
+    /**
+     * #94's sibling: the refund's revocation reaches the app through `Transaction.updates` only after the new
+     * request was made. `StoreKitStore.storePurchases(from:)` keeps the pending mark and reports the waiting
+     * request with the revocation, so the update doesn't read as a payment that failed.
+     */
+    @Test
+    fun `a late revocation update reported with the waiting request keeps it pending`() {
+        val s = Scripted()
+        val ff = owned(s)
+        s.purchases = listOf(bought(PurchaseState.REVOKED, "t1"))
+        ff.refresh()
+        assertTrue(ff.buy())
+        s.listener!!.onPurchasesUpdated(StoreAnswer.OK, listOf(waiting()))
+        s.listener!!.onPurchasesUpdated(StoreAnswer.OK, listOf(bought(PurchaseState.REVOKED, "t1"), waiting()))
+        assertEquals(Entitlement.PENDING, ff.state)
+        assertEquals(FullFlight.INFO.pending, ff.note)
+        assertFalse("BUY stays off: no second request", ff.buy())
+    }
 }

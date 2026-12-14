@@ -22,7 +22,8 @@ import ByrdmanEngine
 /// StoreKit lists no pending purchases, so a pending one is remembered here ([marks], a file left out
 /// of backup) for a day: Apple drops an Ask to Buy request nobody answered within 24 hours, and a
 /// declined one sends the app nothing. After that the next check finds nothing and the engine says
-/// the payment didn't go through.
+/// the payment didn't go through. Only a purchase of the product (or the day running out) clears the
+/// mark: a revocation is of an earlier purchase and says nothing about a request made since (#94).
 ///
 /// Called on the main thread; every answer is handed back on the main thread. What it remembers
 /// ([unfinished], the pending marks) is touched only on the main actor: the check, the updates
@@ -62,7 +63,7 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
         updates = Task { @MainActor [weak self] in
             for await result in StoreKit.Transaction.updates {
                 guard let self else { return }
-                self.deliver(.ok, [self.storePurchase(from: result)])
+                self.deliver(.ok, self.storePurchases(from: result))
             }
         }
     }
@@ -142,11 +143,11 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
     @MainActor func purchased(_ productId: String, _ result: Result<StoreKit.Product.PurchaseResult, Error>) {
         switch result {
         case .success(.success(let verification)):
-            deliver(.ok, [storePurchase(from: verification)])
+            deliver(.ok, storePurchases(from: verification))
         case .success(.pending):
             // Ask to Buy, or a payment step still to come: nothing unlocks until it is approved.
             setMark(productId)
-            deliver(.ok, [StorePurchase(productId: productId, token: "", state: PurchaseState.pending, acknowledged: false)])
+            deliver(.ok, [pendingPurchase(productId)])
         case .success(.userCancelled):
             deliver(.cancelled, [])
         case .success:
@@ -162,20 +163,24 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
     }
 
     /// One transaction as the engine sees it. Unverified ones grant nothing (Android: a bad signature).
-    @MainActor private func storePurchase(from result: VerificationResult<StoreKit.Transaction>) -> StorePurchase {
+    /// A revocation is of an earlier purchase, so it doesn't end a request still waiting for a grown-up
+    /// (#94): that one is reported with it, and the engine ranks PENDING above REVOKED.
+    @MainActor private func storePurchases(from result: VerificationResult<StoreKit.Transaction>) -> [StorePurchase] {
         switch result {
         case .verified(let t):
             let token = String(t.id)
-            clearMark(t.productID)
             if t.revocationDate != nil {
                 // Taken back: finished here, so it isn't handed over again at every launch.
                 Task { await t.finish() }
-                return StorePurchase(productId: t.productID, token: token, state: PurchaseState.revoked, acknowledged: true)
+                let revoked = StorePurchase(productId: t.productID, token: token, state: PurchaseState.revoked, acknowledged: true)
+                if waitingForApproval(t.productID) { return [revoked, pendingPurchase(t.productID)] }
+                return [revoked]
             }
+            clearMark(t.productID)
             unfinished[token] = t
-            return StorePurchase(productId: t.productID, token: token, state: PurchaseState.purchased, acknowledged: false)
+            return [StorePurchase(productId: t.productID, token: token, state: PurchaseState.purchased, acknowledged: false)]
         case .unverified(let t, _):
-            return StorePurchase(productId: t.productID, token: String(t.id), state: PurchaseState.other, acknowledged: false)
+            return [StorePurchase(productId: t.productID, token: String(t.id), state: PurchaseState.other, acknowledged: false)]
         }
     }
 
@@ -206,13 +211,20 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
         }
         for id in productIds where !held.contains(id) {
             if let latest = await StoreKit.Transaction.latest(for: id), case .verified(let t) = latest, t.revocationDate != nil {
-                clearMark(id)
                 found.append(StorePurchase(productId: id, token: String(t.id), state: PurchaseState.revoked, acknowledged: true))
-            } else if waitingForApproval(id) {
-                found.append(StorePurchase(productId: id, token: "", state: PurchaseState.pending, acknowledged: false))
+            }
+            // Not `else`: an Ask to Buy request makes no transaction until it is answered, so after a refund
+            // `latest(for:)` is still the refunded one while a new request waits (#94). Both are reported.
+            if waitingForApproval(id) {
+                found.append(pendingPurchase(id))
             }
         }
         return found
+    }
+
+    /// A purchase still waiting (for a grown-up, or a payment step): StoreKit has no transaction for it yet.
+    private func pendingPurchase(_ id: String) -> StorePurchase {
+        StorePurchase(productId: id, token: "", state: PurchaseState.pending, acknowledged: false)
     }
 
     @MainActor private func deliver(_ answer: StoreAnswer, _ purchases: [StorePurchase]) {
