@@ -1,6 +1,8 @@
 package com.jaypetez.byrdman.ui
 
 import com.jaypetez.byrdman.art.FeatherArt
+import com.jaypetez.byrdman.text.English
+import com.jaypetez.byrdman.text.Text
 
 /**
  * Player-facing words that more than one screen says (the copy pass, #153), in one place so they
@@ -160,10 +162,7 @@ object Words {
     fun magnetReach(now: Int, next: Int?) = "Pulls coins from ${Counts.of(now, "tile")}" + (next?.let { " (next: $it)" } ?: "")
 
     /** The Settings tab names as shown (the ids stay): DATA says nothing to a child, so it is GAME (#153). */
-    fun settingsTab(id: String) = when (id) {
-        "data" -> "GAME"
-        else -> id.uppercase()
-    }
+    fun settingsTab(id: String) = "settings_tab_$id".let { key -> if (key in English.keys) Text[key] else id.uppercase() }
 
     /**
      * The Goals EVENT tab between events, or for a free player (#193, #200): one text panel, not
