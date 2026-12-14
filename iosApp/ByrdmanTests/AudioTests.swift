@@ -11,6 +11,8 @@ final class AudioTests: XCTestCase {
     private let sounds = IosSounds.shared
     /// The Ogg sources, carried by the test bundle (the app carries only the converted files).
     private var testBundle: Bundle { Bundle(for: AudioTests.self) }
+    /// The engine of the last track [checkLoopIsGapless] played, while something still holds it.
+    private static weak var lastGaplessEngine: AVAudioEngine?
 
     private func converted(_ dir: String, _ name: String) -> URL? {
         Bundle.main.url(forResource: name, withExtension: sounds.EXTENSION, subdirectory: dir)
@@ -178,6 +180,10 @@ final class AudioTests: XCTestCase {
         // Rendered in the file's own format, so nothing is converted on the way.
         let engine = AVAudioEngine()
         try engine.enableManualRenderingMode(.offline, format: file.processingFormat, maximumFrameCount: 4096)
+        // Whether the track checked before this one (in the same test) still had its engine: every failure so far
+        // was the second track's (moon's), never the first's (#65).
+        let previousEngine = AudioTests.lastGaplessEngine.map { "alive (running \($0.isRunning))" } ?? "gone"
+        AudioTests.lastGaplessEngine = engine
         let audio = GameAudio(engine: engine, live: false)
         audio.keepMusicLogs = true
         // Every buffer scheduled, as read: the file frame it came from and its samples.
@@ -194,13 +200,70 @@ final class AudioTests: XCTestCase {
         let want = total + 4 * Int(GameAudio.chunkFrames)
         var got = [[Float]](repeating: [], count: channels)
         for c in 0..<channels { got[c].reserveCapacity(want + Int(slice)) }
+        // The render's own timeline, to tell where a gap comes from (#65). Every gap so far came with the queue full
+        // (here every buffer for the first two seconds is queued before the first render), so it isn't the queue
+        // running dry. Kept: each slice's wall-clock time, and the first slice that comes out silent where the file
+        // is loud (playback taken to start at frame 0, as it does). There the node's state is noted and the render
+        // waits 100 ms of wall-clock time before going on. An offline render runs tens of times faster than real
+        // time, so a few milliseconds' delay on one of the node's own threads is a whole buffer of render: a gap
+        // that ends at once after the wait was the node waiting on its own threads; a gap that lasts as long
+        // anyway is in the node's timeline.
+        var sliceNanos: [UInt64] = []
+        var gapNote: String?
+        var gapOpen = false
+        var gapSlices = 0
+        func loudest(_ s: [[Float]], from: Int, count: Int) -> Float {
+            var m: Float = 0
+            for c in 0..<s.count { for i in 0..<count { m = max(m, abs(s[c][(from + i) % s[c].count])) } }
+            return m
+        }
+        func clockNow() -> String {
+            let node = audio.player(track)?.node
+            guard let nt = node?.lastRenderTime, nt.isSampleTimeValid || nt.isHostTimeValid,
+                  let pt = node?.playerTime(forNodeTime: nt), pt.isSampleTimeValid else { return "-" }
+            return String(pt.sampleTime)
+        }
         while got[0].count < want {
+            let t0 = DispatchTime.now().uptimeNanoseconds
             let status = try engine.renderOffline(slice, to: buf)
+            sliceNanos.append(DispatchTime.now().uptimeNanoseconds - t0)
             XCTAssertEqual(status, .success, "\(track): offline render")
             guard status == .success, buf.frameLength > 0, let data = buf.floatChannelData else { break }
-            for c in 0..<channels { got[c].append(contentsOf: UnsafeBufferPointer(start: data[c], count: Int(buf.frameLength))) }
+            let at = got[0].count
+            let n = Int(buf.frameLength)
+            for c in 0..<channels { got[c].append(contentsOf: UnsafeBufferPointer(start: data[c], count: n)) }
+            if gapNote == nil || gapOpen {
+                let silentWhereLoud = loudest(got.map { Array($0[at..<(at + n)]) }, from: 0, count: n) < 1e-4
+                    && loudest(ref, from: at % total, count: n) > 0.01
+                if gapOpen {
+                    if silentWhereLoud { gapSlices += 1 } else {
+                        gapOpen = false
+                        gapNote! += "; after the wait the gap went on \(gapSlices - 1) more slice(s), then sound at render frame \(at), " +
+                            "the node's clock \(clockNow()), last top-up: \(audio.player(track)?.log?.last ?? "-")"
+                    }
+                } else if silentWhereLoud {
+                    let p0 = audio.player(track)
+                    let wallMs = Double(sliceNanos.reduce(0, +)) / 1e6
+                    let recent = sliceNanos.suffix(17).dropLast().map { String(format: "%.2f", Double($0) / 1e6) }.joined(separator: ",")
+                    gapNote = "first silent slice where the file is loud at render frame \(at) (\(String(format: "%.1f", wallMs)) ms of wall " +
+                        "clock into the render; the 16 slices before it took \(recent) ms): node playing \(p0?.node.isPlaying ?? false), " +
+                        "its clock \(clockNow()), last top-up: \(p0?.log?.last ?? "-"); waited 100 ms"
+                    gapOpen = true
+                    gapSlices = 1
+                    Thread.sleep(forTimeInterval: 0.1)
+                }
+            }
             audio.update(dt: Double(slice) / 44_100, track: track, musicVolume: 1, sfxVolume: 0)
         }
+        if gapOpen { gapNote! += "; the gap lasted to the render's end (\(gapSlices) slices)" }
+        let renderSeconds = Double(sliceNanos.reduce(0, +)) / 1e9
+        let slowest = sliceNanos.enumerated().max { $0.element < $1.element }
+        let timeline = String(format: "render %.0fx real time (%.2f s of wall clock), slowest slice %.2f ms at render frame %ld; ",
+                              Double(got[0].count) / 44_100 / max(renderSeconds, 1e-9), renderSeconds,
+                              Double(slowest?.element ?? 0) / 1e6, (slowest?.offset ?? 0) * Int(slice)) +
+            "gap: \(gapNote ?? "no silent slice where the file is loud"); the previous track's engine at the start: \(previousEngine)"
+        // The wait shortens a gap and could make a late start pass: any silent slice where the file is loud fails here.
+        XCTAssertNil(gapNote, "\(track): a gap in the render; \(timeline)")
 
         // What was scheduled: each buffer the file's frames where it was read, and each following on from the last.
         var queued = 0
@@ -238,7 +301,7 @@ final class AudioTests: XCTestCase {
                 lines.prefix(40).joined(separator: " | ")
         }
         XCTAssertGreaterThanOrEqual(start, 0, "\(track): playback started at +\(start)")
-        XCTAssertLessThan(start, Int(GameAudio.chunkFrames), "\(track): playback started late, at +\(start); \(topUps(near: start))")
+        XCTAssertLessThan(start, Int(GameAudio.chunkFrames), "\(track): playback started late, at +\(start); \(topUps(near: start)); \(timeline)")
         guard start >= 0, start < Int(GameAudio.chunkFrames) else { return }
         XCTAssertGreaterThan(got[0].count - start, total + Int(GameAudio.chunkFrames), "\(track): the render goes well past the loop point")
         let before = got.map { $0[0..<start].map(\.magnitude).max() ?? 0 }.max() ?? 0
@@ -307,7 +370,7 @@ final class AudioTests: XCTestCase {
         var detail = ""
         if worst >= 1e-3 { detail = jump(at: start + firstBad) + "; " + topUps(near: start + firstBad) }
         XCTAssertLessThan(worst, 1e-3, "\(track): the render differs from the file by up to \(worst); first at frame \(firstBad % total) of \(total), " +
-                          "pass \(firstBad / total + 1) (playback started at +\(start)); \(detail)")
+                          "pass \(firstBad / total + 1) (playback started at +\(start)); \(timeline); \(detail)")
         XCTAssertGreaterThanOrEqual(p.passes, 1, "\(track): the reading went round the loop point")
         XCTAssertGreaterThan(p.ahead, 0, "\(track): the queue is kept topped up")
     }
