@@ -14,13 +14,38 @@ final class ControllerTests: XCTestCase {
         game = IosGame(clock: MachClock(), store: nil)
     }
 
-    /// [n] display refreshes at 60 Hz in an iPhone-sized landscape window, then the main queue's handlers.
+    /// [n] display refreshes at 60 Hz in an iPhone-sized landscape window. It doesn't run the main queue: a pad
+    /// input is delivered by [pad] before the frames that play it (#88).
     private func frames(_ n: Int) {
         for _ in 0..<n {
             nanos += 16_666_667
             game.step(nanos: nanos, width: 2556, height: 1179, scale: 3, safeLeft: 0, safeTop: 0, safeRight: 0, safeBottom: 0)
         }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+
+    private struct NeverArrived: Error {}
+
+    /// Runs the main queue in 10 ms slices until [condition] holds (at most 5 s). On a timeout it records the
+    /// failure and throws, so one lost input ends the test instead of every later step waiting its own 5 s.
+    private func waitUntil(_ what: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) throws {
+        let deadline = Date().addingTimeInterval(5)
+        while !condition() && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        guard condition() else {
+            XCTFail("\(what) never reached the game: \(game.status())", file: file, line: line)
+            throw NeverArrived()
+        }
+    }
+
+    /// One pad input ([act]: a button, the stick or a disconnect), whose handler GameController runs later on the
+    /// main queue (`Controllers` sets `handlerQueue = .main`): waits until the game's [counter] in its status
+    /// (`padKeys`, `padSticks` or `padLost`) shows it arrived, so the frames after it play it (#88).
+    private func pad(_ counter: String, _ what: String, file: StaticString = #filePath, line: UInt = #line, _ act: () -> Void) throws {
+        let before = value(counter)
+        XCTAssertGreaterThanOrEqual(before, 0, "\(counter) is in the status: \(game.status())", file: file, line: line)
+        act()
+        try waitUntil(what, file: file, line: line) { value(counter) > before }
     }
 
     private func value(_ key: String) -> Int {
@@ -33,42 +58,43 @@ final class ControllerTests: XCTestCase {
         let controllers = Controllers(game: game)
         game.startStage(id: "1-1", toBoss: false)
         frames(5)
-        let pad = GCController.withExtendedGamepad()
-        controllers.connect(pad)
-        let gp = try XCTUnwrap(pad.extendedGamepad)
+        let firstPad = GCController.withExtendedGamepad()
+        controllers.connect(firstPad)
+        let gp = try XCTUnwrap(firstPad.extendedGamepad)
         XCTAssertEqual(value("hidden"), 0, game.status())
         // A: the first tap starts the run.
-        gp.buttonA.setValue(1)
+        try pad("padKeys", "A down") { gp.buttonA.setValue(1) }
         frames(3)
-        gp.buttonA.setValue(0)
+        try pad("padKeys", "A up") { gp.buttonA.setValue(0) }
         frames(90)
         XCTAssertEqual(value("hidden"), 1, "a pad in use hides the touch buttons: \(game.status())")
         XCTAssertEqual(value("drawn"), 0, game.status())
         let jumps = value("jumps")
-        gp.buttonA.setValue(1)
+        try pad("padKeys", "A down") { gp.buttonA.setValue(1) }
         frames(3)
-        gp.buttonA.setValue(0)
+        try pad("padKeys", "A up") { gp.buttonA.setValue(0) }
         frames(60)
         XCTAssertGreaterThan(value("jumps"), jumps, "pad A jumped: \(game.status())")
         // The stick pushed up is a jump too.
         let jumps2 = value("jumps")
-        gp.leftThumbstick.setValueForXAxis(0, yAxis: 1)
+        try pad("padSticks", "stick up") { gp.leftThumbstick.setValueForXAxis(0, yAxis: 1) }
         frames(3)
-        gp.leftThumbstick.setValueForXAxis(0, yAxis: 0)
+        try pad("padSticks", "stick back") { gp.leftThumbstick.setValueForXAxis(0, yAxis: 0) }
         frames(60)
         XCTAssertGreaterThan(value("jumps"), jumps2, "the stick jumped: \(game.status())")
         XCTAssertEqual(value("paused"), 0)
         // Disconnected mid-run (the system's notification, as the app gets it): the run waits on its pause menu.
-        NotificationCenter.default.post(name: .GCControllerDidDisconnect, object: pad)
+        try pad("padLost", "the disconnect") { NotificationCenter.default.post(name: .GCControllerDidDisconnect, object: firstPad) }
         frames(2)
         XCTAssertEqual(value("paused"), 1, "a disconnect mid-run pauses: \(game.status())")
         XCTAssertEqual(value("hidden"), 0, game.status())
         // Menu on a second pad resumes.
         let pad2 = GCController.withExtendedGamepad()
         controllers.connect(pad2)
-        pad2.extendedGamepad?.buttonMenu.setValue(1)
+        let gp2 = try XCTUnwrap(pad2.extendedGamepad)
+        try pad("padKeys", "Menu down") { gp2.buttonMenu.setValue(1) }
         frames(2)
-        pad2.extendedGamepad?.buttonMenu.setValue(0)
+        try pad("padKeys", "Menu up") { gp2.buttonMenu.setValue(0) }
         frames(2)
         XCTAssertEqual(value("paused"), 0, game.status())
     }
