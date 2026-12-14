@@ -363,4 +363,34 @@ final class StoreKitStoreTests: XCTestCase {
         XCTAssertNotEqual(ff.note, OneTimeProduct.Companion.shared.DROPPED)
         XCTAssertFalse(ff.buy(), "BUY stays off: no second request")
     }
+
+    /// #94's sibling in the updates path: the refund's revocation reaches `Transaction.updates` only after a
+    /// new Ask to Buy request was made. It must not end that request. The revoked transaction is handed to
+    /// `storePurchases(from:)` directly instead of waiting on `Transaction.updates`, which StoreKitTest
+    /// doesn't always deliver on CI (#66, #74).
+    func testALateRevocationUpdateKeepsANewerAskToBuyPending() async throws {
+        _ = try await bought()
+        // The app is closed, so no store's updates listener takes the refund.
+        for s in stores { s.end() }
+        let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
+        try session.refundTransaction(identifier: t.identifier)
+        var revoked: VerificationResult<StoreKit.Transaction>?
+        try await eventually("the refund in latest(for:)") {
+            guard let latest = await StoreKit.Transaction.latest(for: StoreKitStoreTests.id),
+                  case .verified(let v) = latest, v.revocationDate != nil else { return false }
+            revoked = latest
+            return true
+        }
+        let update = try XCTUnwrap(revoked, "StoreKit never showed the refund")
+        let marks = IosFiles.shared.memory()
+        let store = makeStore(marks: marks)
+        // The new request: the sheet answers pending, which sets the mark.
+        store.purchased(StoreKitStoreTests.id, .success(.pending))
+        XCTAssertTrue(store.waitingForApproval(StoreKitStoreTests.id))
+        // Then the late revocation update.
+        let answer = store.storePurchases(from: update)
+        XCTAssertEqual(answer.map { $0.state.name }, ["REVOKED", "PENDING"], "the revocation, and the request still waiting")
+        XCTAssertTrue(store.waitingForApproval(StoreKitStoreTests.id), "the revocation left the pending mark alone")
+        XCTAssertNotNil(marks.getString(key: "pendingSince:" + StoreKitStoreTests.id))
+    }
 }

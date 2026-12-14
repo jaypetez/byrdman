@@ -174,8 +174,11 @@ class AppStoreRulesTest {
      * #94 (BH-2026-12-14-4). Refunded, then bought again with Ask to Buy. StoreKit makes no transaction for
      * a request still waiting, so `Transaction.latest(for:)` is still the refunded one. `StoreKitStore.check()`
      * reports that revocation and, from its pending mark, the waiting request with it (it used to clear the
-     * mark and answer REVOKED alone). This pins the shared rules for that answer; the XCTest
-     * `testAskToBuyAfterARefundStaysPendingOnTheNextCheck` pins the Swift side.
+     * mark and answer REVOKED alone).
+     *
+     * A contract test for the [REVOKED, PENDING] answer: it passes with or without the #94 fix, since the
+     * engine already ranked PENDING above REVOKED. The regression test is the XCTest
+     * `testAskToBuyAfterARefundStaysPendingOnTheNextCheck`.
      */
     @Test
     fun `an Ask to Buy after a refund stays pending through the next check`() {
@@ -203,6 +206,9 @@ class AppStoreRulesTest {
      * #94's sibling: the refund's revocation reaches the app through `Transaction.updates` only after the new
      * request was made. `StoreKitStore.storePurchases(from:)` keeps the pending mark and reports the waiting
      * request with the revocation, so the update doesn't read as a payment that failed.
+     *
+     * A contract test for the [REVOKED, PENDING] answer: it passes with or without the #94 fix. The
+     * regression test is the XCTest `testALateRevocationUpdateKeepsANewerAskToBuyPending`.
      */
     @Test
     fun `a late revocation update reported with the waiting request keeps it pending`() {

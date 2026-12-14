@@ -165,7 +165,9 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
     /// One transaction as the engine sees it. Unverified ones grant nothing (Android: a bad signature).
     /// A revocation is of an earlier purchase, so it doesn't end a request still waiting for a grown-up
     /// (#94): that one is reported with it, and the engine ranks PENDING above REVOKED.
-    @MainActor private func storePurchases(from result: VerificationResult<StoreKit.Transaction>) -> [StorePurchase] {
+    /// Not private: the tests call it directly, since StoreKitTest's `Transaction.updates` delivery is
+    /// unreliable on CI (#66, #74).
+    @MainActor func storePurchases(from result: VerificationResult<StoreKit.Transaction>) -> [StorePurchase] {
         switch result {
         case .verified(let t):
             let token = String(t.id)
