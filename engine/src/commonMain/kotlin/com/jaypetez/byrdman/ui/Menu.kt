@@ -1112,23 +1112,26 @@ class Menu(
                 // badges in the pixel font (#31; at 3 units apart it was cut to "1:…").
                 val room = w - 2 * 16 * u
                 val size = minOf(20 * u, (room - (stages.size - 1) * NARROW_CARD_GAP * u) / stages.size)
-                val gap = if (size < 20 * u) NARROW_CARD_GAP * u else minOf(6 * u, (room - stages.size * size) / maxOf(1, stages.size - 1))
-                val total = stages.size * size + (stages.size - 1) * gap
+                // #76: where the floor is big for the screen (854 x 480), a card is wider than tall, so its target
+                // time fits between its badges ([StageCard.leastWidth]); the rows under it stay where they were.
+                val wide = maxOf(size, minOf(StageCard.leastWidth(u), (room - (stages.size - 1) * NARROW_CARD_GAP * u) / stages.size))
+                val gap = if (size < 20 * u) NARROW_CARD_GAP * u else minOf(6 * u, (room - stages.size * wide) / maxOf(1, stages.size - 1))
+                val total = stages.size * wide + (stages.size - 1) * gap
                 // Issue #98: when any card in the world shows IRON, every PRACTICE sits on the
                 // Iron layout's row, so the row never zig-zags between cards with and without Iron.
                 val anyIron = stages.any { progress.ironUnlocked(it.id) && FullFlightRules.playable(it.id, fullFlight) }
                 val practiceTop = 40 * u + size + if (anyIron) IRON_TO_PRACTICE * u else 3 * u
                 val stageButtons = stages.flatMapIndexed { i, st ->
-                    val x = w / 2 - total / 2 + i * (size + gap)
+                    val x = w / 2 - total / 2 + i * (wide + gap)
                     // A world that needs Full Flight, without it: the card is locked (a tap opens the grown-up check, #32), no Iron.
                     val locked = !FullFlightRules.playable(st.id, fullFlight)
                     val iron = progress.ironUnlocked(st.id) && !locked
                     // Under a cleared stage: PRACTICE, on the world's one practice row ([practiceTop]).
                     listOfNotNull(
-                        Button("stage:${st.id}", x, 40 * u, x + size, 40 * u + size, locked || progress.unlocked(st, content.stages), fullFlight = locked),
+                        Button("stage:${st.id}", x, 40 * u, x + wide, 40 * u + size, locked || progress.unlocked(st, content.stages), fullFlight = locked),
                         // Under a 3-star stage: its Iron version (one heart, one life).
-                        if (iron) Button("iron:${st.id}", x, 40 * u + size + 3 * u, x + size, 40 * u + size + 11 * u, label = "IRON") else null,
-                        if (canPractice(st)) Button("practice:${st.id}", x, practiceTop, x + size, practiceTop + 8 * u, label = "PRACTICE") else null,
+                        if (iron) Button("iron:${st.id}", x, 40 * u + size + 3 * u, x + wide, 40 * u + size + 11 * u, label = "IRON") else null,
+                        if (canPractice(st)) Button("practice:${st.id}", x, practiceTop, x + wide, practiceTop + 8 * u, label = "PRACTICE") else null,
                     )
                 }
                 val i = worlds.indexOf(s.world)
@@ -1237,12 +1240,14 @@ class Menu(
             is Screen.Results -> if (s.finale) {
                 listOf(Button("continue", w / 2 - 20 * u, 72 * u, w / 2 + 20 * u, 86 * u))
             } else {
+                // The credits flight's results (#76): over its credits line, which takes three lines on the smallest screens.
+                val foot = if (s.credits != null) EndingRules.creditsButtonsBottom(u) else 86 * u
                 listOf(
                     Button(
-                        "again", w / 2 - 44 * u, 72 * u, w / 2 - 4 * u, 86 * u,
+                        "again", w / 2 - 44 * u, foot - 14 * u, w / 2 - 4 * u, foot,
                         label = if (s.practice != null || s.remix != null) "RETRY" else if (s.credits != null) "FLY AGAIN" else null,
                     ),
-                    Button("continue", w / 2 + 4 * u, 72 * u, w / 2 + 44 * u, 86 * u),
+                    Button("continue", w / 2 + 4 * u, foot - 14 * u, w / 2 + 44 * u, foot),
                 ) + listOfNotNull(
                     // The credits flight's results (#137): the open-source licences, top right (as the paywall's RESTORE).
                     if (s.credits != null) Button(LICENCES, w - 34 * u, 4 * u, w - 4 * u, 16 * u, label = "LICENCES") else null,

@@ -1112,7 +1112,14 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   text, at 854 x 480. A card's lines that wrap are laid out as a block by how many lines they take,
   never over each other or off the card; a block too tall for its card shrinks down to the floor.
   A line that wraps takes its rows upward, moving what is above it up (#16, at the pixel font's
-  25 px floor on 854 x 480). A bonus hint that would wrap drops the world's name.
+  25 px floor on 854 x 480). A bonus hint that would wrap drops the world's name. Where Bold won't
+  fit at that floor (#76, `TextLayoutTest` at 854 x 480): the paywall and the credits line take the
+  narrower Regular face a unit from each side (the paywall keeps all three fine-print lines, an owner
+  decision); the daily card widens to the right, up to 2 units short of PLAY; a stage card is wider
+  than tall so its target time fits between its badges (`StageCard.leastWidth`; also on 960 x 540),
+  and its name moves down to stay a font pixel under the time; the credits results' buttons rise over
+  a three-line credits line; and a locked badge that can't keep a description line beside its LOCKED
+  strip puts the strip's lock alone beside the reward instead: every badge keeps its "how to earn it" line.
 - **Touch targets (#147):** every enabled menu button takes taps over at least 48 dp each way
   (`ui/TouchTargets`); a tap beside a small button goes to the nearest one, a tap on a button always
   to that button, and a tap on a greyed button still gives its hint. The drawing is unchanged.

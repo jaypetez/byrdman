@@ -20,6 +20,17 @@ object DailyLayout {
         return Button("dailyCard", 4 * u, 20 * u, 30 * u, 71 * u, enabled = false)
     }
 
+    /**
+     * The most the card may widen to (#76): when a line would still be cut short at its usual width (854 x 480,
+     * where the pixel font's floor rounds up to over 5 units), it grows to the right, up to 2 units short of
+     * PLAY and ENDLESS (their left edge at the middle less [TitleLayout.half]), never narrower than [card].
+     */
+    fun widest(h: Float, w: Float): Button {
+        val c = card(h)
+        val u = h / 100f
+        return c.copy(right = maxOf(c.right, w / 2 - (TitleLayout.half(w / u) + 2) * u))
+    }
+
     /** Where the card's top usually is, in units: it is taller only when its lines need it. */
     const val USUAL_TOP = 40f
 

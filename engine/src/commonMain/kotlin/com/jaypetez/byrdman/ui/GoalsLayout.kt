@@ -232,6 +232,8 @@ object GoalsLayout {
         val lines: List<String>, val size: Float, val bold: Boolean, val baseline: Float,
         val tag: Button?, val tagSize: Float, val tagBaseline: Float,
         val rewardSize: Float, val rewardBaseline: Float, val rewardX: Float,
+        /** #76: false when the tag strip beside the reward holds only its lock (no room for its word). */
+        val tagWords: Boolean = true,
     )
 
     /** From one line's baseline to the next at [size] in the pixel font: its drawn height and a font pixel. */
@@ -260,7 +262,8 @@ object GoalsLayout {
      * the reward's row, beside it; the description steps down to the floor; everything goes to the floor;
      * the description, then the name too, takes the narrower Regular face ([light]); a world's name
      * (joined by [Words.NO_BREAK]) may break; and last, the description keeps the lines there is room
-     * for, the last cut short with an ellipsis.
+     * for, the last cut short with an ellipsis; and when not even one line fits (#76: a locked badge with a
+     * two-line name at 854 x 480), the tag strip beside the reward holds its lock alone ([BadgeCard.tagWords]).
      */
     fun badgeCard(card: Button, u: Float, scale: Float, name: String, text: String, tag: String?, reward: String, bold: TextMeasure, light: TextMeasure): BadgeCard {
         val slots = badgeSlots(card)
@@ -279,11 +282,12 @@ object GoalsLayout {
         fun fits(ls: List<String>, size: Float, m: TextMeasure) = ls.all { m(it, size) <= room }
         fun height(n: Int, size: Float) = n * PixelFont.lineHeight(size) + (n - 1) * PixelFont.scaleOf(size)
         fun stripHeight(size: Float) = PixelFont.lineHeight(size) + 2 * TAG_PAD * u
-        fun stripWidth(size: Float) = TAG_LOCK * stripHeight(size) + TAG_LOCK_GAP * u + bold(tag ?: "", size) + 2 * TAG_SIDE * u
+        fun stripWidth(size: Float, iconOnly: Boolean = false) =
+            if (iconOnly) TAG_LOCK * stripHeight(size) + 2 * TAG_SIDE * u else TAG_LOCK * stripHeight(size) + TAG_LOCK_GAP * u + bold(tag ?: "", size) + 2 * TAG_SIDE * u
         fun cap(size: Float) = ((PixelFont.CAP + 1) * PixelFont.scaleOf(size)).toFloat()
 
         // One try: null when a line is too wide or the stack too tall ([cut]: the description is cut to fit instead).
-        fun attempt(nameSize: Float, nameBold: Boolean, size: Float, descBold: Boolean, breakNames: Boolean, tagSize: Float, rewardSize: Float, besideReward: Boolean, cut: Boolean): BadgeCard? {
+        fun attempt(nameSize: Float, nameBold: Boolean, size: Float, descBold: Boolean, breakNames: Boolean, tagSize: Float, rewardSize: Float, besideReward: Boolean, cut: Boolean, iconOnly: Boolean = false, drop: Boolean = false): BadgeCard? {
             val nm = if (nameBold) bold else light
             val dm = if (descBold) bold else light
             var names = lines(name, nameSize, nm, 2)
@@ -293,11 +297,11 @@ object GoalsLayout {
             }
             val rewardWide = bold(reward, rewardSize)
             // The tag beside the reward: the two side by side, centred.
-            if (tag != null && besideReward && stripWidth(tagSize) + BESIDE_GAP * u + rewardWide > room) return null
+            if (tag != null && besideReward && stripWidth(tagSize, iconOnly) + BESIDE_GAP * u + rewardWide > room) return null
             val tagRow = if (tag == null || besideReward) 0f else stripHeight(tagSize)
             val lastRow = if (tag != null && besideReward) maxOf(stripHeight(tagSize), PixelFont.lineHeight(rewardSize)) else PixelFont.lineHeight(rewardSize)
             val fixed = height(names.size, nameSize) + tagRow + lastRow
-            val groups = if (tag != null && !besideReward) 4 else 3
+            var groups = if (tag != null && !besideReward) 4 else 3
             // Each gap between groups at least a font pixel of the biggest size.
             val gap = PixelFont.scaleOf(maxOf(nameSize, size, rewardSize, tagSize)).toFloat()
             val words = if (breakNames) text.replace(Words.NO_BREAK, ' ') else text
@@ -310,8 +314,15 @@ object GoalsLayout {
                     desc = kept.take(n - 1) + TextFit.cut(kept[n - 1], size, room, dm)
                 }
                 desc = desc.map { TextFit.cut(it, size, room, dm) }
+                // #76: not even one line fits: another layout is tried (the tag's lock alone beside the reward). Only
+                // the very last resort, [drop], lets the description go (no badge needs it: `TextLayoutTest`).
+                if (fixed + (groups - 1) * gap + height(1, size) > avail) {
+                    if (!drop) return null
+                    desc = emptyList()
+                    groups--
+                }
             } else if (!fits(desc, size, dm)) return null
-            val used = fixed + (groups - 1) * gap + height(desc.size, size)
+            val used = fixed + (groups - 1) * gap + if (desc.isEmpty()) 0f else height(desc.size, size)
             if (used > avail && !cut) return null
             // What room is left, shared out evenly above, between and below the groups.
             val spare = maxOf(0f, avail - used) / (groups + 1)
@@ -319,13 +330,13 @@ object GoalsLayout {
             val nameBase = y + cap(nameSize)
             y += height(names.size, nameSize) + gap + spare
             val descBase = y + cap(size)
-            y += height(desc.size, size) + gap + spare
+            if (desc.isNotEmpty()) y += height(desc.size, size) + gap + spare
             var strip: Button? = null
             var tagBase = 0f
             var rewardX = cx
             val rewardBase: Float
             if (tag != null && besideReward) {
-                val sw = stripWidth(tagSize)
+                val sw = stripWidth(tagSize, iconOnly)
                 val left = cx - (sw + BESIDE_GAP * u + rewardWide) / 2
                 val sTop = y + (lastRow - stripHeight(tagSize)) / 2
                 strip = Button("tag", left, sTop, left + sw, sTop + stripHeight(tagSize), enabled = false)
@@ -341,17 +352,19 @@ object GoalsLayout {
                 }
                 rewardBase = y + cap(rewardSize)
             }
-            return BadgeCard(names, nameSize, nameBold, nameBase, desc, size, descBold, descBase, strip, tagSize, tagBase, rewardSize, rewardBase, rewardX)
+            return BadgeCard(names, nameSize, nameBold, nameBase, desc, size, descBold, descBase, strip, tagSize, tagBase, rewardSize, rewardBase, rewardX, !iconOnly)
         }
 
         fun either(nameSize: Float, nameBold: Boolean, size: Float, descBold: Boolean, breakNames: Boolean, tagSize: Float, rewardSize: Float, cut: Boolean = false) =
             attempt(nameSize, nameBold, size, descBold, breakNames, tagSize, rewardSize, false, cut)
                 ?: if (tag != null) attempt(nameSize, nameBold, size, descBold, breakNames, tagSize, rewardSize, true, cut) else null
 
-        // The last resort: cut to fit, the tag beside the reward when it goes there (a row saved), else on its own.
-        fun cutDown(nameBold: Boolean): BadgeCard =
+        // The last resort: cut to fit, the tag beside the reward when it goes there (a row saved), else on its own;
+        // else (#76: a two-line name at 854 x 480) the tag's lock alone beside the reward, so a description line stays.
+        fun cutDown(nameBold: Boolean): BadgeCard? =
             (if (tag != null) attempt(floor, nameBold, floor, false, true, floor, floor, true, true) else null)
-                ?: attempt(floor, nameBold, floor, false, true, floor, floor, false, true)!!
+                ?: attempt(floor, nameBold, floor, false, true, floor, floor, false, true)
+                ?: if (tag != null) attempt(floor, nameBold, floor, false, true, floor, floor, true, true, iconOnly = true) else null
 
         var size = descAsked
         while (true) {
@@ -363,8 +376,9 @@ object GoalsLayout {
             ?: either(floor, true, floor, false, false, floor, floor)
             ?: either(floor, true, floor, false, true, floor, floor)
             ?: either(floor, false, floor, false, true, floor, floor)
-            ?: cutDown(true).takeIf { it.nameLines.none { l -> l.endsWith(TextFit.ELLIPSIS) } }
+            ?: cutDown(true)?.takeIf { it.nameLines.none { l -> l.endsWith(TextFit.ELLIPSIS) } }
             ?: cutDown(false)
+            ?: attempt(floor, false, floor, false, true, floor, floor, false, true, drop = true)!!
     }
 
     /**
