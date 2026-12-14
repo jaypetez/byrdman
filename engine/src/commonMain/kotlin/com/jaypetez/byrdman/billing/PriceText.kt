@@ -22,9 +22,10 @@ import com.jaypetez.byrdman.draw.PixelFont
  * Its result is drawable, so applying it again changes nothing.
  */
 object PriceText {
-    /** [formatted] (the store's text), drawable in the pixel font; [currencyCode] (ISO 4217) and [amountMicros] for the fallbacks. */
-    fun forFont(formatted: String?, currencyCode: String?, amountMicros: Long? = null): String? {
-        if (formatted == null) return null
+    /** [storeText] (the store's text), drawable in the pixel font; [currencyCode] (ISO 4217) and [amountMicros] for the fallbacks. */
+    fun forFont(storeText: String?, currencyCode: String?, amountMicros: Long? = null): String? {
+        // Japan's full-width yen (CLDR ja-JP) is the yen sign the font has; keeping the sign beats its code.
+        val formatted = storeText?.replace(FULL_WIDTH_YEN, '¥') ?: return null
         if (PixelFont.covers(formatted)) return formatted
         val code = currencyCode?.trim()?.uppercase()?.takeIf { it.length == 3 && it.all { c -> c in 'A'..'Z' } }
         val rewritable = code != null && amountMicros != null && amountMicros >= 0
@@ -131,8 +132,11 @@ object PriceText {
         arabic(0x062F, 0x062A) to "TND", // d.t
         arabic(0x0631, 0x064A) to "YER", // r.y
         arabic(0x0644, 0x0644) to "LBP", // l.l
-        arabic(0x0639, 0x062F) to "IQD", // i.d
+        arabic(0x062F, 0x0639) to "IQD", // d.i
     )
+
+    /** U+FFE5, written as a code point: it is matched, never drawn (UiCharactersCoveredTest). */
+    private val FULL_WIDTH_YEN = Char(0xFFE5)
 
     private fun cps(vararg codePoints: Int) = CharArray(codePoints.size) { codePoints[it].toChar() }.concatToString()
 

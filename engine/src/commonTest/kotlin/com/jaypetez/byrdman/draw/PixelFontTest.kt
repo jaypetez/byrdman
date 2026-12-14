@@ -122,6 +122,20 @@ class PixelFontTest {
     }
 
     @Test
+    fun japansFullWidthYenIsTheYenSign() {
+        // CLDR ja-JP writes the yen as U+FFE5 (full-width), which the font lacks; it is the same sign as U+00A5.
+        assertEquals("¥500", PriceText.forFont("￥500", null))
+        assertEquals("¥500", PriceText.forFont("￥500", "JPY", 500_000_000))
+    }
+
+    @Test
+    fun everyArabicSignIsKeyedInCldrOrder() {
+        // CLDR ar-IQ (JDK 21): amount, no-break space, then U+062F . U+0639 . U+200F (dal, then ayn).
+        assertEquals("5,000.000\u00A0IQD", PriceText.forFont("‏٥٬٠٠٠٫٠٠٠ د.ع.‏", null).orEmpty().trimStart('‏'))
+        assertEquals("IQD 5000", PriceText.forFont("د.ع.‏ 5000", null))
+    }
+
+    @Test
     fun forFontTwiceIsForFontOnce() {
         // #90: Play's price is made drawable in PlayStore and again in OneTimeProduct.loadPrice; the second pass must change nothing.
         val play = listOf(
