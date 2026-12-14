@@ -210,6 +210,12 @@ class IosGame(private val clock: BootClock, store: Store?) {
     private var escPresses = 0
     private var escCommands = 0
 
+    // Pad events that reached the game (the status counts them, so a test can wait for GameController's
+    // main-queue handlers to have run instead of guessing how long they take).
+    private var padKeys = 0
+    private var padSticks = 0
+    private var padLost = 0
+
     /** UIKit reported Esc, through its presses or ([byCommand]) the app's Esc key command (the status counts them). */
     fun noteEscape(byCommand: Boolean) {
         if (byCommand) escCommands++ else escPresses++
@@ -231,13 +237,22 @@ class IosGame(private val clock: BootClock, store: Store?) {
     fun isGameKey(usage: Int): Boolean = HidKeys.keyFor(usage) != null
 
     /** Controller [slot]'s button or D-pad direction went down or up. */
-    fun controllerKey(slot: Int, key: GameKey, down: Boolean): Boolean = host.controllerKey(slot, key, down)
+    fun controllerKey(slot: Int, key: GameKey, down: Boolean): Boolean {
+        padKeys++
+        return host.controllerKey(slot, key, down)
+    }
 
     /** Controller [slot]'s left stick moved to ([x], [y]), y up. */
-    fun controllerStick(slot: Int, x: Float, y: Float) = host.controllerStick(slot, x, y)
+    fun controllerStick(slot: Int, x: Float, y: Float) {
+        padSticks++
+        host.controllerStick(slot, x, y)
+    }
 
     /** Controller [slot] was disconnected: a run being played pauses. */
-    fun controllerLost(slot: Int) = host.controllerLost(slot)
+    fun controllerLost(slot: Int) {
+        padLost++
+        host.controllerLost(slot)
+    }
 
     /** The hardware keyboard was disconnected: a run being played pauses. */
     fun keyboardLost() = host.keyboardLost()
@@ -286,7 +301,8 @@ class IosGame(private val clock: BootClock, store: Store?) {
         return "screen=$name stage=$stage paused=${if (paused) 1 else 0} runs=${host.runsStarted} ticks=${host.ticks} " +
             "window=${host.windowWidth}x${host.windowHeight} band=${host.bandLeft.toInt()},${host.bandTop.toInt()},${host.bandWidth.toInt()},${host.bandHeight.toInt()} scale=${host.bandScale} " +
             "jumps=${host.jumpsSeen} slides=${host.slidesSeen} throws=${host.throwsSeen} hidden=${if (host.touchButtonsHidden) 1 else 0} " +
-            "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()} kb=${if (gcDelivered) "gc" else if (gcKeyboard) "gc-silent" else "ui"} gcKeys=$gcKeys uiKeys=$uiKeys escPresses=$escPresses escCommands=$escCommands"
+            "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()} kb=${if (gcDelivered) "gc" else if (gcKeyboard) "gc-silent" else "ui"} gcKeys=$gcKeys uiKeys=$uiKeys escPresses=$escPresses escCommands=$escCommands " +
+            "padKeys=$padKeys padSticks=$padSticks padLost=$padLost"
     }
 
     private var buttons: List<Button> = emptyList()

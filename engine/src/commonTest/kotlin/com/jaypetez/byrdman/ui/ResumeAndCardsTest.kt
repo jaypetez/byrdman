@@ -192,9 +192,11 @@ class ResumeAndCardsTest {
 
     @Test
     fun `the target time sits on the stage card between its badges and above its name on every card size`() {
-        for (h in listOf(480f, 720f, 1080f, 1600f)) for (size in listOf(14f, 17f, 20f)) {
+        // 479: a safe area's height that puts the card's top between pixels (#76 review).
+        for (h in listOf(479f, 480f, 720f, 1080f, 1600f)) for (size in listOf(14f, 17f, 20f)) for (nudge in listOf(0f, 0.3f, 0.5f, 0.7f)) {
             val u = h / 100f
-            val card = Button("stage:1-1", 100f, 40 * u, 100f + size * u, 40 * u + size * u)
+            val top = 40 * u + nudge
+            val card = Button("stage:1-1", 100f, top, 100f + size * u, top + size * u)
             val t = FloatArray(4).also { StageCard.target(card, u, it) }
             val right = t[StageCard.RIGHT]
             val baseline = t[StageCard.BASELINE]
@@ -206,7 +208,24 @@ class ResumeAndCardsTest {
             assertTrue("clear of the Iron badge", right - room >= ironRight)
             assertTrue("on the card", baseline - textSize * 0.74f >= card.top && baseline < card.bottom)
             // The stage's name is drawn at 7.4 (feathers) or 9 units down, 4.4 or 5 units tall.
-            assertTrue("above the stage's name, with a gap", baseline + 0.5f * u <= card.top + (7.4f - 4.4f * 0.74f) * u)
+            val floorCaps = (com.jaypetez.byrdman.draw.PixelFont.CAP * com.jaypetez.byrdman.draw.PixelFont.scaleOf(com.jaypetez.byrdman.draw.PixelFont.atLeast(TextFit.MIN_UNITS * u))).toFloat()
+            if (floorCaps <= StageCard.TARGET_BASELINE * u) {
+                assertTrue("above the stage's name, with a gap", baseline + 0.5f * u <= card.top + (7.4f - 4.4f * 0.74f) * u)
+                for (feathers in listOf(false, true)) assertEquals(card.top + (if (feathers) 7.4f else 9f) * u, StageCard.nameBaseline(card, u, feathers))
+            } else {
+                // #76: at 854 x 480 the floor's capitals are taller than the room above the name. As drawn (each
+                // baseline on a whole pixel), the time's capitals stay on the card and end at least a font pixel
+                // above the name's, with the feather row and without, whatever the card's top.
+                val pixel = com.jaypetez.byrdman.draw.PixelFont.scaleOf(com.jaypetez.byrdman.draw.PixelFont.atLeast(TextFit.MIN_UNITS * u))
+                fun whole(y: Float) = kotlin.math.floor(y + 0.5f)
+                assertTrue("on the card at the floor ($h, top ${card.top})", whole(baseline) - floorCaps >= card.top)
+                for (feathers in listOf(false, true)) {
+                    val nameSize = (if (feathers) 4.4f else 5f) * u
+                    val nameTop = whole(StageCard.nameBaseline(card, u, feathers)) - com.jaypetez.byrdman.draw.PixelFont.CAP * com.jaypetez.byrdman.draw.PixelFont.scaleOf(nameSize)
+                    assertTrue("a font pixel above the name ($h, top ${card.top}, feathers $feathers)", whole(baseline) + pixel <= nameTop)
+                    if (size >= 20f) assertTrue("the name stays above the stars", StageCard.nameBaseline(card, u, feathers) <= card.bottom - 7 * u)
+                }
+            }
             assertTrue("room for a time like 1:16 on a full-size card", size < 20f || measure("1:16") * textSize <= room)
         }
     }
