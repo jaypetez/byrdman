@@ -212,11 +212,16 @@ open class OneTimeProduct(
         }
     }
 
-    /** Loads the price if it isn't known yet (the purchase screen asks again each time it opens). Never off sale. */
+    /**
+     * Loads the price if it isn't known yet (the purchase screen asks again each time it opens). Never off sale.
+     * Whatever the store answers is made drawable in the pixel font here ([PriceText.forFont], #90), so no
+     * platform's store can put a '?' on the paywall: Play's price arrives already made so (with its code
+     * and amount) and is kept as it is; StoreKit's `displayPrice` arrives as the App Store wrote it.
+     */
     fun loadPrice() {
         if (price != null || !onSale) return
         store.queryPrice(info.id) { p ->
-            price = p
+            price = PriceText.forFont(p, null)
             changed()
         }
     }
