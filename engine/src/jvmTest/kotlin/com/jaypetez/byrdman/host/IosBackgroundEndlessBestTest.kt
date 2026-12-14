@@ -2,8 +2,10 @@ package com.jaypetez.byrdman.host
 
 import com.jaypetez.byrdman.billing.KeyValue
 import com.jaypetez.byrdman.core.Content
+import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.core.StageResult
 import com.jaypetez.byrdman.draw.JvmImages
+import com.jaypetez.byrdman.ui.Goals
 import com.jaypetez.byrdman.ui.Progress
 import com.jaypetez.byrdman.ui.Screen
 import kotlin.test.Test
@@ -14,8 +16,8 @@ import kotlin.test.assertTrue
 /**
  * BH-2026-12-14-1 (#91): an Endless record set mid-run must survive the app being killed in the background,
  * as on Android (MainActivity.onPause calls EndlessBests.onPause before saving). The host calls are exactly
- * IosGame's: enteredBackground runs [GameHost.enteredBackground]; resignedActive runs
- * [GameHost.pauseOnFocusLoss] then [GameHost.savedOnLeave]; sceneDidDisconnect runs [GameHost.savedOnLeave].
+ * IosGame's: enteredBackground runs [GameHost.enteredBackground]; resignedActive runs [GameHost.resignedActive];
+ * sceneDidDisconnect runs [GameHost.savedOnLeave]. Each then only flushes the store.
  */
 class IosBackgroundEndlessBestTest {
     private class Mem : KeyValue {
@@ -40,12 +42,6 @@ class IosBackgroundEndlessBestTest {
             now += 16_666_667L
             h.frame(now)
         }
-    }
-
-    /** IosGame.resignedActive, step for step. */
-    private fun resignedActive(h: GameHost) {
-        h.pauseOnFocusLoss()
-        h.savedOnLeave()
     }
 
     private fun saved(main: Mem) = Progress.decode(main.getString(HostSetup.KEY_PROGRESS))
@@ -93,7 +89,7 @@ class IosBackgroundEndlessBestTest {
         val h = host(main)
         val record = endlessPastTheBest(h)
 
-        resignedActive(h)
+        h.resignedActive() // IosGame.resignedActive
 
         assertEquals(record, saved(main).endlessPowerBest, "Endless best after focus loss alone")
         assertEquals(record, host(main).menu.progress.endlessPowerBest, "Endless best on relaunch")
@@ -110,7 +106,7 @@ class IosBackgroundEndlessBestTest {
         play(h, "a run past its start") { h.game.resumePoint() != null }
         h.autopilotEnabled = false
 
-        resignedActive(h)
+        h.resignedActive() // IosGame.resignedActive
 
         assertTrue((h.menu.screen as Screen.Playing).paused, "the run waits on its pause menu")
         assertNotNull(saved(main).resume, "the stage run is kept on hold in the save after focus loss alone")
@@ -130,7 +126,7 @@ class IosBackgroundEndlessBestTest {
         val goals = h.menu.progress.goals
         val wallet = goals.wallet
 
-        resignedActive(h)
+        h.resignedActive() // IosGame.resignedActive
         val afterOne = saved(main)
         assertTrue(afterOne.goals.wallet > wallet, "the coins so far are banked: $wallet -> ${afterOne.goals.wallet}")
         assertEquals(record, afterOne.endlessPowerBest, "the record is banked")
@@ -141,6 +137,47 @@ class IosBackgroundEndlessBestTest {
         assertEquals(afterOne.goals.wallet, afterThree.goals.wallet, "no coin banked twice")
         assertEquals(afterOne.encode(), afterThree.encode(), "nothing else counted twice")
         assertEquals(record, afterThree.endlessPowerBest)
+    }
+
+    @Test
+    fun savesBetweenWhichTheRunPlaysOnPayItsCoinsOnce() {
+        // The common path: focus loss (a banner, Control Centre), the run plays on and collects more coins,
+        // the app goes to the background, comes back, and the run ends. A partial bank followed by the full
+        // payout at the end must pay each coin once.
+        val main = Mem()
+        val h = host(main)
+        val wallet = h.menu.progress.goals.wallet
+        endlessPastTheBest(h) { h.game.coinsCollected > 0 }
+        val firstCoins = h.game.coinsCollected
+
+        h.resignedActive() // first save: the coins so far are banked
+        val afterFirst = saved(main).goals.wallet
+        assertTrue(afterFirst > wallet, "the coins so far are banked on focus loss")
+
+        h.pressId("resume")
+        h.autopilotEnabled = true
+        play(h, "more coins after the first save") { h.game.coinsCollected > firstCoins }
+        h.autopilotEnabled = false
+
+        h.enteredBackground() // second save, with more coins than the first
+        assertTrue(saved(main).goals.wallet > afterFirst, "the second save banks the coins since the first")
+        h.pressId("resume")
+        // Hands off: the bird falls and the run ends.
+        play(h, "game over") { h.game.phase == Phase.GAME_OVER }
+        h.onProgress()
+
+        val runCoins = Goals.runCoins(h.game.coinsCollected, h.game.bigCoinsCollected)
+        assertTrue(runCoins > 0)
+        val goals = h.menu.progress.goals
+        assertEquals(runCoins, goals.lastRun.banked, "the run's coins, banked once in all")
+        // A badge or mission the run finished pays its reward too ("Achievement: First Flight (+20)").
+        val rewards = goals.lastRun.completed.sumOf { Regex("""\(\+(\d+)\)$""").find(it)?.groupValues?.get(1)?.toInt() ?: 0 }
+        assertEquals(wallet + runCoins + rewards, goals.wallet, "the wallet rose by exactly the run's coins (and ${goals.lastRun.completed})")
+        assertEquals(goals.wallet, saved(main).goals.wallet, "and that is what is saved")
+        val best = h.game.recordScore
+        assertTrue(best > OLD_BEST)
+        assertEquals(best, h.menu.progress.endlessPowerBest, "the Endless best is the run's record")
+        assertEquals(best, saved(main).endlessPowerBest, "the saved Endless best is the run's record")
     }
 
     private companion object {

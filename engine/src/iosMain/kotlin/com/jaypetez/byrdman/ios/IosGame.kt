@@ -149,14 +149,10 @@ class IosGame(private val clock: BootClock, store: Store?) {
     fun touchUp(id: Long, x: Float, y: Float) = host.touchUp(id, x, y)
     fun touchCancel(id: Long) = host.touchCancel(id)
 
-    /**
-     * The scene lost focus (a system sheet, Control Centre, the app switcher, another window): the run
-     * waits on its pause menu, and everything is saved, as Apple asks in sceneWillResignActive: a swipe
-     * away from the app switcher may kill the app without sceneDidEnterBackground (#91).
-     */
+    /** The scene lost focus: the run waits on its pause menu and everything is saved and flushed ([GameHost.resignedActive]). */
     fun resignedActive() {
-        host.pauseOnFocusLoss()
-        save()
+        host.resignedActive()
+        DefaultsKeyValue().flush()
     }
 
     /** The scene went to the background: pause, close the grown-up check's panel, keep the run on hold, save. */

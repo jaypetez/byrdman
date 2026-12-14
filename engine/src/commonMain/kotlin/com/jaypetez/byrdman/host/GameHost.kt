@@ -768,6 +768,17 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     }
 
     /**
+     * The scene lost focus (iOS's sceneWillResignActive: a system sheet, Control Centre, the app switcher,
+     * another window): the run waits on its pause menu ([pauseOnFocusLoss]) and everything is saved
+     * ([savedOnLeave]), as Apple asks there: a swipe away from the app switcher may end the app without
+     * the background callback (#91). Unlike [enteredBackground], a grown-up panel stays open.
+     */
+    fun resignedActive(): Int? {
+        pauseOnFocusLoss()
+        return savedOnLeave()
+    }
+
+    /**
      * The app may be killed before it comes back (iOS: focus loss, the background, a scene disconnect;
      * Android: onPause), so what the run has earned so far is saved now, in Android's order: an Endless
      * run banks its coins so far, a stage run is kept on hold, a record set mid-run is banked
