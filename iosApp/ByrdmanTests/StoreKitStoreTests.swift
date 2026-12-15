@@ -164,7 +164,10 @@ final class StoreKitStoreTests: XCTestCase {
         }
         let took = Int(Date().timeIntervalSince(start))
         if took > 5 { print("** setup: \(what) took \(took) s (slow StoreKitTest, #104) **") }
-        if !held { XCTFail("timed out waiting for \(what) in setup (\(took) s)") }
+        if !held {
+            XCTFail("timed out waiting for \(what) in setup (\(took) s)")
+            throw TimedOut()
+        }
     }
 
     private func pause() async throws {
@@ -192,7 +195,7 @@ final class StoreKitStoreTests: XCTestCase {
     private func refund() async throws {
         let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
         try session.refundTransaction(identifier: t.identifier)
-        try await eventually("StoreKit to show the refund") {
+        try await setUpUntil("the refund in StoreKit") {
             for await result in StoreKit.Transaction.currentEntitlements {
                 let held = result.unsafePayloadValue
                 if held.productID == StoreKitStoreTests.id && held.revocationDate == nil { return false }
@@ -417,6 +420,7 @@ final class StoreKitStoreTests: XCTestCase {
         try await eventually("checked") { ff.verified }
         XCTAssertEqual(ff.state.name, "PENDING", "the request is still waiting")
         XCTAssertNotEqual(ff.note, OneTimeProduct.Companion.shared.DROPPED)
+        guard ff.state.name == "PENDING" else { return } // failed above: BUY would open a real purchase
         XCTAssertFalse(ff.buy(), "BUY stays off: no second request")
     }
 
