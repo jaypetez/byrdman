@@ -40,6 +40,7 @@ import com.jaypetez.byrdman.ui.Settings
 import com.jaypetez.byrdman.ui.TouchTargets
 import com.jaypetez.byrdman.ui.Tutorial
 import com.jaypetez.byrdman.ui.Viewport
+import kotlin.math.abs
 
 /**
  * The game as a platform shell runs it, minus the platform (#33): the menus, the run being played,
@@ -195,6 +196,11 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     fun frame(nanos: Long): Float {
         val gap = if (lastNanos < 0) 0L else nanos - lastNanos
         lastNanos = nanos
+        if (inputSeen) {
+            inputSeen = false
+            idleFromNanos = nanos
+        }
+        keepAwake = nanos - idleFromNanos < KEEP_AWAKE_IDLE_MS * 1_000_000L
         clock.add(gap)
         val tickNanos = FrameClock.tickNanos(Config.TICKS_PER_SECOND, gameSpeed)
         val nowMs = nanos / 1_000_000L
@@ -209,6 +215,32 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     /** Plays [n] ticks at once, as the clock would (tests). */
     fun step(n: Int, nowMs: Long = 0L) {
         for (k in 0 until n) tick(nowMs)
+    }
+
+    // The first frame counts as input: the player just opened the game.
+    private var inputSeen = true
+    private var idleFromNanos = 0L
+
+    /**
+     * Whether the screen should be kept on (#98, Android's rule from #223): tutorial prompts, the ending
+     * panels, the hands-free credits flight, results and the paywall all go untouched for longer than a
+     * phone's screen timeout. After [KEEP_AWAKE_IDLE_MS] with no input at all it is false, and the phone's
+     * own timeout takes over. Set by [frame]; the app copies it to the system after each one.
+     */
+    var keepAwake = true
+        private set
+
+    /** Any touch or key, one the game has no use for too: the keep-awake time starts again at the next frame. */
+    fun noteInput() {
+        inputSeen = true
+    }
+
+    /**
+     * A stick at ([x], [y]), one the game has no use for too: input once it is past the press point. A worn
+     * stick reports small moves for ever with nobody there.
+     */
+    fun noteStick(x: Float, y: Float) {
+        if (abs(x) > KeyInput.STICK_PRESS || abs(y) > KeyInput.STICK_PRESS) noteInput()
     }
 
     private var outfitKept = false
@@ -541,6 +573,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         val x = bandX(wx)
         val y = bandY(wy)
         val first = fingerCount == 0
+        noteInput()
         touchButtonsHidden = false
         if (fingerIndex(id) < 0) {
             if (fingerCount == fingers.size) fingers = fingers.copyOf(fingerCount * 2)
@@ -577,6 +610,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     }
 
     fun touchMove(id: Long, wx: Float, wy: Float, timeMs: Long) {
+        noteInput()
         val x = bandX(wx)
         val y = bandY(wy)
         if (!menu.running) {
@@ -590,6 +624,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     }
 
     fun touchUp(id: Long, wx: Float, wy: Float) {
+        noteInput()
         val x = bandX(wx)
         val y = bandY(wy)
         val i = fingerIndex(id)
@@ -665,18 +700,21 @@ class GameHost(images: ImageLoader, val menu: Menu) {
 
     /** A hardware keyboard's key [key] went down or up (GCKeyboard or UIKit's presses: both may report one key). */
     fun keyboardKey(key: GameKey, down: Boolean): Boolean {
+        noteInput()
         if (down) touchButtonsHidden = true
         return keys.key(key, KEYBOARD, down)
     }
 
     /** Controller [slot]'s button or D-pad [key] went down or up. */
     fun controllerKey(slot: Int, key: GameKey, down: Boolean): Boolean {
+        noteInput()
         if (down) touchButtonsHidden = true
         return keys.key(key, buttonsSource(slot), down)
     }
 
     /** Controller [slot]'s left stick is at ([x], [y]), y up. */
     fun controllerStick(slot: Int, x: Float, y: Float) {
+        noteStick(x, y)
         if (x > KeyInput.STICK_PRESS || y > KeyInput.STICK_PRESS || -y > KeyInput.STICK_PRESS) touchButtonsHidden = true
         keys.stick(stickSource(slot), x, y)
     }
@@ -746,6 +784,9 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         keys.releaseAll()
         fingerCount = 0
     }
+
+    /** In front again (iOS's sceneDidBecomeActive): the keep-awake time starts again, as on Android's onResume. */
+    fun becameActive() = noteInput()
 
     /** Out of sight: a panel the grown-up check opened closes (#32). */
     fun leftApp() {
@@ -934,6 +975,12 @@ class GameHost(images: ImageLoader, val menu: Menu) {
 
     companion object {
         private const val NO_FINGER = Long.MIN_VALUE
+
+        /**
+         * How long the screen is kept on with no touch or key, on both phones (#223): longer than every
+         * hands-free moment (the credits flight is about 67 s), short enough to let an abandoned phone sleep.
+         */
+        const val KEEP_AWAKE_IDLE_MS = 5 * 60 * 1000L
 
         /** [KeyInput]'s source for the hardware keyboard (GCKeyboard and UIKit's presses alike). */
         const val KEYBOARD = 0
