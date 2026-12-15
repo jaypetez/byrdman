@@ -43,6 +43,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         controller?.enteredBackground()
     }
 
+    /// The scene is going away (discarded, or its window closed): save once more (#91).
+    func sceneDidDisconnect(_ scene: UIScene) {
+        controller?.disconnected()
+    }
+
     func sceneWillEnterForeground(_ scene: UIScene) {
         controller?.enteredForeground()
     }

@@ -332,6 +332,10 @@ final class GameViewController: UIViewController {
         game.resignedActive()
     }
 
+    func disconnected() {
+        game.disconnected()
+    }
+
     func becameActive() {
         link?.isPaused = false
         lastTimestamp = 0
