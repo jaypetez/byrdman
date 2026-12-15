@@ -112,6 +112,34 @@ class StoreGraphicsTest {
                 tool.contains("g.scale(${attr("scaleX")}, ${attr("scaleY")});"))
     }
 
+    /** The iOS launch screen is Android's splash screen (#101): the launcher's sky, and the same face at the same size. */
+    @Test
+    fun `the iOS launch screen is the launcher foreground on the launcher's sky`() {
+        val assets = File(root, "iosApp/Byrdman/Assets.xcassets")
+        val plist = File(root, "iosApp/Byrdman/Info.plist").readText().substringAfter("<key>UILaunchScreen</key>").substringBefore("</dict>")
+        fun named(key: String) = Regex("<key>$key</key>\\s*<string>([^<]*)</string>").find(plist)?.groupValues?.get(1)
+        assertEquals("LaunchSky", named("UIColorName"))
+        assertEquals("LaunchIcon", named("UIImageName"))
+
+        val sky = Regex("""<color name="byrdman_sky">#([0-9A-Fa-f]{6})</color>""")
+            .find(File(root, "androidApp/src/main/res/values/colors.xml").readText())!!.groupValues[1].uppercase()
+        val colour = File(assets, "LaunchSky.colorset/Contents.json").readText()
+        val rgb = listOf("red", "green", "blue").joinToString("") { c -> Regex(""""$c" : "0x([0-9A-F]{2})"""").find(colour)!!.groupValues[1] }
+        assertEquals("the launcher's sky", sky, rgb)
+
+        assertTrue(File(assets, "LaunchIcon.imageset/Contents.json").readText().contains("\"filename\" : \"LaunchIcon.svg\""))
+        val svg = File(assets, "LaunchIcon.imageset/LaunchIcon.svg").readText()
+        val xml = File(root, "androidApp/src/main/res/drawable/ic_launcher_foreground.xml").readText()
+        fun all(re: String, s: String) = Regex(re).findAll(s).map { it.groupValues[1] }.toList()
+        assertEquals("the face's paths", all("""android:pathData="([^"]*)"""", xml), all(""" d="([^"]*)"""", svg))
+        assertEquals("the face's colours", all("""android:fillColor="([^"]*)"""", xml), all(""" fill="([^"]*)"""", svg))
+        fun attr(name: String) = all("""android:$name="([^"]*)"""", xml).single()
+        assertTrue("the face's place", svg.contains(
+            "translate(${attr("translateX")} ${attr("translateY")}) scale(${attr("scaleX")} ${attr("scaleY")})"))
+        assertTrue("a 108 canvas at 288 dp, as Android 12's splash screen draws it",
+            svg.contains("""width="288" height="288" viewBox="0 0 108 108""""))
+    }
+
     /**
      * The committed graphic is the Roboto render (#281 review): its bytes are pinned, not re-rendered
      * (JDK anti-aliasing differs between machines), so an old Segoe UI graphic restored by a bad merge

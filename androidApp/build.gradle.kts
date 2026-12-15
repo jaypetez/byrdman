@@ -235,6 +235,8 @@ tasks.withType<Test>().configureEach {
     inputs.dir(rootProject.file("store/graphics")).withPathSensitivity(PathSensitivity.RELATIVE)
     // ...and the iOS app icon it draws too (#103).
     inputs.dir(rootProject.file("iosApp/Byrdman/Assets.xcassets")).withPathSensitivity(PathSensitivity.RELATIVE)
+    // ...and the iOS launch screen, which Info.plist names (#101).
+    inputs.file(rootProject.file("iosApp/Byrdman/Info.plist")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("store/screenshots")).withPathSensitivity(PathSensitivity.RELATIVE)
     // AudioAssetsTest reads docs/research/AUDIO-LICENCES.md and LicencesTest the licence generator.
     inputs.dir(rootProject.file("docs/research")).withPathSensitivity(PathSensitivity.RELATIVE)

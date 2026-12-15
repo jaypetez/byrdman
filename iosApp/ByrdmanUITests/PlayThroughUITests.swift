@@ -160,7 +160,7 @@ final class PlayThroughUITests: XCTestCase {
     }
 
     func testA21x9WindowLaysOutTheTitle() {
-        // 21:9 at launch: the game's view is a 21:9 band of the window, the rest black. The app sizes that view
+        // 21:9 at launch: the game's view is a 21:9 band of the window, the rest the launch screen's sky. The app sizes that view
         // (-aspect), so this holds in any orientation, and the test deliberately runs in whatever orientation the
         // device is in (the boot one, as the first test): no turn, no wait on a rotation (#63).
         launch(["-aspect", "2.3333"])

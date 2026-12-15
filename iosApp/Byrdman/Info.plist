@@ -27,10 +27,13 @@
 	<!-- ProMotion: the display link may ask for up to 120 Hz on iPhone too (#33). -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- Android's splash screen (#101): its sky blue with Byrdman's face in the middle. -->
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
-		<string></string>
+		<string>LaunchSky</string>
+		<key>UIImageName</key>
+		<string>LaunchIcon</string>
 	</dict>
 	<key>UIStatusBarHidden</key>
 	<true/>
