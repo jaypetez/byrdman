@@ -341,6 +341,30 @@ class PracticeTest {
     // ------------------------------------------------------------------ doomed flags and the way back
 
     @Test
+    fun `a flag from a run that is not this session's stage or Iron or bird is refused`() {
+        val session = Practice(Game.practice("1-1"))
+        val own = Game.practice("1-1").started()
+        assertEquals(null, session.refusal(own), "the session's own run, standing at the start")
+        // Each of these differs from the session's run in one way: none may become its retry point.
+        val others = mapOf(
+            "another stage" to Game.practice("1-2"),
+            "a plain run" to Game.stage("1-1"),
+            "an Iron practice" to Game.practice("1-1", iron = true),
+            "another bird" to Game.practice("1-1", bird = Bird.HOPPER),
+        )
+        for ((what, g) in others) {
+            g.started()
+            assertTrue(g.player.onGround, what)
+            assertEquals(Practice.NoFlag.NOT_NOW, session.refusal(g), what)
+            assertFalse(session.drop(g), what)
+        }
+        assertFalse(session.flagged)
+        assertEquals("1-1", session.retry().stageId)
+        assertFalse(session.retry().iron)
+        assertEquals(Bird.STANDARD, session.retry().bird)
+    }
+
+    @Test
     fun `a flag in mid-air is refused so a retry can never be a doomed fall`() {
         // Flat ground, then a wide pit at column 40 nothing can clear.
         val g = Game.custom(

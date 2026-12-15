@@ -111,6 +111,21 @@ class ObstaclesTest {
     }
 
     @Test
+    fun `a crumbled platform grows back on its own after the regrow time with no respawn`() {
+        // Run over a crumble bridge and on: the tiles behind fall, then come back by the clock alone.
+        val g = Game.fromRows("####~~~~~~~~~~####" + "#".repeat(200), "####..........####" + "#".repeat(200)).started()
+        g.until { (4..13).any { tileAt(it, 1) == Tile.EMPTY } }
+        val col = (4..13).first { g.tileAt(it, 1) == Tile.EMPTY }
+        assertEquals(1f, g.crumbleProgress(col, 1), "gone")
+        val goneAt = g.tick
+        g.until(Config.CRUMBLE_REGROW_TICKS + 5) { tileAt(col, 1) == Tile.CRUMBLE }
+        assertEquals(Config.CRUMBLE_REGROW_TICKS, g.tick - goneAt, "stayed gone exactly the regrow time")
+        assertEquals(0f, g.crumbleProgress(col, 1), "grown back whole, not shaking")
+        assertEquals(0, g.deaths)
+        assertEquals(Phase.RUNNING, g.phase, "grew back by the clock, not by a respawn")
+    }
+
+    @Test
     fun `running across a crumbling bridge is safe`() {
         val g = Game.fromRows("####~~~~~~~~~~####" + "#".repeat(40), "####..........####" + "#".repeat(40)).started()
         g.until { player.x > 20 * t }

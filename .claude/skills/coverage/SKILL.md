@@ -18,16 +18,19 @@ argument-hint: "[threshold %, default 90]"
 From the repo root in your worktree (copy `local.properties` from the main checkout if missing):
 
 ```bash
-./gradlew -I .claude/scripts/kover.init.gradle.kts :core:koverXmlReport :core:koverLog
+./gradlew --max-workers=2 -I .claude/scripts/kover.init.gradle.kts :core:koverXmlReport :core:koverLog
 ```
 
 `.claude/scripts/kover.init.gradle.kts` pulls the Kover plugin into `:core` for this build only.
-It reruns the whole `:core` suite with instrumented classes, which is slow: the first run
-(2026-11-28, 413 tests) took 75 minutes on a shared machine, mostly `RemixTest` (35 min),
-`ContentTest` and `FeathersTest`. Run it with `run_in_background` and keep working.
-`koverLog` prints the total: `application line coverage: N%` (baseline 95.8%; the files under
-90% were `Cli.kt` 0%, `AsciiRenderer.kt` 61%, `Rng.kt` 70%, `Remix.kt` 78%). Never
-`./gradlew --stop` or `clean` to "fix" a stuck run: other agents share the daemons.
+`:core` is Kotlin Multiplatform: Kover measures its JVM target, so this reruns `:core:jvmTest`
+(`commonTest` and `jvmTest` sources) with instrumented classes. The iOS tests are not measured.
+`IntObjMapTest` runs on its own `jvmAllocationTest` task, which the script leaves uninstrumented
+(it counts allocations), so `IntObjMap.kt` reads a little low. It is slow: the 2026-12-14 run
+(619 tests) took 3 h 50 min on a shared machine. Run it with `run_in_background` and keep working.
+`koverLog` prints the total: `application line coverage: N%` (2026-12-14 baseline 96.9%; the
+files under 90% were `Cli.kt` 0%, `AsciiRenderer.kt` 51%, `Rng.kt` 80%, the generated
+`LevelText.kt` 86%). Never `./gradlew --stop` or `clean` to "fix" a stuck run: other agents
+share the daemons.
 
 ## 2. Per-file table
 
@@ -46,6 +49,11 @@ $x.report.package | ForEach-Object { $p = $_.name; $_.sourcefile | ForEach-Objec
 
 Missed line numbers for one file: its `<line nr=".." mi="N" ci="0">` entries (mi > 0, ci = 0),
 or open `core/build/reports/kover/html/index.html` after `:core:koverHtmlReport`.
+
+Two kinds of false gap (check the tests before writing one): a line that throws, such as a failing
+`require`, counts as missed even when a test makes it throw, and a line with partly missed
+instructions (`mi` > 0 with `ci` > 0) is often only Kotlin's generated code. A fully missed line
+(`ci` = 0) that doesn't throw is a real gap.
 
 ## 3. Suggest tests
 
