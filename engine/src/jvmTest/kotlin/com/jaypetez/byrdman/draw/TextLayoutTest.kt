@@ -16,6 +16,7 @@ import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Progress
 import com.jaypetez.byrdman.ui.SafeArea
 import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.SeasonEvent
 import com.jaypetez.byrdman.ui.Settings
 import com.jaypetez.byrdman.ui.TextFit
 import com.jaypetez.byrdman.ui.TextSize
@@ -218,6 +219,42 @@ class TextLayoutTest {
         assertEquals(Phase.FINISHED, stageClear.phase, "stage clear")
         assertEquals(Phase.GAME_OVER, gameOver.phase, "game over")
         assertEquals(emptyList(), all.flatMap(::problems))
+    }
+
+    /**
+     * The title on each event's first day (#115): the event card's lines, which wrap and grow with TEXT SIZE,
+     * never overlap and stay inside the card, with Full Flight (its missions and hat) and without. The card
+     * always names the event, its missions' count and its hat; on screens 720 pixels tall or more it also
+     * shows every other line, none cut short.
+     */
+    @Test
+    fun theEventCardsLinesFitItOnEveryEvent() {
+        val bad = ArrayList<String>()
+        var cards = 0
+        for (event in SeasonEvent.entries) for ((w, h) in sizes + (2560 to 1600)) for (t in TextSize.entries) for (ff in listOf(false, true)) {
+            val day = LocalDate(2027, event.start.month, event.start.day)
+            val m = Menu(Content.default, Progress(), Settings(tutorialDone = true, textSize = t), { 0L }, { day })
+            m.setFullFlight(ff, if (ff) Entitlement.OWNED else Entitlement.NONE, "$4.99")
+            m.tick(30)
+            val key = m.eventNow()
+            assertEquals(event, key?.event, "the event on $day")
+            val card = rect(Menu.eventCard(w.toFloat(), h.toFloat()))
+            val s = shoot("title ${event.id} ff=$ff", t, w, h, listOf(card)) { r, c -> r.drawMenu(c, m) }
+            bad += problems(s)
+            cards++
+            val drawn = lines(s.boxes).filter { card.contains((it.left + it.right) / 2, (it.top + it.bottom) / 2) }.joinToString(" ") { it.text }
+            val want = m.eventCardLines(key!!)
+            // Below 720 pixels a long name is cut short at the text floor, and the two spare lines may be left out.
+            if (h >= 720) {
+                if (drawn != want.joinToString(" ")) bad += "${s.name}: the card shows '$drawn', not $want"
+            } else {
+                if (!drawn.startsWith(want[0].take(3))) bad += "${s.name}: no event name in '$drawn'"
+                if (ff && "0 / 3" !in drawn) bad += "${s.name}: no mission count in '$drawn'"
+                if (ff && want[3].take(3) !in drawn) bad += "${s.name}: no hat in '$drawn'"
+            }
+        }
+        assertEquals(SeasonEvent.entries.size * (sizes.size + 1) * TextSize.entries.size * 2, cards)
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
     }
 
     /**
