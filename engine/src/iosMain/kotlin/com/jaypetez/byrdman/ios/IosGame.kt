@@ -109,9 +109,10 @@ class IosGame(private val clock: BootClock, store: Store?) {
     val gpu = IosFrame(builder)
     private val host: GameHost
     private val billing: HostBilling?
+    private val releasePicture: (Any) -> Unit = { atlas.release(it) }
 
     init {
-        DrawPlatform.release = { atlas.release(it) }
+        DrawPlatform.release = releasePicture
         // Every line about buying names the App Store and the Apple Account, never Google Play (#35).
         StoreBrand.current = StoreBrand.APP_STORE
         if (Testing.resetRequested) Testing.resetSaves()
@@ -119,6 +120,7 @@ class IosGame(private val clock: BootClock, store: Store?) {
         host = HostSetup.create(
             IosImages,
             HostSaves(DefaultsKeyValue(), BackupExcludedFiles.open(GATE_FILE), unlock) { clock.nanos() / 1_000_000L },
+            phone = IosAccess.phone(),
             nanoTime = { clock.nanos() },
             licences = { IosImages.text(Licences.ASSET) },
             gateQuestions = ParentGate.IOS_QUESTIONS,
@@ -135,6 +137,11 @@ class IosGame(private val clock: BootClock, store: Store?) {
     fun enteredForeground() {
         billing?.resumed()
     }
+
+    /** iOS's Reduce Motion (#99): read at launch, and set by the app when it changes or the app comes back. */
+    var phoneNoAnimations: Boolean
+        get() = host.phoneNoAnimations
+        set(v) { host.phoneNoAnimations = v }
 
     /** The scene is in front again: the screen is kept on from now ([GameHost.becameActive]). */
     fun becameActive() = host.becameActive()
@@ -182,6 +189,17 @@ class IosGame(private val clock: BootClock, store: Store?) {
 
     /** The scene is going away (the system discarded it, or the user closed its window): save once more. */
     fun disconnected() = save()
+
+    /** Whether [DrawPlatform.release] is this game's: the newest game's, until its [tearDown]. */
+    val holdsDrawPlatform: Boolean get() = DrawPlatform.release === releasePicture
+
+    /**
+     * The app is done with this game (#92): [DrawPlatform.release] is a global that would keep all of it alive.
+     * A newer game's is left alone.
+     */
+    fun tearDown() {
+        if (holdsDrawPlatform) DrawPlatform.release = {}
+    }
 
     /** Coins so far, the run on hold and a record set mid-run, saved and flushed ([GameHost.savedOnLeave]). Safe to repeat. */
     private fun save() {

@@ -34,6 +34,7 @@ class HostSaves(
 
 /**
  * Builds a [GameHost] from what was saved and wires every save back, as Android's MainActivity does.
+ * [phone] is what the phone's accessibility settings say at launch: a first launch's defaults (#99).
  * [gateQuestions] is the grown-up check's question set: the iOS shell passes [ParentGate.IOS_QUESTIONS] (#102).
  */
 object HostSetup {
@@ -76,6 +77,7 @@ object HostSetup {
         menu.licenceSource = licences
         menu.gateQuestions = gateQuestions
         val host = GameHost(images, menu)
+        host.phoneNoAnimations = phone.noAnimations
         host.applySettings(settings)
         host.onProgress = { prefs.putString(KEY_PROGRESS, progress.encode()) }
         host.onSettings = { s -> prefs.putString(KEY_SETTINGS, s.encode()) }

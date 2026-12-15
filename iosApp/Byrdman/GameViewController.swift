@@ -80,6 +80,7 @@ final class GameViewController: UIViewController {
     private var renderer: Renderer?
     private var link: CADisplayLink?
     private var controllers: Controllers?
+    private let store: ByrdmanEngine.Store?
     private var lastTimestamp: CFTimeInterval = 0
     private var frames = 0
     let stats = FrameStats()
@@ -103,12 +104,24 @@ final class GameViewController: UIViewController {
     private var timingGcStart: Int64 = -1
     #endif
 
-    init() {
+    convenience init() {
+        self.init(store: GameViewController.makeStore())
+    }
+
+    init(store: ByrdmanEngine.Store?) {
+        self.store = store
         #if TEST_HOOKS
         if ProcessInfo.processInfo.arguments.contains("-resetSaves") { Testing.shared.resetRequested = true }
         #endif
-        game = IosGame(clock: MachClock(), store: GameViewController.makeStore())
+        game = IosGame(clock: MachClock(), store: store)
         super.init(nibName: nil, bundle: nil)
+        // Reduce Motion turned on or off while the game is open (#99), from Control Centre for one.
+        NotificationCenter.default.addObserver(self, selector: #selector(readReduceMotion),
+                                               name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    }
+
+    @objc private func readReduceMotion() {
+        game.phoneNoAnimations = UIAccessibility.isReduceMotionEnabled
     }
 
     /// Full Flight's store (#35): StoreKit 2, with its Ask to Buy marks in a file left out of backup.
@@ -364,8 +377,22 @@ final class GameViewController: UIViewController {
         game.resignedActive()
     }
 
+    /// The scene is gone: saves once more, then lets the whole game go (#92).
     func disconnected() {
         game.disconnected()
+        tearDown()
+    }
+
+    /// Stops everything that calls into this game or keeps it alive. The run loop holds the display link, and
+    /// the link holds this controller, so no deinit runs (the pads' observers, the store's) until it is invalidated.
+    private func tearDown() {
+        link?.invalidate()
+        link = nil
+        controllers = nil
+        store?.end()
+        game.tearDown()
+        // Nobody is playing: the screen may sleep (#98). A new scene's first frame sets its own.
+        UIApplication.shared.isIdleTimerDisabled = false
     }
 
     func becameActive() {
@@ -383,6 +410,7 @@ final class GameViewController: UIViewController {
 
     /// Back from the background: Full Flight is checked with the App Store again (#35), as Android checks on resume.
     func enteredForeground() {
+        readReduceMotion()
         game.enteredForeground()
     }
 

@@ -126,8 +126,10 @@ class LockedTagTest {
                 for (cell in GoalsLayout.cells("achievements", w, h)) {
                     val card = Button("badge", 0f, 0f, cell.right - cell.left, cell.bottom - cell.top, enabled = false)
                     val b = GoalsLayout.badgeCard(card, u, t.scale, "HIGH FLYER", "Clear every stage in a world without a fall.", FullFlightRules.BADGE_TAG, "+50", measure, light)
-                    val strip = b.tag ?: continue
                     val where = "${w.toInt()}x${h.toInt()} badge ${cell.id} ${t.name}"
+                    // drawBadge draws the card's own reward text (PR #93): it is the line asked for, unchanged.
+                    if (b.reward != "+50") bad += "$where: reward drawn as '${b.reward}'"
+                    val strip = b.tag ?: continue
                     // As drawBadge: the strip less its lock, the lock's gap and the sides.
                     val room = strip.right - strip.left - (strip.bottom - strip.top) * GoalsLayout.TAG_LOCK - GoalsLayout.TAG_LOCK_GAP * u - 2 * GoalsLayout.TAG_SIDE * u
                     if (measure(FullFlightRules.BADGE_TAG, b.tagSize) > room + 0.5f) bad += "$where: ${measure(FullFlightRules.BADGE_TAG, b.tagSize)} wide in $room"

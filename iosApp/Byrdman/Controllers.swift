@@ -13,7 +13,9 @@ import ByrdmanEngine
 ///   is connected (`IosGame.gcKeyboard`).
 /// - Connect and disconnect: a pad or keyboard disconnecting mid-run pauses the run.
 ///
-/// The handlers run on the main queue (GameController's default), where the game is called.
+/// The handlers run on the main queue (GameController's default), where the game is called. A pad and the keyboard
+/// outlive the scene and keep their handlers, so those hold this object weakly: they must not keep a closed
+/// scene's game alive, nor play it (#92).
 final class Controllers {
     private let game: IosGame
     private var slots: [ObjectIdentifier: Int32] = [:]
@@ -58,9 +60,8 @@ final class Controllers {
         guard slots[key] == nil, let pad = c.extendedGamepad, let slot = freeSlot() else { return }
         slots[key] = slot
         c.handlerQueue = .main
-        let game = self.game
         func button(_ input: GCControllerButtonInput, _ k: GameKey) {
-            input.pressedChangedHandler = { _, _, pressed in _ = game.controllerKey(slot: slot, key: k, down: pressed) }
+            input.pressedChangedHandler = { [weak self] _, _, pressed in _ = self?.game.controllerKey(slot: slot, key: k, down: pressed) }
         }
         button(pad.buttonA, .padA)
         button(pad.buttonB, .padB)
@@ -69,12 +70,12 @@ final class Controllers {
         button(pad.dpad.up, .up)
         button(pad.dpad.down, .down)
         button(pad.dpad.right, .right)
-        pad.leftThumbstick.valueChangedHandler = { _, x, y in game.controllerStick(slot: slot, x: x, y: y) }
+        pad.leftThumbstick.valueChangedHandler = { [weak self] _, x, y in self?.game.controllerStick(slot: slot, x: x, y: y) }
         // The rest do nothing in the game, but somebody is there: the screen stays on (#98), as on Android.
         let unused: [GCControllerButtonInput?] = [pad.buttonY, pad.dpad.left, pad.leftShoulder, pad.rightShoulder, pad.leftTrigger,
                                                   pad.rightTrigger, pad.buttonOptions, pad.leftThumbstickButton, pad.rightThumbstickButton]
-        for b in unused { b?.pressedChangedHandler = { _, _, _ in game.noteInput() } }
-        pad.rightThumbstick.valueChangedHandler = { _, x, y in game.noteStick(x: x, y: y) }
+        for b in unused { b?.pressedChangedHandler = { [weak self] _, _, _ in self?.game.noteInput() } }
+        pad.rightThumbstick.valueChangedHandler = { [weak self] _, x, y in self?.game.noteStick(x: x, y: y) }
     }
 
     func disconnect(_ c: GCController) {
@@ -85,10 +86,9 @@ final class Controllers {
 
     private func connectKeyboard(_ k: GCKeyboard) {
         k.handlerQueue = .main
-        let game = self.game
         guard let input = k.keyboardInput else { return }
-        input.keyChangedHandler = { _, _, code, pressed in
-            _ = game.keyboardKey(usage: Int32(truncatingIfNeeded: code.rawValue), down: pressed, fromUIKit: false)
+        input.keyChangedHandler = { [weak self] _, _, code, pressed in
+            _ = self?.game.keyboardKey(usage: Int32(truncatingIfNeeded: code.rawValue), down: pressed, fromUIKit: false)
         }
         // From now on GCKeyboard is the keyboard's one path (UIKit reports the same keys, out of step).
         game.gcKeyboard = true
