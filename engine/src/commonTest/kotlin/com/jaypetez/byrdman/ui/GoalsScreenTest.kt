@@ -5,10 +5,13 @@ import com.jaypetez.byrdman.testing.assertEquals
 import com.jaypetez.byrdman.testing.assertFalse
 import com.jaypetez.byrdman.testing.assertTrue
 import kotlin.test.Test
+import kotlinx.datetime.LocalDate
 
 class GoalsScreenTest {
     /** 16:9 and 4:3 phones and tablets. */
     private val sizes = listOf(1920f to 1080f, 1440f to 1080f, 2400f to 1080f, 1024f to 768f) + PlatformLayoutTest.TABLETS
+    /** A day outside every seasonal event (Events.kt), so the title has no event card (#106). */
+    private val NO_EVENT_DAY = LocalDate(2026, 3, 3)
 
     private fun Menu.tapButton(id: String, w: Float = 1920f, h: Float = 1080f) {
         val b = buttons(w, h).single { it.id == id }
@@ -204,7 +207,8 @@ class GoalsScreenTest {
             { it.finished(result) },
         )
         for ((w, h) in sizes) for (open in screens) {
-            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)))
+            // A fixed day outside every seasonal event: the real date made this fail from 15 Dec (#106).
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), clock = { NO_EVENT_DAY })
             open(m)
             val s = m.screen
             assertTrue(GoalsLayout.toastShown(s, tutorialOn = false))
