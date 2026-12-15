@@ -32,6 +32,15 @@ class HostSetupTest {
     }
 
     @Test
+    fun theHostsGrownUpCheckAsksTheQuestionSetPassedIn() {
+        // The iOS shell passes ParentGate.IOS_QUESTIONS (#102); HARD is the set no default gives.
+        val h = HostSetup.create(JvmImages, HostSaves(Mem(), Mem(), Mem()) { boot }, nanoTime = { 0L }, gateQuestions = ParentGate.Questions.HARD)
+        assertEquals(ParentGate.Questions.HARD, h.menu.gateQuestions)
+        // Left out (every host but iOS), the check asks the standard set.
+        assertEquals(ParentGate.Questions.STANDARD, host(Mem(), Mem()).menu.gateQuestions)
+    }
+
+    @Test
     fun progressIsSavedAndReadBackOnTheNextLaunch() {
         val main = Mem()
         val h = host(main, Mem())
