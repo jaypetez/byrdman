@@ -4753,9 +4753,9 @@ class GameRenderer(images: ImageLoader) {
      * Where a toast [wide] pixels across goes now: clear of the menu's buttons and, while playing, of
      * the start card and a ride prompt the last game frame drew (tests check the wiring).
      */
-    fun toastBox(menu: Menu, w: Float, wide: Float, playing: Boolean): Button {
+    fun toastBox(menu: Menu, w: Float, wide: Float, playing: Boolean, minW: Float = 0f): Button {
         val ready = readyOnScreen?.takeIf { playing }
-        return GoalsLayout.toastBox(GoalsLayout.toastAvoids(menu, w, height, ready, ridePromptOnScreen?.takeIf { playing }), w, height, wide, playing)
+        return GoalsLayout.toastBox(GoalsLayout.toastAvoids(menu, w, height, ready, ridePromptOnScreen?.takeIf { playing }), w, height, wide, playing, minW)
     }
 
     /** A banner near the top for a moment: mission done, achievement, coins banked. */
@@ -4763,16 +4763,19 @@ class GameRenderer(images: ImageLoader) {
         val message = menu.progress.goals.toast ?: return
         text.textSize = menuSize(3.6f * u)
         text.textAlign = Paint.Align.CENTER
-        val wide = minOf(text.measureText(message) + 6 * u, w - 8 * u)
-        text.textSize = PixelFont.fit(text.textSize, text.measureText(message), wide - 6 * u)
-        val box = toastBox(menu, w, wide, playing)
+        val asked = text.textSize
+        val measured = text.measureText(message)
+        val toastW = minOf(measured + 6 * u, w - 8 * u)
+        val box = toastBox(menu, w, toastW, playing, GoalsLayout.toastMinWidth(asked, measured, u))
+        // The box can come back narrower than asked (#106): the text is fitted to the box it got.
+        text.textSize = GoalsLayout.toastTextSize(asked, measured, toastW, box, u)
         dst.set(box.left, box.top, box.right, box.bottom)
         fill.color = Color.argb(225, 38, 43, 68)
         c.drawRoundRect(dst, 2 * u, 2 * u, fill)
         stroke.color = Color.rgb(254, 174, 52)
         stroke.strokeWidth = 0.5f * u
         c.drawRoundRect(dst, 2 * u, 2 * u, stroke)
-        c.drawText(message, w / 2, dst.centerY() + text.textSize * 0.35f, text)
+        c.drawText(message, dst.centerX(), dst.centerY() + text.textSize * 0.35f, text)
     }
 
     /**
