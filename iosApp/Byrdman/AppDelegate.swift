@@ -46,6 +46,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// The scene is going away (discarded, or its window closed): save once more (#91).
     func sceneDidDisconnect(_ scene: UIScene) {
         controller?.disconnected()
+        // The process can live on and connect a new scene, with a new game: this one must not stay beside it (#92).
+        controller = nil
+        window = nil
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {

@@ -107,9 +107,10 @@ class IosGame(private val clock: BootClock, store: Store?) {
     val gpu = IosFrame(builder)
     private val host: GameHost
     private val billing: HostBilling?
+    private val releasePicture: (Any) -> Unit = { atlas.release(it) }
 
     init {
-        DrawPlatform.release = { atlas.release(it) }
+        DrawPlatform.release = releasePicture
         // Every line about buying names the App Store and the Apple Account, never Google Play (#35).
         StoreBrand.current = StoreBrand.APP_STORE
         if (Testing.resetRequested) Testing.resetSaves()
@@ -186,6 +187,14 @@ class IosGame(private val clock: BootClock, store: Store?) {
 
     /** The scene is going away (the system discarded it, or the user closed its window): save once more. */
     fun disconnected() = save()
+
+    /**
+     * The app is done with this game (#92): [DrawPlatform.release] is a global that would keep it alive.
+     * A newer game's is left alone.
+     */
+    fun tearDown() {
+        if (DrawPlatform.release === releasePicture) DrawPlatform.release = {}
+    }
 
     /** Coins so far, the run on hold and a record set mid-run, saved and flushed ([GameHost.savedOnLeave]). Safe to repeat. */
     private fun save() {
