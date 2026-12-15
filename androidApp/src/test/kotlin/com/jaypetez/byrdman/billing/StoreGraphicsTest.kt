@@ -52,6 +52,8 @@ class StoreGraphicsTest {
         val contents = File(set, "Contents.json").readText()
         assertTrue("Contents.json names AppIcon-1024.png", contents.contains("\"filename\" : \"AppIcon-1024.png\""))
         assertTrue("single-size 1024 icon", contents.contains("\"size\" : \"1024x1024\""))
+        assertTrue("one universal icon", contents.contains("\"idiom\" : \"universal\""))
+        assertTrue("for iOS", contents.contains("\"platform\" : \"ios\""))
         val file = File(set, "AppIcon-1024.png")
         assertTrue("missing $file", file.isFile)
         // PNG colour type (byte 25 of the IHDR): 2 is truecolour RGB, no alpha; 6 would be RGBA.
@@ -65,17 +67,18 @@ class StoreGraphicsTest {
         for ((x, y) in listOf(0 to 0, 1023 to 0, 0 to 1023, 1023 to 1023, 512 to 40)) {
             assertEquals("($x, $y) is the launcher icon's background", sky, img.getRGB(x, y) and 0xFFFFFF)
         }
-        // The same drawing as Play's icon: every 512 px pixel matches the 1024 one at the same spot
-        // (within anti-aliasing at the edges of shapes).
+        // The same drawing as Play's icon: each 512 px pixel matches the average of the 2 x 2 block
+        // under it in the 1024 icon. The committed pair differs on 0 pixels; a moved pupil differs
+        // on about 690 and a missing beak on about 1490, so the limit of 100 catches a stale copy.
         val play = ImageIO.read(File(dir, "icon-512.png"))
         var differ = 0
         for (y in 0 until 512) for (x in 0 until 512) {
             val a = play.getRGB(x, y)
-            val b = img.getRGB(2 * x, 2 * y)
-            val d = listOf(16, 8, 0).maxOf { Math.abs((a shr it and 0xFF) - (b shr it and 0xFF)) }
+            val block = listOf(img.getRGB(2 * x, 2 * y), img.getRGB(2 * x + 1, 2 * y), img.getRGB(2 * x, 2 * y + 1), img.getRGB(2 * x + 1, 2 * y + 1))
+            val d = listOf(16, 8, 0).maxOf { c -> Math.abs((a shr c and 0xFF) - block.sumOf { it shr c and 0xFF } / 4) }
             if (d > 48) differ++
         }
-        assertTrue("$differ of 262144 pixels differ from icon-512.png", differ < 512 * 512 / 100)
+        assertTrue("$differ of 262144 pixels differ from icon-512.png", differ <= 100)
     }
 
     /**

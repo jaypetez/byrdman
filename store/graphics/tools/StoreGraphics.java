@@ -34,7 +34,7 @@ import java.util.Map;
  * - with a fifth argument, the iOS app icon (#103): the same icon drawn at 1024 x 1024, 24-bit, no
  *   alpha (App Store Connect rejects an icon with an alpha channel), as AppIcon-1024.png in that folder.
  *
- * Usage: java -cp <app classes>;<core classes>;<kotlin-stdlib> StoreGraphics.java <res dir> <kenney tiles.png> <out dir> <Roboto-Bold.ttf> [<AppIcon.appiconset dir>]
+ * Usage: java -cp <engine jvm classes>;<core jvm classes>;<kotlin-stdlib> StoreGraphics.java <res dir> <kenney tiles.png> <out dir> <Roboto-Bold.ttf> [<AppIcon.appiconset dir>]
  *    or: java -cp ... StoreGraphics.java --check-font <Roboto-Bold.ttf>   (checks the file and its hash, draws nothing)
  */
 public class StoreGraphics {
