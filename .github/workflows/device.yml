@@ -1,0 +1,91 @@
+name: device
+
+# :androidApp's instrumented tests on an Android emulator, for hosts that can't run one (an emulator needs
+# an x86-64 or Apple machine with virtualisation). The image is the byrdman_test* AVDs': aosp_atd, API 34.
+# It can't read back a GPU frame and has no SystemUI, so the tests that need those skip themselves
+# (DeviceCapabilities), as they do on those AVDs.
+#
+# A workflow of its own, not a job in ci.yml: a change here then doesn't start the iOS jobs, which filter
+# on ci.yml. Run it by hand on an open PR from this repo (not a fork's), as merged into main, without
+# pushing to its branch:
+#   gh workflow run device.yml -f pr=<N>
+on:
+  pull_request:
+    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", ".github/workflows/device.yml", ".github/scripts/device-tests.sh"]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number to test, as merged into main (empty: the chosen branch)"
+        required: false
+        type: string
+
+run-name: "device ${{ inputs.pr && format('PR #{0}', inputs.pr) || github.head_ref || github.ref_name }}"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: device-${{ inputs.pr || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  device-tests:
+    # GitHub-hosted only: this repo is public, so a self-hosted runner would run code from fork PRs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      # A run by hand has main's cache scope, and the code it runs can reach the cache service. So it takes only
+      # PRs from this repo's own branches; a fork's PR gets its own run, in its own scope, from pull_request.
+      - name: Only this repo's own PRs by hand
+        if: inputs.pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pr must be a number"; exit 1; }
+          from=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.head.repo.full_name')
+          [ "$from" = "$GITHUB_REPOSITORY" ] || { echo "::error::PR #$PR is from ${from:-a deleted fork}: use its pull_request run"; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || '' }}
+          persist-credentials: false
+      - name: What is tested
+        run: git log -1 --format='%H %s' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          # A run by hand belongs to main but can build a PR's code: don't save that to main's cache.
+          cache-read-only: ${{ github.event_name == 'workflow_dispatch' }}
+      - name: Let the runner use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Before the emulator starts, so the compiler and the emulator don't compete for the CPU.
+      - name: Build the app and its device tests
+        run: ./gradlew --no-daemon :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest
+      - name: Device tests (aosp_atd, API 34)
+        # Pinned to a commit: the one action here that GitHub or Gradle doesn't publish.
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: aosp_atd
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 2048M
+          # The app reads animations off as Reduce Motion (MainActivity), which would change what is tested.
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/device-tests.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: device-reports
+          path: |
+            androidApp/build/reports/androidTests/connected
+            androidApp/build/outputs/androidTest-results/connected
+            build/device/logcat.txt
