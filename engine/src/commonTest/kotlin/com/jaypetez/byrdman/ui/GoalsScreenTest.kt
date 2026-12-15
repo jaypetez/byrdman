@@ -5,10 +5,13 @@ import com.jaypetez.byrdman.testing.assertEquals
 import com.jaypetez.byrdman.testing.assertFalse
 import com.jaypetez.byrdman.testing.assertTrue
 import kotlin.test.Test
+import kotlinx.datetime.LocalDate
 
 class GoalsScreenTest {
     /** 16:9 and 4:3 phones and tablets. */
     private val sizes = listOf(1920f to 1080f, 1440f to 1080f, 2400f to 1080f, 1024f to 768f) + PlatformLayoutTest.TABLETS
+    /** A day outside every seasonal event (Events.kt), so the title has no event card (#106). */
+    private val NO_EVENT_DAY = LocalDate(2026, 3, 3)
 
     private fun Menu.tapButton(id: String, w: Float = 1920f, h: Float = 1080f) {
         val b = buttons(w, h).single { it.id == id }
@@ -26,7 +29,7 @@ class GoalsScreenTest {
 
     @Test
     fun `goals opens from the title switches tabs and back returns to the title`() {
-        val m = Menu(Content.default, Progress())
+        val m = Menu(Content.default, Progress(), clock = { NO_EVENT_DAY })
         m.tapButton("goals")
         assertEquals(Screen.Goals("missions"), m.screen)
         for (t in GoalsLayout.TABS) {
@@ -43,7 +46,7 @@ class GoalsScreenTest {
     @Test
     fun `the title still fits with the goals button`() {
         for ((w, h) in sizes) {
-            val m = Menu(Content.default, Progress())
+            val m = Menu(Content.default, Progress(), clock = { NO_EVENT_DAY })
             assertFits("title", m.buttons(w, h), w, h)
         }
     }
@@ -51,7 +54,7 @@ class GoalsScreenTest {
     @Test
     fun `every goals tab fits on 16 by 9 and 4 by 3 cards and buttons apart`() {
         for ((w, h) in sizes) {
-            val m = Menu(Content.default, Progress())
+            val m = Menu(Content.default, Progress(), clock = { NO_EVENT_DAY })
             m.tapButton("goals", w, h)
             for (t in GoalsLayout.TABS) {
                 m.tapButton("goals:$t", w, h)
@@ -76,7 +79,7 @@ class GoalsScreenTest {
     @Test
     fun `every badge's lines sit inside its own card apart on every page and screen - issue 133`() {
         for ((w, h) in badgeSizes) for (page in GoalsLayout.ACHIEVEMENT_PAGES.indices) {
-            val m = Menu(Content.default, Progress())
+            val m = Menu(Content.default, Progress(), clock = { NO_EVENT_DAY })
             m.press("goals")
             m.press("goals:achievements")
             repeat(page) { m.tapButton(GoalsLayout.NEXT, w, h) }
@@ -110,7 +113,7 @@ class GoalsScreenTest {
         assertEquals(5, pages.size)
         for (p in pages) assertTrue("a page of ${p.size}", p.size in 1..GoalsLayout.PAGE_SIZE)
         assertEquals(Goals.ACHIEVEMENTS.indices.toList(), pages.flatten().sorted())
-        val m = Menu(Content.default, Progress())
+        val m = Menu(Content.default, Progress(), clock = { NO_EVENT_DAY })
         m.tapButton("goals")
         m.tapButton("goals:achievements")
         fun ids() = m.buttons(1920f, 1080f).map { it.id }
@@ -186,7 +189,7 @@ class GoalsScreenTest {
 
     @Test
     fun `cards can't be tapped`() {
-        val m = Menu(Content.default, Progress())
+        val m = Menu(Content.default, Progress(), clock = { NO_EVENT_DAY })
         m.tapButton("goals")
         val card = GoalsLayout.cells("missions", 1920f, 1080f).first()
         assertEquals(null, m.tap((card.left + card.right) / 2, (card.top + card.bottom) / 2, 1920f, 1080f))
@@ -204,7 +207,8 @@ class GoalsScreenTest {
             { it.finished(result) },
         )
         for ((w, h) in sizes) for (open in screens) {
-            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)))
+            // A fixed day outside every seasonal event: the real date made this fail from 15 Dec (#106).
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), clock = { NO_EVENT_DAY })
             open(m)
             val s = m.screen
             assertTrue(GoalsLayout.toastShown(s, tutorialOn = false))
@@ -225,7 +229,7 @@ class GoalsScreenTest {
         // centred, as wide as the line needs; the finale's credits go on the 97 line under it.
         val result = com.jaypetez.byrdman.core.StageResult("1-1", 100, 3, 1, 3, 0, 0, 30)
         for ((w, h) in sizes + listOf(1920f to 1080f, 2400f to 1080f)) {
-            val m = Menu(Content.default, Progress(mapOf("0-1" to 3)))
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 3)), clock = { NO_EVENT_DAY })
             m.finished(result)
             assertTrue(m.screen is Screen.Results)
             val u = h / 100
@@ -243,7 +247,7 @@ class GoalsScreenTest {
     @Test
     fun `the pause menu's buttons keep clear of the HUD behind the dim - issue 95`() {
         for ((w, h) in sizes + listOf(2960f to 1440f, 1280f to 720f)) for (practice in listOf(false, true)) {
-            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), Settings(tutorialDone = true))
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), Settings(tutorialDone = true), clock = { NO_EVENT_DAY })
             m.press("play")
             if (practice) {
                 m.press("practice:0-1")
@@ -268,7 +272,7 @@ class GoalsScreenTest {
     @Test
     fun `a pause toast of any width keeps clear of the HUD and the buttons - 4 by 3 16 by 9 20 by 9`() {
         for ((w, h) in listOf(1440f to 1080f, 1024f to 768f, 1920f to 1080f, 2400f to 1080f, 3200f to 1440f)) for (practice in listOf(false, true)) {
-            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), Settings(tutorialDone = true))
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), Settings(tutorialDone = true), clock = { NO_EVENT_DAY })
             m.press("play")
             if (practice) {
                 m.press("practice:0-1")
@@ -299,5 +303,11 @@ class GoalsScreenTest {
         assertFalse(GoalsLayout.toastShown(Screen.Shop("skins", "classic"), false))
         assertFalse(GoalsLayout.toastShown(Screen.Playing("0-1"), tutorialOn = true))
         assertTrue(GoalsLayout.toastShown(Screen.Playing("0-1"), tutorialOn = false))
+    }
+
+    @Test
+    fun `the pinned day is outside every seasonal event`() {
+        // The layout tests here pin their date to it (#106): an event moved onto it would put its card on the title.
+        assertEquals(null, Events.at(NO_EVENT_DAY))
     }
 }
