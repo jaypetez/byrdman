@@ -62,47 +62,107 @@ object GoalsLayout {
     /**
      * Where a toast [toastW] wide goes: under the pause button while playing, else near the bottom,
      * and in any case clear of every button in [buttons] (the first free spot from a few tries).
+     *
      * When no try has room for it at that width (the title on an event day: the event card at the
      * right edge, issue #106), it narrows to the widest gap between the buttons in any try's row
-     * (the first such row on a tie), centred as near the middle as that gap allows. The box can
-     * then be narrower than [toastW]: the renderer fits the text to the box it gets. It is never
-     * narrower than [minW] ([toastMinWidth]: the line at the font's smallest step), so the text
-     * is never cut; a line too long for every gap keeps the old spot, at full width.
+     * (the first such row on a tie, the leftmost gap in a row), centred as near the middle as that
+     * gap allows. The box is then narrower than [toastW] and the renderer fits the text to it
+     * ([toastTextSize]). The widest gap is taken even when it can't hold the line at the
+     * [TextFit.MIN_UNITS] floor ([toastFloorWidth]; square screens such as 1080x1080 and the
+     * Fold's 2208x1840 with a long achievement): no clear spot holds more text, and covering the
+     * wallet or a button is worse than small text for the few seconds a toast is up. Only a gap
+     * narrower than [minW] ([toastMinWidth]: the line at the font's smallest step, below which the
+     * text would be cut) is refused; with no gap that wide the toast keeps the old spot at full
+     * width, over a button. Of the real toast lines on the event-day title that happens only on
+     * screens narrower than 854x480: at 800x480 for [Menu.LAPSED], at 640x480 for three lines.
+     *
+     * Allocates only the box it returns: the renderer calls it every frame a toast is up.
      */
     fun toastBox(buttons: List<Button>, w: Float, h: Float, toastW: Float, playing: Boolean, minW: Float = 0f): Button {
         val u = h / 100f
         val tw = minOf(toastW, w - 8 * u)
-        val tries = (if (playing) listOf(15f, 88f) else listOf(88f, 2f, 15f)) + (0..13).map { it * 7f }
-        fun at(top: Float) = Button("toast", w / 2 - tw / 2, top * u, w / 2 + tw / 2, (top + 7) * u, enabled = false)
-        tries.map(::at).firstOrNull { t -> t.bottom <= h && buttons.none { b -> t.left < b.right && b.left < t.right && t.top < b.bottom && b.top < t.bottom } }
-            ?.let { return it }
+        val tries = if (playing) TRIES_PLAYING else TRIES_MENU
+        val left = w / 2 - tw / 2
+        val right = w / 2 + tw / 2
+        for (top in tries) {
+            val y0 = top * u
+            val y1 = (top + 7) * u
+            if (y1 <= h && clear(buttons, left, y0, right, y1)) return Button("toast", left, y0, right, y1, enabled = false)
+        }
         // No row has room at full width: the widest gap in a row, within the screen's 4u margins.
-        var best: Button? = null
+        val lo = 4 * u
+        val hi = w - 4 * u
+        var bestW = 0f
+        var bestFrom = 0f
+        var bestEnd = 0f
+        var bestTop = 0f
         for (top in tries) {
             val y0 = top * u
             val y1 = (top + 7) * u
             if (y1 > h) continue
-            val inRow = buttons.filter { b -> y0 < b.bottom && b.top < y1 }.sortedBy { it.left }
-            var from = 4 * u
-            for (edge in inRow.map { it.left to it.right } + ((w - 4 * u) to (w - 4 * u))) {
-                val end = minOf(edge.first, w - 4 * u)
-                val wide = minOf(tw, end - from)
-                if (wide > 0f && wide >= minW && (best == null || wide > best.right - best.left)) {
-                    val left = maxOf(from, minOf(w / 2 - wide / 2, end - wide))
-                    best = Button("toast", left, y0, left + wide, y1, enabled = false)
+            // A gap starts at the left margin or at the right edge of a button in the row, where no
+            // other button in the row goes on, and ends at the next left edge (or the right margin).
+            for (i in -1 until buttons.size) {
+                val from = if (i < 0) lo else buttons[i].let { b -> if (inRow(b, y0, y1)) maxOf(lo, b.right) else -1f }
+                if (from < 0f) continue
+                var end = hi
+                var covered = false
+                for (j in buttons.indices) {
+                    val b = buttons[j]
+                    if (!inRow(b, y0, y1)) continue
+                    if (b.left <= from && from < b.right) covered = true
+                    if (b.left >= from && b.left < end) end = b.left
                 }
-                from = maxOf(from, edge.second)
+                val wide = minOf(tw, end - from)
+                if (covered || wide <= 0f) continue
+                // Wider wins; on a tie, the earlier row, and in the same row the gap further left.
+                if (wide > bestW || (wide == bestW && top == bestTop && from < bestFrom)) {
+                    bestW = wide
+                    bestFrom = from
+                    bestEnd = end
+                    bestTop = top
+                }
             }
         }
-        return best ?: at(if (playing) 15f else 88f)
+        if (bestW <= 0f || bestW < minW) {
+            val top = if (playing) 15f else 88f
+            return Button("toast", left, top * u, right, (top + 7) * u, enabled = false)
+        }
+        val x = maxOf(bestFrom, minOf(w / 2 - bestW / 2, bestEnd - bestW))
+        return Button("toast", x, bestTop * u, x + bestW, (bestTop + 7) * u, enabled = false)
+    }
+
+    /** The rows a toast tries, in order (units of h/100, its top): while playing, and on the menus. */
+    private val TRIES_PLAYING = floatArrayOf(15f, 88f) + FloatArray(14) { it * 7f }
+    private val TRIES_MENU = floatArrayOf(88f, 2f, 15f) + FloatArray(14) { it * 7f }
+
+    /** [b] reaches into the row from [y0] to [y1]. */
+    private fun inRow(b: Button, y0: Float, y1: Float) = y0 < b.bottom && b.top < y1
+
+    /** No button in [buttons] overlaps the box [left], [top], [right], [bottom]. */
+    private fun clear(buttons: List<Button>, left: Float, top: Float, right: Float, bottom: Float): Boolean {
+        for (i in buttons.indices) {
+            val b = buttons[i]
+            if (left < b.right && b.left < right && top < b.bottom && b.top < bottom) return false
+        }
+        return true
     }
 
     /**
-     * The toast's text size in [box]: [asked], or the whole pixel-font step that fits a line
-     * [measured] wide at [asked] inside the box less 3u of padding each side ([PixelFont.fit]).
+     * The toast's text size: [asked], or the whole pixel-font step that fits a line [measured] wide
+     * at [asked] in the room less 3u of padding each side ([PixelFont.fit]). The room is [toastW],
+     * the width the renderer asked for, unless [box] came back narrower ([toastBox] on an event
+     * day): a box built as w/2 - tw/2 to w/2 + tw/2 is a hair narrower than tw in floats, and
+     * fitting to that dropped a whole step on ordinary screens (1024x768, the iPads; #112 review).
      */
-    fun toastTextSize(asked: Float, measured: Float, box: Button, u: Float): Float =
-        PixelFont.fit(asked, measured, box.right - box.left - 6 * u)
+    fun toastTextSize(asked: Float, measured: Float, toastW: Float, box: Button, u: Float): Float {
+        val boxW = box.right - box.left
+        val room = if (boxW >= toastW - FLOAT_SLACK) toastW else boxW
+        return PixelFont.fit(asked, measured, room - 6 * u)
+    }
+
+    /** How much narrower than asked a box can come back from float rounding alone, in pixels. */
+    private const val FLOAT_SLACK = 0.01f
 
     /**
      * The narrowest toast that holds a line [measured] wide at [asked] without cutting it: the line
@@ -110,6 +170,17 @@ object GoalsLayout {
      */
     fun toastMinWidth(asked: Float, measured: Float, u: Float): Float =
         measured / PixelFont.scaleOf(asked) + 6 * u
+
+    /**
+     * The narrowest toast that holds a line [measured] wide at [asked] at the [TextFit.MIN_UNITS]
+     * floor every other fitted line keeps (or at [asked], when that is the floor's step or below),
+     * plus the 3u of padding each side. [toastBox] goes below it only when no clear gap holds it.
+     */
+    fun toastFloorWidth(asked: Float, measured: Float, u: Float): Float {
+        val s0 = PixelFont.scaleOf(asked)
+        val floor = minOf(s0, PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * u)))
+        return measured * floor / s0 + 6 * u
+    }
 
     /** The GOALS button on the title screen, top left (settings is top right). */
     fun titleButton(u: Float) = Button("goals", 4 * u, 4 * u, 30 * u, 16 * u, label = "GOALS")

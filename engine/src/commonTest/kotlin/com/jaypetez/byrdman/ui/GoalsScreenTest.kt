@@ -2,6 +2,7 @@ package com.jaypetez.byrdman.ui
 
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.draw.Paint
+import com.jaypetez.byrdman.draw.PixelFont
 import com.jaypetez.byrdman.testing.assertEquals
 import com.jaypetez.byrdman.testing.assertFalse
 import com.jaypetez.byrdman.testing.assertTrue
@@ -272,11 +273,120 @@ class GoalsScreenTest {
             if (boxW < toastW) narrowed++
             assertTrue("${w}x$h: a $boxW-wide toast is narrower than its line needs: $minW", boxW >= minOf(minW, toastW) - 0.01f)
             if (minW > w - 8 * u) continue
-            paint.textSize = GoalsLayout.toastTextSize(asked, measured, t, u)
+            paint.textSize = GoalsLayout.toastTextSize(asked, measured, toastW, t, u)
             val drawn = paint.measureText(message)
             assertTrue("${w}x$h: a $drawn-wide line in a $boxW-wide toast", drawn <= boxW - 6 * u)
         }
         assertTrue("some toasts are narrowed", narrowed > 0)
+    }
+
+    /**
+     * Every toast line a player can see, as [Goals] words them: each mission at four times its goal
+     * and reward (a late lap's longer numbers), each achievement, each event's missions and hat,
+     * the purchase lines and the grown-up check's wrong answer (the #112 review probed these).
+     */
+    private fun realToasts(): List<String> {
+        val out = ArrayList<String>()
+        out += Counts.plusCoins(5)
+        for (m in Goals.POOL) out += "Mission done: ${m.text(m.goal * 4)}  +${m.reward * 4}"
+        for (a in Goals.ACHIEVEMENTS) out += "Achievement: ${a.name}  +${a.reward}"
+        for (e in SeasonEvent.entries) {
+            for (m in e.missions) out += "${e.title} mission: ${m.text(m.goal)}  +${m.reward}"
+            out += "Event hat earned: ${com.jaypetez.byrdman.art.Cosmetics.hat(e.hat)?.name ?: e.hat}"
+        }
+        out += listOf(Menu.LAPSED, Menu.GATE_WRONG, com.jaypetez.byrdman.billing.FullFlight.INFO.thanks, com.jaypetez.byrdman.billing.SupporterPack.INFO.thanks)
+        return out
+    }
+
+    /** A toast as GameRenderer.drawToast places and sizes it for [message] on [m]'s screen. */
+    private class DrawnToast(val asked: Float, val measured: Float, val toastW: Float, val minW: Float, val box: Button, val size: Float)
+
+    private fun drawnToast(m: Menu, message: String, w: Float, h: Float): DrawnToast {
+        val u = h / 100
+        val paint = Paint().apply { isFakeBoldText = true; textSize = TextFit.scaled(3.6f * u, 1f, u) }
+        val asked = paint.textSize
+        val measured = paint.measureText(message)
+        val toastW = minOf(measured + 6 * u, w - 8 * u)
+        val minW = GoalsLayout.toastMinWidth(asked, measured, u)
+        val box = GoalsLayout.toastBox(GoalsLayout.toastAvoids(m, w, h), w, h, toastW, playing = false, minW)
+        return DrawnToast(asked, measured, toastW, minW, box, GoalsLayout.toastTextSize(asked, measured, toastW, box, u))
+    }
+
+    @Test
+    fun `a toast that is not narrowed keeps the text size main drew - 112 review`() {
+        // The box is built as w/2 - tw/2 to w/2 + tw/2, a hair narrower than tw in floats: fitted
+        // to that, "+5 coins" at 1024x768 dropped from 27.6 to 12.5. Main fitted it to tw - 6u.
+        val failures = ArrayList<String>()
+        val screens = listOf(1024f to 768f, 2048f to 1536f, 2732f to 2048f, 768f to 1024f, 1170f to 2532f, 360f to 640f, 854f to 480f) + sizes
+        for ((w, h) in screens) for (message in realToasts()) {
+            val u = h / 100
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), clock = { NO_EVENT_DAY })
+            val t = drawnToast(m, message, w, h)
+            val main = PixelFont.fit(t.asked, t.measured, t.toastW - 6 * u)
+            if (t.size != main) failures += "${w}x$h \"$message\": ${t.size}, main drew $main"
+        }
+        assertTrue("${failures.size} differ:\n" + failures.take(20).joinToString("\n"), failures.isEmpty())
+    }
+
+    /** The event-day title at 854x480 and up: landscape phones, a square screen, tablets and the iPads. */
+    private val eventSizes = listOf(854f to 480f, 960f to 540f, 1280f to 720f, 1920f to 1080f, 2400f to 1080f, 3200f to 1440f, 1440f to 1080f, 1080f to 1080f, 1024f to 768f) +
+        PlatformLayoutTest.TABLETS
+
+    @Test
+    fun `every real toast line on an event-day title covers nothing at 854x480 and up - 112 review`() {
+        // The renderer's path: real lines, the real minimum width. 800x480 and 640x480 are the known
+        // exceptions (GoalsLayout.toastBox's KDoc): a line or three too long for every gap there.
+        val failures = ArrayList<String>()
+        var narrowed = 0
+        for (e in SeasonEvent.entries) {
+            val day = LocalDate(2027, e.start.month, e.start.day)
+            for ((w, h) in eventSizes) for (message in realToasts()) {
+                val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), clock = { day })
+                val t = drawnToast(m, message, w, h)
+                val box = t.box
+                if (box.right - box.left < t.toastW - 1f) narrowed++
+                if (!(box.top >= 0 && box.bottom <= h && box.left >= 0 && box.right <= w)) failures += "$day ${w}x$h \"$message\": off screen"
+                for (b in GoalsLayout.toastAvoids(m, w, h)) {
+                    if (box.left < b.right && b.left < box.right && box.top < b.bottom && b.top < box.bottom) failures += "$day ${w}x$h \"$message\": covers ${b.id}"
+                }
+            }
+        }
+        assertTrue("${failures.size} failures:\n" + failures.take(20).joinToString("\n"), failures.isEmpty())
+        assertTrue("some toasts are narrowed", narrowed > 0)
+    }
+
+    @Test
+    fun `a narrowed toast drops below the text floor only when no clear gap holds it there - 112 review`() {
+        // Square and near-square screens, where long lines on an event-day title are narrowed most.
+        // Below TextFit.MIN_UNITS is allowed only when no clear box at the floor's width exists in
+        // any row toastBox tries: checked here by brute force over every gap's left edge.
+        val tries = listOf(88f, 2f, 15f) + (0..13).map { it * 7f }
+        val failures = ArrayList<String>()
+        var below = 0
+        val day = LocalDate(2027, 12, 15)
+        for ((w, h) in listOf(1080f to 1080f, 1440f to 1080f, 2208f to 1840f)) for (message in realToasts()) {
+            val u = h / 100
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), clock = { day })
+            val t = drawnToast(m, message, w, h)
+            if (t.size >= PixelFont.atLeast(TextFit.MIN_UNITS * u)) continue
+            below++
+            val floorW = GoalsLayout.toastFloorWidth(t.asked, t.measured, u)
+            val avoids = GoalsLayout.toastAvoids(m, w, h)
+            for (top in tries) {
+                val y0 = top * u
+                val y1 = (top + 7) * u
+                if (y1 > h) continue
+                for (x in listOf(4 * u) + avoids.map { it.right }) {
+                    if (x < 4 * u || x + floorW > w - 4 * u) continue
+                    if (avoids.none { b -> x < b.right && b.left < x + floorW && y0 < b.bottom && b.top < y1 }) {
+                        failures += "${w}x$h \"$message\": drawn at ${t.size / u}u, but a $floorW-wide box fits at $x, $y0"
+                    }
+                }
+            }
+        }
+        assertTrue("${failures.size} failures:\n" + failures.take(20).joinToString("\n"), failures.isEmpty())
+        // The reviewers' 1080x1080 case: a long achievement has no gap at the floor's width.
+        assertTrue("some toasts go below the floor on a square screen", below > 0)
     }
 
     @Test

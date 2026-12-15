@@ -4681,9 +4681,10 @@ class GameRenderer(images: ImageLoader) {
         text.textAlign = Paint.Align.CENTER
         val asked = text.textSize
         val measured = text.measureText(message)
-        val box = toastBox(menu, w, minOf(measured + 6 * u, w - 8 * u), playing, GoalsLayout.toastMinWidth(asked, measured, u))
+        val toastW = minOf(measured + 6 * u, w - 8 * u)
+        val box = toastBox(menu, w, toastW, playing, GoalsLayout.toastMinWidth(asked, measured, u))
         // The box can come back narrower than asked (#106): the text is fitted to the box it got.
-        text.textSize = GoalsLayout.toastTextSize(asked, measured, box, u)
+        text.textSize = GoalsLayout.toastTextSize(asked, measured, toastW, box, u)
         dst.set(box.left, box.top, box.right, box.bottom)
         fill.color = Color.argb(225, 38, 43, 68)
         c.drawRoundRect(dst, 2 * u, 2 * u, fill)
