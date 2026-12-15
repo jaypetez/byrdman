@@ -54,6 +54,7 @@ jobs:
       - name: Merge today's main into the PR
         if: inputs.pr
         run: |
+          echo "PR head: $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
           git fetch --no-tags origin main
           git -c user.name=ci -c user.email=ci@localhost merge --no-ff --no-edit FETCH_HEAD \
             || { echo "::error::the PR doesn't merge into main cleanly"; exit 1; }
