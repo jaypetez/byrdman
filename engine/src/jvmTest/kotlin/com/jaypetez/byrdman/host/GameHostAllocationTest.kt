@@ -14,7 +14,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The iOS app's frame outside the sim (#33): the host's draw (renderer, menus, bars) and the GPU build
+ * The iOS app's frame outside the sim (#33): the host's draw (renderer, menus, bars), the GPU build
+ * and reading the sound and haptics cues (#36)
  * allocate nothing once warm, on the busiest stages, played as the frame-time runs play them (the
  * autopilot's inputs worked out first, [GameHost.startStageReplayed]). The sim's own step is not counted
  * here: :core's allocation is its own matter.
@@ -39,6 +40,11 @@ class GameHostAllocationTest {
                     val before = threads.currentThreadAllocatedBytes
                     h.draw(1f)
                     b.build(h.canvas.list, h.bandOriginX, h.bandOriginY, 2556, 1179, h.bandScale)
+                    // What the app reads for sound and haptics after each frame (#36), then clears.
+                    var heard = h.musicVolume + h.sfxVolume + (h.music()?.ordinal ?: -1) + (h.cues.buzz?.ordinal ?: 0)
+                    for (i in 0 until h.cues.soundCount) heard += h.cues.sound(i).length
+                    h.cues.clear()
+                    if (heard < -10f) error("unreachable")
                     if (pass == 1 && it > 0) bytes += threads.currentThreadAllocatedBytes - before
                 }
             }

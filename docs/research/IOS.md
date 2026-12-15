@@ -518,7 +518,12 @@ closed test.
 - **Resizing rules keep moving** (TN3192: discrete resizing and a required launch screen from the
   iOS 27 SDK). *Mitigation:* support resizing now; re-read TN3192 when CI moves to a new SDK.
 - **Audio.** AAC adds priming silence that can break seamless loops. *Mitigation:* CAF/PCM for
-  music loops, or decode into `AVAudioPCMBuffer`s.
+  music loops, or decode into `AVAudioPCMBuffer`s. *Decision (#36, 2026-12-11):* Apple Lossless
+  came to 124 MB for the 17 tracks, so the music is AAC in CAF (96 kbit/s, about 13 MB). The
+  priming and padding are in the CAF's packet table (`kAudioFilePropertyPacketTableInfo`), which
+  `AVAudioFile`/`ExtAudioFile` honour when decoding, and the player schedules the decoded PCM in
+  chunks, wrapping to frame 0 at the end. Sources: Apple's Technical Note TN2258 (AAC audio,
+  encoder delay and synchronization) and the Core Audio Format Specification (the `pakt` chunk).
 - **Kids Category review** may judge the arithmetic gate too weak (§5, 1.3 row). *Mitigation:* the
   harder-question fallback.
 - **Owner time.** The Apple forms (agreements, tax, IAP, privacy label, age rating, EU trader
