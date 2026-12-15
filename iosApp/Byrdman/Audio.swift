@@ -133,6 +133,8 @@ final class GameAudio {
     /// The app: the shared audio session, its notifications, and the engine started on demand. Tests render
     /// offline instead (manual rendering), with no session.
     private let live: Bool
+    /// Activates the audio session, then calls back on the main thread ([activateSession]). Nil: no session.
+    private let activate: ((@escaping () -> Void) -> Void)?
 
     private var effects: [String: AVAudioPCMBuffer] = [:]
     private var effectNodes: [AVAudioPlayerNode] = []
@@ -262,10 +264,13 @@ final class GameAudio {
     /// Called with each music buffer as it is scheduled and the file frame it was read from (tests).
     var onScheduled: ((AVAudioPCMBuffer, AVAudioFramePosition) -> Void)?
 
-    init(bundle: Bundle = .main, engine: AVAudioEngine = AVAudioEngine(), live: Bool = true) {
+    /// [activate] is the tests' way to say when an activation finishes; the app's is the real one.
+    init(bundle: Bundle = .main, engine: AVAudioEngine = AVAudioEngine(), live: Bool = true,
+         activate: ((@escaping () -> Void) -> Void)? = nil) {
         self.bundle = bundle
         self.engine = engine
         self.live = live
+        self.activate = activate ?? (live ? GameAudio.activateOnSessionQueue : nil)
         effectFormat = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
         if live { setUpSession() }
         loadEffects()
@@ -474,18 +479,23 @@ final class GameAudio {
     /// Activations queued and not finished (main thread only).
     private var activationsPending = 0
 
-    private func activateSession() {
-        activationsPending += 1
-        GameAudio.sessionQueue.async { [weak self] in
+    private static func activateOnSessionQueue(_ done: @escaping () -> Void) {
+        sessionQueue.async {
             try? AVAudioSession.sharedInstance().setActive(true)
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.activationsPending -= 1
-                guard self.activationsPending == 0 else { return }
-                self.lastStartTry = -10
-                // Started now if the frames want sound (they play the nodes); else the next frame that does.
-                if self.musicVolume > 0 || self.sfxVolume > 0, !self.suspended, !self.interrupted { self.ensureRunning() }
-            }
+            DispatchQueue.main.async(execute: done)
+        }
+    }
+
+    private func activateSession() {
+        guard let activate else { return }
+        activationsPending += 1
+        activate { [weak self] in
+            guard let self else { return }
+            self.activationsPending -= 1
+            guard self.activationsPending == 0 else { return }
+            self.lastStartTry = -10
+            // Started now if the frames want sound (they play the nodes); else the next frame that does.
+            if self.musicVolume > 0 || self.sfxVolume > 0, !self.suspended, !self.interrupted { self.ensureRunning() }
         }
     }
 
@@ -525,7 +535,7 @@ final class GameAudio {
     func resume() {
         suspended = false
         // Live, the activation's end starts the engine; offline (tests) nothing throttles a start.
-        if live { activateSession() }
+        activateSession()
         if interrupted {
             interrupted = false
             restartAfterStop()
@@ -610,7 +620,7 @@ final class GameAudio {
 
     func interruptionEnded() {
         interrupted = false
-        if live { activateSession() }
+        activateSession()
         restartAfterStop()
     }
 

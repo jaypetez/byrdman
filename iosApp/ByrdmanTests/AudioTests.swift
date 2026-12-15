@@ -573,6 +573,40 @@ final class AudioTests: XCTestCase {
         XCTAssertEqual(audio.player("title")?.node.isPlaying, true, "the music plays again")
     }
 
+    /// Starting the engine while the session activates would wait on it, on the main thread (review of #65).
+    func testTheEngineWaitsForTheLastActivationOfTheSession() throws {
+        let engine = try offlineEngine()
+        var finish: [() -> Void] = []
+        let audio = GameAudio(engine: engine, live: false, activate: { finish.append($0) })
+        func frame() {
+            audio.update(dt: 0.1, track: "title", musicVolume: 1, sfxVolume: 1)
+            audio.play("jump")
+        }
+        frame()
+        XCTAssertTrue(engine.isRunning)
+
+        // Back in front, and a call ends too: two activations.
+        audio.suspend()
+        audio.resume()
+        audio.interruptionEnded()
+        XCTAssertEqual(finish.count, 2)
+        frame()
+        XCTAssertFalse(engine.isRunning, "both are still going")
+        finish[0]()
+        frame()
+        XCTAssertFalse(engine.isRunning, "one is still going")
+        finish[1]()
+        XCTAssertTrue(engine.isRunning, "the last one starts it")
+
+        // Away again before the activation finishes: it starts nothing.
+        audio.suspend()
+        audio.resume()
+        audio.suspend()
+        XCTAssertEqual(finish.count, 3)
+        finish[2]()
+        XCTAssertFalse(engine.isRunning, "the app is in the background")
+    }
+
     func testOnlyARealInterruptionSilencesTheGame() throws {
         let audio = GameAudio(engine: try offlineEngine(), live: false)
         let type = AVAudioSessionInterruptionTypeKey
