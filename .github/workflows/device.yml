@@ -47,8 +47,18 @@ jobs:
           [ "$from" = "$GITHUB_REPOSITORY" ] || { echo "::error::PR #$PR is from ${from:-a deleted fork}: use its pull_request run"; exit 1; }
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || '' }}
+          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || '' }}
+          fetch-depth: ${{ inputs.pr && '0' || '1' }}
           persist-credentials: false
+      # Not refs/pull/N/merge: GitHub leaves that on an older main after main moves, so the run would test that.
+      - name: Merge today's main into the PR
+        if: inputs.pr
+        run: |
+          echo "PR head: $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          git fetch --no-tags origin main
+          git -c user.name=ci -c user.email=ci@localhost merge --no-ff --no-edit FETCH_HEAD \
+            || { echo "::error::the PR doesn't merge into main cleanly"; exit 1; }
+          echo "main: $(git rev-parse FETCH_HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: What is tested
         run: git log -1 --format='%H %s' | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-java@v6
