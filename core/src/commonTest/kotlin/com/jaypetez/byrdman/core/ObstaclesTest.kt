@@ -119,7 +119,7 @@ class ObstaclesTest {
         assertEquals(1f, g.crumbleProgress(col, 1), "gone")
         val goneAt = g.tick
         g.until(Config.CRUMBLE_REGROW_TICKS + 5) { tileAt(col, 1) == Tile.CRUMBLE }
-        assertTrue(g.tick - goneAt >= Config.CRUMBLE_REGROW_TICKS - 1, "stayed gone ${g.tick - goneAt} ticks")
+        assertEquals(Config.CRUMBLE_REGROW_TICKS, g.tick - goneAt, "stayed gone exactly the regrow time")
         assertEquals(0f, g.crumbleProgress(col, 1), "grown back whole, not shaking")
         assertEquals(0, g.deaths)
         assertEquals(Phase.RUNNING, g.phase, "grew back by the clock, not by a respawn")

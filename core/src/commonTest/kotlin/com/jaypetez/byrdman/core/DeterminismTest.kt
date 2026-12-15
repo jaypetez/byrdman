@@ -85,7 +85,7 @@ class DeterminismTest {
     }
 
     @Test
-    fun `a replay longer than the cap is refused before it is expanded`() {
+    fun `a replay longer than the cap is refused`() {
         // A saved ghost is read with a tick cap (Ghosts.MAX_TICKS): the runs are summed, so many short
         // runs over the cap are refused as surely as one huge count.
         assertEquals(1000, Replay.decode("byrdman2:endless:42:a400b600", maxInputs = 1000).inputs.size, "exactly the cap is fine")

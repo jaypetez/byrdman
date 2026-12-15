@@ -341,7 +341,7 @@ class PracticeTest {
     // ------------------------------------------------------------------ doomed flags and the way back
 
     @Test
-    fun `a flag from a run that is not this session's stage, Iron or bird is refused`() {
+    fun `a flag from a run that is not this session's stage or Iron or bird is refused`() {
         val session = Practice(Game.practice("1-1"))
         val own = Game.practice("1-1").started()
         assertEquals(null, session.refusal(own), "the session's own run, standing at the start")

@@ -28,7 +28,7 @@ class RngTest {
     }
 
     @Test
-    fun `floats, ints, ranges and chances stay in bounds`() {
+    fun `floats ints ranges and chances stay in bounds`() {
         val r = Rng(7)
         var sawLow = false
         var sawHigh = false
