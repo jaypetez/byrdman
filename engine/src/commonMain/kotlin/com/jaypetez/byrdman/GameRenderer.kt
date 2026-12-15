@@ -93,6 +93,7 @@ import com.jaypetez.byrdman.ui.Stat
 import com.jaypetez.byrdman.ui.Tutorial
 import com.jaypetez.byrdman.ui.TutorialStep
 import com.jaypetez.byrdman.ui.Upgrade
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.round
 import kotlin.math.sin
@@ -1804,9 +1805,9 @@ class GameRenderer(images: ImageLoader) {
         c.drawRoundRect(dst, 2 * u, 2 * u, stroke)
         val x = dst.centerX()
         val room = dst.width() - 3 * u
-        val top = dst.top
         // The lines are worked out by the menu (cached); a free player's card only names the event.
         val lines = menu.eventCardLines(key)
+        layoutEventCard(c, lines, dst.top, dst.bottom, room, u)
         val hatDone = menu.progress.events.hasHat(key.event.hat)
         text.textAlign = Paint.Align.CENTER
         for ((i, line) in lines.withIndex()) {
@@ -1815,12 +1816,13 @@ class GameRenderer(images: ImageLoader) {
                 i == 3 && menu.eventMissionsShown -> if (hatDone) Color.rgb(99, 199, 77) else Color.rgb(254, 231, 97)
                 else -> Color.WHITE
             }
-            fitText(c, line, x, top + CARD_LINE_Y[i] * u, room, CARD_LINE_SIZE[i] * u, rimmed = true)
+            if (cardSizes[i] == 0f) continue
+            fitText(c, line, x, cardCentres[i], room, cardSizes[i], rimmed = true, scaled = false)
             // An earned hat is told by a tick after its name too, not by green alone (#145).
             if (i == 3 && menu.eventMissionsShown && hatDone) {
                 val size = text.textSize
                 val right = minOf(x + text.measureText(line) / 2 + 0.6f * u + size, dst.right - 0.3f * u)
-                tick(c, right, top + CARD_LINE_Y[i] * u - size, size)
+                tick(c, right, cardCentres[i] - size, size)
             }
         }
         text.color = Color.WHITE
@@ -1828,6 +1830,88 @@ class GameRenderer(images: ImageLoader) {
 
     private val CARD_LINE_Y = floatArrayOf(5f, 9.8f, 15.5f, 21f, 26.2f)
     private val CARD_LINE_SIZE = floatArrayOf(3.4f, 3.2f, 3f, 3f, 2.6f)
+
+    /** The card's lines that may be left out when all don't fit, first to go first: the hint (the whole card is a button), then "Event". */
+    private val CARD_SPARE = intArrayOf(4, 1)
+
+    /** Where [layoutEventCard] put each line: the y [fitText] centres it on, and its size in pixels (0: left out). */
+    private val cardCentres = FloatArray(CARD_LINE_Y.size)
+    private val cardSizes = FloatArray(CARD_LINE_Y.size)
+
+    // What the layout above was worked out for: it is kept until one of these changes, so a frame allocates nothing.
+    private var cardFor: List<String>? = null
+    private var cardTop = 0f
+    private var cardRoom = 0f
+    private var cardScale = 0f
+
+    /**
+     * Places the event card's [lines] (#115): each on its own baseline ([CARD_LINE_Y]), moved down only as far
+     * as the line above needs, then up only as far as the card's [bottom] needs. At a bigger TEXT SIZE, or where
+     * lines wrap, fixed baselines drew them over each other. Lines too tall for the card shrink, the biggest
+     * first, to the text floor; if they still don't fit (under 720 pixels, or the
+     * birthday's wrapped hat), [CARD_SPARE]'s lines are left out.
+     */
+    private fun layoutEventCard(c: Canvas, lines: List<String>, top: Float, bottom: Float, room: Float, u: Float) {
+        if (lines === cardFor && top == cardTop && room == cardRoom && menuScale == cardScale) return
+        cardFor = lines
+        cardTop = top
+        cardRoom = room
+        cardScale = menuScale
+        val floor = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
+        // Inside the card's edge, which is drawn half in, half out.
+        val first = top + 0.3f * u
+        val last = bottom - 0.3f * u
+        for (i in lines.indices) cardSizes[i] = menuSize(CARD_LINE_SIZE[i] * u)
+        var spare = 0
+        while (true) {
+            if (stackEventCard(c, lines, first, last, room, u)) return
+            var biggest = 0
+            for (i in lines.indices) if (cardSizes[i] > 0f) biggest = maxOf(biggest, PixelFont.scaleOf(cardSizes[i]))
+            if (biggest > floor) {
+                for (i in lines.indices) if (PixelFont.scaleOf(cardSizes[i]) == biggest && cardSizes[i] > 0f) cardSizes[i] = PixelFont.sizeOf(biggest - 1)
+            } else {
+                while (spare < CARD_SPARE.size && CARD_SPARE[spare] >= lines.size) spare++
+                if (spare == CARD_SPARE.size) return
+                cardSizes[CARD_SPARE[spare++]] = 0f
+            }
+        }
+    }
+
+    /**
+     * [layoutEventCard]'s lines at [cardSizes] (set to the size each is drawn at), stacked between [first] and
+     * [last]: false when they are too tall. Baselines are whole pixels, as the pixel font draws them.
+     */
+    private fun stackEventCard(c: Canvas, lines: List<String>, first: Float, last: Float, room: Float, u: Float): Boolean {
+        var foot = first // where the line above ends: its descenders, when it has any, and its rim
+        for (i in lines.indices) {
+            if (cardSizes[i] == 0f) continue
+            val rows = fitText(c, lines[i], 0f, 0f, room, cardSizes[i], scaled = false, draw = false)
+            cardSizes[i] = fitSize
+            val scale = PixelFont.scaleOf(fitSize)
+            val half = (rows - 1) * fitSize * TextFit.LINE_GAP / 2
+            val base = maxOf(floor(first - 0.3f * u + CARD_LINE_Y[i] * u - half + 0.5f), ceil(foot) + (PixelFont.CAP + 1) * scale)
+            cardCentres[i] = base + half
+            foot = floor(base + 2 * half + 0.5f) + below(lines[i], rows) * scale
+        }
+        // From the bottom up: what runs past the card's foot moves up, and what is above it makes way.
+        var limit = last
+        for (i in lines.indices.reversed()) {
+            if (cardSizes[i] == 0f) continue
+            val rows = fitText(c, lines[i], 0f, 0f, room, cardSizes[i], scaled = false, draw = false)
+            val scale = PixelFont.scaleOf(cardSizes[i])
+            val half = (rows - 1) * cardSizes[i] * TextFit.LINE_GAP / 2
+            val base = minOf(cardCentres[i] - half, floor(limit - below(lines[i], rows) * scale - 2 * half - 0.5f))
+            cardCentres[i] = base + half
+            limit = base - (PixelFont.CAP + 1) * scale
+        }
+        return limit >= first
+    }
+
+    /** How far under its last row's baseline [line], drawn in [rows] rows, reaches, in font pixels: the rim, and descenders when it has any. */
+    private fun below(line: String, rows: Int): Int {
+        for (i in (if (rows == 1) 0 else TextFit.splitAt(line) + 1) until line.length) if (line[i] in "gjpqy,;") return PixelFont.DESCENT + 1
+        return 1
+    }
 
     /** The entities on screen this frame: one list, refilled every frame, so drawing them allocates nothing. */
     private val things = ArrayList<com.jaypetez.byrdman.core.Entity>()
@@ -4669,9 +4753,9 @@ class GameRenderer(images: ImageLoader) {
      * Where a toast [wide] pixels across goes now: clear of the menu's buttons and, while playing, of
      * the start card and a ride prompt the last game frame drew (tests check the wiring).
      */
-    fun toastBox(menu: Menu, w: Float, wide: Float, playing: Boolean): Button {
+    fun toastBox(menu: Menu, w: Float, wide: Float, playing: Boolean, minW: Float = 0f): Button {
         val ready = readyOnScreen?.takeIf { playing }
-        return GoalsLayout.toastBox(GoalsLayout.toastAvoids(menu, w, height, ready, ridePromptOnScreen?.takeIf { playing }), w, height, wide, playing)
+        return GoalsLayout.toastBox(GoalsLayout.toastAvoids(menu, w, height, ready, ridePromptOnScreen?.takeIf { playing }), w, height, wide, playing, minW)
     }
 
     /** A banner near the top for a moment: mission done, achievement, coins banked. */
@@ -4679,16 +4763,19 @@ class GameRenderer(images: ImageLoader) {
         val message = menu.progress.goals.toast ?: return
         text.textSize = menuSize(3.6f * u)
         text.textAlign = Paint.Align.CENTER
-        val wide = minOf(text.measureText(message) + 6 * u, w - 8 * u)
-        text.textSize = PixelFont.fit(text.textSize, text.measureText(message), wide - 6 * u)
-        val box = toastBox(menu, w, wide, playing)
+        val asked = text.textSize
+        val measured = text.measureText(message)
+        val toastW = minOf(measured + 6 * u, w - 8 * u)
+        val box = toastBox(menu, w, toastW, playing, GoalsLayout.toastMinWidth(asked, measured, u))
+        // The box can come back narrower than asked (#106): the text is fitted to the box it got.
+        text.textSize = GoalsLayout.toastTextSize(asked, measured, toastW, box, u)
         dst.set(box.left, box.top, box.right, box.bottom)
         fill.color = Color.argb(225, 38, 43, 68)
         c.drawRoundRect(dst, 2 * u, 2 * u, fill)
         stroke.color = Color.rgb(254, 174, 52)
         stroke.strokeWidth = 0.5f * u
         c.drawRoundRect(dst, 2 * u, 2 * u, stroke)
-        c.drawText(message, w / 2, dst.centerY() + text.textSize * 0.35f, text)
+        c.drawText(message, dst.centerX(), dst.centerY() + text.textSize * 0.35f, text)
     }
 
     /**

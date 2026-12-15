@@ -5,6 +5,8 @@ import com.jaypetez.byrdman.core.Autopilot
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Phase
+import com.jaypetez.byrdman.ui.Button
+import com.jaypetez.byrdman.ui.GoalsLayout
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Progress
 import com.jaypetez.byrdman.ui.Screen
@@ -111,6 +113,30 @@ class RendererAllocationTest {
         val cost = allocated() - before
         assertTrue(cost >= 16, "an IntArray(4) is counted ($cost B)")
         assertTrue(sink != null)
+    }
+
+
+    @Test
+    fun aNarrowedToastAllocatesOnlyItsBox() {
+        // #112 review: on an event day the title has no free full-width row, and the toast's gap
+        // search ran filter, sortedBy, pairs and list joins per row, every frame the toast was up.
+        val menu = Menu(Content.default, Progress(mapOf("0-1" to 1)), Settings(tutorialDone = true), { 0L }, { LocalDate(2027, 12, 15) })
+        val w = 1920f
+        val h = 1080f
+        val toastW = w - 8 * h / 100
+        val avoids = GoalsLayout.toastAvoids(menu, w, h)
+        val box = GoalsLayout.toastBox(avoids, w, h, toastW, playing = false)
+        assertTrue(box.right - box.left < toastW - 1f, "the event-day title narrows a full-width toast: $box")
+        var sink: Any? = null
+        repeat(2000) { sink = GoalsLayout.toastBox(avoids, w, h, toastW, playing = false) }
+        val before = allocated()
+        sink = Button("toast", 1f, 2f, 3f, 4f, enabled = false)
+        val one = allocated() - before
+        val from = allocated()
+        sink = GoalsLayout.toastBox(avoids, w, h, toastW, playing = false)
+        val cost = allocated() - from
+        assertTrue(sink != null)
+        assertTrue(cost <= one, "a narrowed toast's box cost $cost B; the box alone is $one B")
     }
 
     companion object {

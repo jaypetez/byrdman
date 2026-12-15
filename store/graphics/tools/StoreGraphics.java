@@ -27,12 +27,14 @@ import java.util.Map;
 
 /**
  * Makes Byrdman's two Play listing graphics (#141) from the game's own art. Not part of the app
- * build: `render.sh` beside it compiles the app's Kotlin and runs this with those classes.
+ * build: `render.sh` beside it compiles :core and :engine for the JVM and runs this with those classes.
  *
  * - icon-512.png: the launcher icon (the adaptive icon in res/) at 512 x 512, full square.
  * - feature-1024x500.png: Byrdman and his name over the game's own backdrops, 24-bit, no alpha.
+ * - with a fifth argument, the iOS app icon (#103): the same icon drawn at 1024 x 1024, 24-bit, no
+ *   alpha (App Store Connect rejects an icon with an alpha channel), as AppIcon-1024.png in that folder.
  *
- * Usage: java -cp <app classes>;<core classes>;<kotlin-stdlib> StoreGraphics.java <res dir> <kenney tiles.png> <out dir> <Roboto-Bold.ttf>
+ * Usage: java -cp <engine jvm classes>;<core jvm classes>;<kotlin-stdlib> StoreGraphics.java <res dir> <kenney tiles.png> <out dir> <Roboto-Bold.ttf> [<AppIcon.appiconset dir>]
  *    or: java -cp ... StoreGraphics.java --check-font <Roboto-Bold.ttf>   (checks the file and its hash, draws nothing)
  */
 public class StoreGraphics {
@@ -42,15 +44,16 @@ public class StoreGraphics {
             System.out.println("title font: Roboto Bold v2.138");
             return;
         }
-        if (args.length != 4) throw new IllegalArgumentException("usage: <res dir> <kenney tiles.png> <out dir> <Roboto-Bold.ttf>");
+        if (args.length != 4 && args.length != 5) throw new IllegalArgumentException("usage: <res dir> <kenney tiles.png> <out dir> <Roboto-Bold.ttf> [<AppIcon.appiconset dir>]");
         // The font first: a missing or wrong font fails before anything is written.
         Font font = titleFont(new File(args[3]));
         File res = new File(args[0]);
         BufferedImage tiles = javax.imageio.ImageIO.read(new File(args[1]));
         File out = new File(args[2]);
         out.mkdirs();
-        write(icon(res), new File(out, "icon-512.png"));
+        write(icon(res, 512, BufferedImage.TYPE_INT_ARGB), new File(out, "icon-512.png"));
         write(feature(tiles, font), new File(out, "feature-1024x500.png"));
+        if (args.length == 5) write(icon(res, 1024, BufferedImage.TYPE_INT_RGB), new File(args[4], "AppIcon-1024.png"));
     }
 
     static void write(BufferedImage img, File f) throws Exception {
@@ -70,12 +73,13 @@ public class StoreGraphics {
     );
 
     /**
-     * The adaptive icon at 512 px: its sky background and Byrdman's face. A launcher shows the middle
+     * The adaptive icon at `size` px (512 for Play, 1024 for iOS): its sky background and Byrdman's face. A launcher shows the middle
      * 72 of the 108 dp canvas (the rest is room for its parallax), so that is what fills the square,
      * as a phone shows it. Play rounds the corners itself (a 30% radius); the face sits in the 66 dp
-     * safe circle, well clear of them. Fails if the XML no longer matches what is drawn here.
+     * safe circle, well clear of them; iOS masks its own corners too. `type` is TYPE_INT_ARGB for
+     * Play's 32-bit icon and TYPE_INT_RGB for iOS's, which must have no alpha channel. Fails if the XML no longer matches what is drawn here.
      */
-    static BufferedImage icon(File res) throws Exception {
+    static BufferedImage icon(File res, int size, int type) throws Exception {
         String xml = Files.readString(new File(res, "drawable/ic_launcher_foreground.xml").toPath());
         String adaptive = Files.readString(new File(res, "mipmap-anydpi-v26/ic_launcher.xml").toPath());
         String colors = Files.readString(new File(res, "values/colors.xml").toPath());
@@ -85,8 +89,7 @@ public class StoreGraphics {
         require(adaptive.contains("@color/byrdman_sky"), "background changed");
         require(colors.contains("<color name=\"byrdman_sky\">#78C4EC</color>"), "byrdman_sky changed");
 
-        int size = 512;
-        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage img = new BufferedImage(size, size, type);
         java.awt.Graphics2D g = img.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);

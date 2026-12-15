@@ -86,6 +86,10 @@ s=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner 
   (`google_apis_playstore`): no `adb root`. A plain
   `claim` never hands it out. See `/run-on-emulator`.
 
+**No emulator on this host:** use CI's `device` workflow (`.github/workflows/device.yml`), the same suite on
+the same kind of image. It runs on PRs that touch the app; `gh workflow run device.yml -f pr=<N>` runs it on
+an open PR (not a fork's) as merged into main. Quote the counts from the run's summary, and the commit it tested.
+
 ## 5. Release smoke (throwaway key)
 
 Run it when the release build's setup changes (build type, signing, keep rules). R8 is **off for
