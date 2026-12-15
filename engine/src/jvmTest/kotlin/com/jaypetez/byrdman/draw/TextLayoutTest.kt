@@ -223,7 +223,7 @@ class TextLayoutTest {
 
     /**
      * The title on each event's first day (#115): the event card's lines, which wrap and grow with TEXT SIZE,
-     * never overlap and stay inside the card, with Full Flight (its missions and hat) and without. The card
+     * never overlap and stay inside the card, with Full Flight and without. The card
      * always names the event, its missions' count and its hat; on screens 720 pixels tall or more it also
      * shows every other line, none cut short (but for the birthday's hint).
      */
@@ -244,15 +244,16 @@ class TextLayoutTest {
             cards++
             val drawn = lines(s.boxes).filter { card.contains((it.left + it.right) / 2, (it.top + it.bottom) / 2) }.joinToString(" ") { it.text }
             val want = m.eventCardLines(key!!)
+            val missions = m.eventMissionsShown // with or without Full Flight, while events are open to everyone
             // Below 720 pixels a long name is cut short at the text floor, and the two spare lines may be left out.
             if (h >= 720) {
                 // The birthday's hat wraps ("Birthday cake"), which leaves no room for the hint on a phone.
-                val noHint = event == SeasonEvent.BIRTHDAY && ff && drawn == want.dropLast(1).joinToString(" ")
+                val noHint = event == SeasonEvent.BIRTHDAY && missions && drawn == want.dropLast(1).joinToString(" ")
                 if (drawn != want.joinToString(" ") && !noHint) bad += "${s.name}: the card shows '$drawn', not $want"
             } else {
                 if (!drawn.startsWith(want[0].take(3))) bad += "${s.name}: no event name in '$drawn'"
-                if (ff && "0 / 3" !in drawn) bad += "${s.name}: no mission count in '$drawn'"
-                if (ff && want[3].take(3) !in drawn) bad += "${s.name}: no hat in '$drawn'"
+                if (missions && "0 / 3" !in drawn) bad += "${s.name}: no mission count in '$drawn'"
+                if (missions && want[3].take(3) !in drawn) bad += "${s.name}: no hat in '$drawn'"
             }
         }
         assertEquals(SeasonEvent.entries.size * (sizes.size + 1) * TextSize.entries.size * 2, cards)
