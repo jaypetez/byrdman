@@ -117,6 +117,7 @@ class IosGame(private val clock: BootClock, store: Store?) {
         host = HostSetup.create(
             IosImages,
             HostSaves(DefaultsKeyValue(), BackupExcludedFiles.open(GATE_FILE), unlock) { clock.nanos() / 1_000_000L },
+            phone = IosAccess.phone(),
             nanoTime = { clock.nanos() },
             licences = { IosImages.text(Licences.ASSET) },
             gateQuestions = ParentGate.IOS_QUESTIONS,
@@ -133,6 +134,11 @@ class IosGame(private val clock: BootClock, store: Store?) {
     fun enteredForeground() {
         billing?.resumed()
     }
+
+    /** iOS's Reduce Motion (#99): read at launch, and set by the app when it changes or the app comes back. */
+    var phoneNoAnimations: Boolean
+        get() = host.phoneNoAnimations
+        set(v) { host.phoneNoAnimations = v }
 
     /** The scene is in front again: the screen is kept on from now ([GameHost.becameActive]). */
     fun becameActive() = host.becameActive()
