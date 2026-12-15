@@ -7,6 +7,7 @@ import com.jaypetez.byrdman.core.Daily
 import com.jaypetez.byrdman.core.Remix
 import com.jaypetez.byrdman.core.StageDef
 import com.jaypetez.byrdman.core.StageResult
+import com.jaypetez.byrdman.text.Text
 import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
 import kotlinx.datetime.LocalDate
@@ -353,12 +354,12 @@ class Menu(
             val hat = com.jaypetez.byrdman.art.Cosmetics.hat(key.event.hat)?.name ?: key.event.hat
             cardLines = if (open) {
                 listOf(
-                    key.event.card, "Event", "Missions ${events.doneCount(key)} / 3",
+                    key.event.card, Text["event_card_kind"], Text.format("event_card_missions", events.doneCount(key)),
                     // The hat (green once earned, the renderer's colour): its name alone fits the card at full size (#193).
-                    hat, "Tap for missions",
+                    hat, Text["event_card_tap"],
                 )
             } else {
-                listOf(key.event.card, "Event", "It's on now", "in all worlds")
+                listOf(key.event.card, Text["event_card_kind"], Text["event_card_on_now"], Text["event_card_all_worlds"])
             }
         }
         return cardLines
@@ -873,10 +874,10 @@ class Menu(
         val left = w / 2 - (n * bw + (n - 1) * gap) / 2
         val starts = List(n) { k ->
             val x = left + k * (bw + gap)
-            Button("pstart:$k", x, 38 * u, x + bw, 52 * u, label = if (k == 0) "START" else "CHECKPOINT $k")
+            Button("pstart:$k", x, 38 * u, x + bw, 52 * u, label = if (k == 0) Text["practice_start"] else Text.format("practice_checkpoint", k))
         }
         val iron = if (progress.ironUnlocked(s.stageId)) {
-            listOf(Button("piron", w / 2 - 24 * u, 60 * u, w / 2 + 24 * u, 72 * u, label = "IRON: ${if (s.iron) "ON" else "OFF"}"))
+            listOf(Button("piron", w / 2 - 24 * u, 60 * u, w / 2 + 24 * u, 72 * u, label = Text.format("practice_iron", onOff(s.iron))))
         } else {
             emptyList()
         }
@@ -925,15 +926,15 @@ class Menu(
             wardrobe.isEquipped(item) -> Words.WEARING to false
             wardrobe.owns(item) -> Words.WEAR to true
             // Event hats are earned by play, never bought.
-            item.kind == ShopKind.EVENT -> "EVENT MISSIONS REWARD" to false
+            item.kind == ShopKind.EVENT -> Text["shop_event_reward"] to false
             // Supporter Pack items are never for coins (and only shown once owned).
-            item.supporter -> "SUPPORTER PACK" to false
+            item.supporter -> Text["shop_supporter_pack"] to false
             // Feather hats: earned by finding a colour's feathers across a world (#168: named by colour).
             item.featherTier > 0 -> Words.featherTag(item.featherTier) to false
             // The gold Byrdman (batch 40): earned with the ending, never sold (and shown only once earned anyway).
-            item.golden -> "EARNED BY BEATING THE CROW KING" to false
-            wardrobe.canBuy(item, progress.goals) -> (if (confirmingBuy) "TAP AGAIN TO BUY" else "BUY: ${item.price} COINS") to true
-            else -> "NEED ${item.price} COINS" to false
+            item.golden -> Text["shop_golden"] to false
+            wardrobe.canBuy(item, progress.goals) -> (if (confirmingBuy) Text["shop_tap_again_buy"] else Text.format("shop_buy", item.price)) to true
+            else -> Text.format("shop_need", item.price) to false
         }
     }
 
@@ -948,8 +949,8 @@ class Menu(
         return when {
             birds.chosen == b -> Words.PLAYING to false
             birds.owns(b) -> Words.CHOOSE to true
-            birds.canBuy(b, progress.goals) -> (if (confirmingBuy) "TAP AGAIN TO BUY" else "BUY: $price COINS") to true
-            else -> "NEED $price COINS" to false
+            birds.canBuy(b, progress.goals) -> (if (confirmingBuy) Text["shop_tap_again_buy"] else Text.format("shop_buy", price)) to true
+            else -> Text.format("shop_need", price) to false
         }
     }
 
@@ -963,10 +964,10 @@ class Menu(
      */
     fun upgradeAction(u: Upgrade): Pair<String, Boolean> {
         val upgrades = progress.upgrades
-        val price = upgrades.nextPrice(u) ?: return "MAX LEVEL" to false
+        val price = upgrades.nextPrice(u) ?: return Text["shop_max_level"] to false
         return when {
-            upgrades.canBuy(u, progress.goals) -> (if (confirmingBuy) "TAP AGAIN TO UPGRADE" else "UPGRADE: $price COINS") to true
-            else -> "NEED $price COINS" to false
+            upgrades.canBuy(u, progress.goals) -> (if (confirmingBuy) Text["shop_tap_again_upgrade"] else Text.format("shop_upgrade", price)) to true
+            else -> Text.format("shop_need", price) to false
         }
     }
 
@@ -1130,8 +1131,8 @@ class Menu(
                     listOfNotNull(
                         Button("stage:${st.id}", x, 40 * u, x + wide, 40 * u + size, locked || progress.unlocked(st, content.stages), fullFlight = locked),
                         // Under a 3-star stage: its Iron version (one heart, one life).
-                        if (iron) Button("iron:${st.id}", x, 40 * u + size + 3 * u, x + wide, 40 * u + size + 11 * u, label = "IRON") else null,
-                        if (canPractice(st)) Button("practice:${st.id}", x, practiceTop, x + wide, practiceTop + 8 * u, label = "PRACTICE") else null,
+                        if (iron) Button("iron:${st.id}", x, 40 * u + size + 3 * u, x + wide, 40 * u + size + 11 * u, label = Text["button_iron"]) else null,
+                        if (canPractice(st)) Button("practice:${st.id}", x, practiceTop, x + wide, practiceTop + 8 * u, label = Text["button_practice"]) else null,
                     )
                 }
                 val i = worlds.indexOf(s.world)
@@ -1158,16 +1159,16 @@ class Menu(
                     val row = { i: Int -> 30 * u + i * 12 * u }
                     listOf(
                         Button("resume", w / 2 - 30 * u, row(0), w / 2 + 30 * u, row(0) + 10 * u),
-                        Button("retry", w / 2 - 30 * u, row(1), w / 2 + 30 * u, row(1) + 10 * u, label = "BACK TO FLAG"),
+                        Button("retry", w / 2 - 30 * u, row(1), w / 2 + 30 * u, row(1) + 10 * u, label = Text["button_back_to_flag"]),
                         Button(
                             "flag", w / 2 - 30 * u, row(2), w / 2 + 30 * u, row(2) + 10 * u, enabled = flagAllowed,
                             label = when {
-                                flagAllowed -> "SET FLAG HERE"
-                                flagNotSafe -> "NOT SAFE HERE"
-                                else -> "NO FLAG IN MID-AIR"
+                                flagAllowed -> Text["button_set_flag"]
+                                flagNotSafe -> Text["button_flag_not_safe"]
+                                else -> Text["button_flag_mid_air"]
                             },
                         ),
-                        Button("toStart", w / 2 - 30 * u, row(3), w / 2 + 30 * u, row(3) + 10 * u, label = "BACK TO START"),
+                        Button("toStart", w / 2 - 30 * u, row(3), w / 2 + 30 * u, row(3) + 10 * u, label = Text["button_back_to_start"]),
                         Button("quit", w / 2 - 30 * u, row(4), w / 2 + 30 * u, row(4) + 10 * u),
                         pauseSettingsButton(w, u),
                     )
@@ -1189,11 +1190,11 @@ class Menu(
                     listOfNotNull(
                         Button("pause", w / 2 - 6 * u, 2 * u, w / 2 + 6 * u, 13 * u),
                         // At the top beside pause, away from where a thumb taps to jump.
-                        if (tutorialOn) Button("skip", w / 2 + 8 * u, 2 * u, w / 2 + 44 * u, 13 * u, label = "SKIP TUTORIAL") else null,
+                        if (tutorialOn) Button("skip", w / 2 + 8 * u, 2 * u, w / 2 + 44 * u, 13 * u, label = Text["button_skip_tutorial"]) else null,
                         // Practice: straight back to the flag, one tap.
-                        if (s.practice) Button("retry", w / 2 + 8 * u, 2 * u, w / 2 + 30 * u, 13 * u, label = "RETRY") else null,
+                        if (s.practice) Button("retry", w / 2 + 8 * u, 2 * u, w / 2 + 30 * u, 13 * u, label = Text["button_retry"]) else null,
                         // The PRACTICE label left of pause: not a control, but a tap on it is no jump either.
-                        if (s.practice) Button("badge", w / 2 - 34 * u, 2 * u, w / 2 - 8 * u, 13 * u, enabled = false, label = "PRACTICE") else null,
+                        if (s.practice) Button("badge", w / 2 - 34 * u, 2 * u, w / 2 - 8 * u, 13 * u, enabled = false, label = Text["button_practice"]) else null,
                     )
                 }
             is Screen.Paywall -> {
@@ -1202,7 +1203,7 @@ class Menu(
                     Button("back", 4 * u, 4 * u, 22 * u, 16 * u),
                     // Buying and saying no are the same size, side by side: no pressure.
                     Button("buy", w / 2 - 50 * u, 80 * u, w / 2 - 2 * u, 92 * u, enabled, label = label),
-                    Button("notNow", w / 2 + 2 * u, 80 * u, w / 2 + 50 * u, 92 * u, label = "NOT NOW"),
+                    Button("notNow", w / 2 + 2 * u, 80 * u, w / 2 + 50 * u, 92 * u, label = Text["button_not_now"]),
                     // Already bought (another phone, a reinstall, a lapsed unlock): the same check as Settings' RESTORE PURCHASE (#218).
                     Button("restore", w - 34 * u, 4 * u, w - 4 * u, 16 * u, label = FullFlightRules.RESTORE_LABEL),
                 ) + listOfNotNull(
@@ -1216,7 +1217,7 @@ class Menu(
                     Button("back", 4 * u, 4 * u, 22 * u, 16 * u),
                     // Buying and saying no are the same size, side by side: no pressure.
                     Button("supportBuy", w / 2 - 50 * u, 82 * u, w / 2 - 2 * u, 94 * u, enabled, label = label),
-                    Button("notNow", w / 2 + 2 * u, 82 * u, w / 2 + 50 * u, 94 * u, label = "NOT NOW"),
+                    Button("notNow", w / 2 + 2 * u, 82 * u, w / 2 + 50 * u, 94 * u, label = Text["button_not_now"]),
                 )
             }
             is Screen.ParentGate -> {
@@ -1229,8 +1230,8 @@ class Menu(
                     val y = GATE_KEYS_TOP * u + (i / 6) * (GATE_KEY_H + GATE_GAP) * u
                     val enabled = open && (k != ParentGate.OK || s.entry.isNotEmpty())
                     val label = when (k) {
-                        ParentGate.DEL -> "DEL"
-                        ParentGate.OK -> "OK"
+                        ParentGate.DEL -> Text["gate_del"]
+                        ParentGate.OK -> Text["gate_ok"]
                         else -> k
                     }
                     Button(ParentGate.id(k), x, y, x + GATE_KEY * u, y + GATE_KEY_H * u, enabled, label = label)
@@ -1245,12 +1246,12 @@ class Menu(
                 listOf(
                     Button(
                         "again", w / 2 - 44 * u, foot - 14 * u, w / 2 - 4 * u, foot,
-                        label = if (s.practice != null || s.remix != null) "RETRY" else if (s.credits != null) "FLY AGAIN" else null,
+                        label = if (s.practice != null || s.remix != null) Text["button_retry"] else if (s.credits != null) Text["button_fly_again"] else null,
                     ),
                     Button("continue", w / 2 + 4 * u, foot - 14 * u, w / 2 + 44 * u, foot),
                 ) + listOfNotNull(
                     // The credits flight's results (#137): the open-source licences, top right (as the paywall's RESTORE).
-                    if (s.credits != null) Button(LICENCES, w - 34 * u, 4 * u, w - 4 * u, 16 * u, label = "LICENCES") else null,
+                    if (s.credits != null) Button(LICENCES, w - 34 * u, 4 * u, w - 4 * u, 16 * u, label = Text["button_licences"]) else null,
                 )
             }
             is Screen.Licences -> {
@@ -1368,16 +1369,16 @@ class Menu(
      * ([Progress.endlessUnlocked]); the daily with the tutorial; a stage with the one before it.
      */
     fun lockedHint(id: String): String? = when {
-        id == "endless" || id == "zen" -> "Beat the Giant Crow in ${worldName(1)} to open Endless and Zen"
+        id == "endless" || id == "zen" -> Text.format("hint_endless_zen", worldName(1))
         // Without Full Flight the button already wears its FULL FLIGHT tag: the hint names only the step play takes.
-        id == "remix" -> if (FullFlightRules.open(FullFlightRules.Feature.REMIX, fullFlight)) "Beat the Giant Crow in ${worldName(1)} to open Remix" else "Beat the Giant Crow in ${worldName(1)} first"
-        id == "daily" -> "Finish the tutorial first"
+        id == "remix" -> if (FullFlightRules.open(FullFlightRules.Feature.REMIX, fullFlight)) Text.format("hint_remix", worldName(1)) else Text.format("hint_remix_locked", worldName(1))
+        id == "daily" -> Text["hint_daily"]
         id.startsWith("stage:") -> content.stages.firstOrNull { it.id == id.removePrefix("stage:") }?.let { st ->
             val world = Progress.worldOf(st.id)
             val inWorld = content.stages.filter { Progress.worldOf(it.id) == world }
             val i = inWorld.indexOf(st)
             val before = if (i > 0) inWorld[i - 1].id else content.stages.lastOrNull { Progress.worldOf(it.id) in 1 until world }?.id
-            before?.let { "Clear $it first" }
+            before?.let { Text.format("hint_stage", it) }
         }
         else -> null
     }
@@ -1874,11 +1875,11 @@ class Menu(
         // A tier's feathers found across a whole world: its feather hat is earned (batch 27).
         for (t in 1..com.jaypetez.byrdman.core.Feathers.TIERS) {
             if (!hatsBefore[t - 1] && progress.feathers.hatEarned(t)) {
-                progress.goals.announce("Feather hat earned: ${com.jaypetez.byrdman.art.Cosmetics.FEATHER_HATS[t - 1].name}")
+                progress.goals.announce(Text.format("toast_feather_hat", com.jaypetez.byrdman.art.Cosmetics.FEATHER_HATS[t - 1].name))
             }
         }
         // The gold Byrdman (batch 40): granted with the ending, on the last boss's first clear.
-        if (!goldBefore && progress.goldEarned()) progress.goals.announce("Gold Byrdman earned! Wear him from the shop")
+        if (!goldBefore && progress.goldEarned()) progress.goals.announce(Text["toast_gold"])
         screen = Screen.Results(
             result, improved, newIron = !hadIron && progress.hasIron(id), newTimeStar = !hadTime && progress.hasTimeStar(id), finale = finale,
             newFeather = newFeather,
@@ -1942,15 +1943,15 @@ class Menu(
         const val RESUME_TICKS = 3 * RESUME_STEP_TICKS
 
         /** After EXTRA HEARTS in Settings opened from a paused run (#192): they come with the next run. */
-        const val NEXT_RUN = " (NEXT RUN)"
+        val NEXT_RUN get() = Text["settings_next_run"]
         /** Added to MUSIC: ON and EFFECTS: ON while QUIET ON SILENT is muting the game (#212). */
-        const val MUTED_BY_PHONE = " (PHONE ON SILENT)"
+        val MUTED_BY_PHONE get() = Text["settings_muted_by_phone"]
         /** REDUCED MOTION while it is off here but the phone removes animations (#208): motion is reduced anyway. */
-        const val MOTION_BY_PHONE = "REDUCED MOTION: ON (PHONE SETTING)"
+        val MOTION_BY_PHONE get() = Text["settings_motion_by_phone"]
 
         /** REPLAY TUTORIAL once tapped (#153): the tutorial waits in Training, and a tap goes there; from a paused run, it just says so. */
-        const val TUTORIAL_ON = "TUTORIAL ON: GO TO TRAINING"
-        const val TUTORIAL_ON_LATER = "TUTORIAL ON: NEXT TIME IN TRAINING"
+        val TUTORIAL_ON get() = Text["settings_tutorial_on"]
+        val TUTORIAL_ON_LATER get() = Text["settings_tutorial_on_later"]
         /** On a value row's id: the tap was on its left half, a step down (#225). */
         const val STEP_DOWN = ":down"
 
@@ -1963,7 +1964,7 @@ class Menu(
          */
         fun eventCard(w: Float, h: Float): Button {
             val u = h / 100f
-            return Button("event", w - 30 * u, 27 * u, w - 4 * u, 56 * u, label = "EVENT")
+            return Button("event", w - 30 * u, 27 * u, w - 4 * u, 56 * u, label = Text["button_event"])
         }
 
         /** From a card's bottom to its PRACTICE button's top when IRON sits between (the target time is on the card, #153). */
@@ -1972,7 +1973,7 @@ class Menu(
         /** Between a world map's stage cards when they are narrower than 20 units (a 4:3 screen), in units. */
         const val NARROW_CARD_GAP = 1.5f
 
-        private fun onOff(b: Boolean) = if (b) "ON" else "OFF"
+        private fun onOff(b: Boolean) = Text[if (b) "on" else "off"]
 
         /** A value row: a tap on its right half steps [values] up, on its left half down, stopping at the ends (#225). */
         private fun <T> valueRow(id: String, tab: String, values: List<T>, get: (Settings) -> T, label: (Settings) -> String, set: Settings.(T) -> Settings) =
@@ -1980,45 +1981,45 @@ class Menu(
 
         /** Every setting that works so far. */
         val ROWS = listOf(
-            SettingRow("music", "audio", { "MUSIC: ${onOff(it.music)}" }) { it.copy(music = !it.music) },
-            valueRow("musicVolume", "audio", Settings.VOLUMES, { it.musicVolume }, { "MUSIC VOLUME: ${it.musicVolume}%" }) { copy(musicVolume = it) },
-            SettingRow("sfx", "audio", { "EFFECTS: ${onOff(it.sfx)}" }) { it.copy(sfx = !it.sfx) },
-            valueRow("sfxVolume", "audio", Settings.VOLUMES, { it.sfxVolume }, { "EFFECTS VOLUME: ${it.sfxVolume}%" }) { copy(sfxVolume = it) },
-            SettingRow("quietOnSilent", "audio", { "MUTE WHEN PHONE IS SILENT: ${onOff(it.quietOnSilent)}" }) { it.copy(quietOnSilent = !it.quietOnSilent) },
-            SettingRow("haptics", "feel", { "VIBRATION: ${onOff(it.haptics)}" }) { it.copy(haptics = !it.haptics) },
-            SettingRow("screenShake", "feel", { "SCREEN SHAKE: ${onOff(it.screenShake)}" }) { it.copy(screenShake = !it.screenShake) },
-            SettingRow("reducedMotion", "feel", { "REDUCED MOTION: ${onOff(it.reducedMotion)}" }) { it.copy(reducedMotion = !it.reducedMotion) },
+            SettingRow("music", "audio", { Text.format("settings_music", onOff(it.music)) }) { it.copy(music = !it.music) },
+            valueRow("musicVolume", "audio", Settings.VOLUMES, { it.musicVolume }, { Text.format("settings_music_volume", it.musicVolume) }) { copy(musicVolume = it) },
+            SettingRow("sfx", "audio", { Text.format("settings_sfx", onOff(it.sfx)) }) { it.copy(sfx = !it.sfx) },
+            valueRow("sfxVolume", "audio", Settings.VOLUMES, { it.sfxVolume }, { Text.format("settings_sfx_volume", it.sfxVolume) }) { copy(sfxVolume = it) },
+            SettingRow("quietOnSilent", "audio", { Text.format("settings_quiet_on_silent", onOff(it.quietOnSilent)) }) { it.copy(quietOnSilent = !it.quietOnSilent) },
+            SettingRow("haptics", "feel", { Text.format("settings_haptics", onOff(it.haptics)) }) { it.copy(haptics = !it.haptics) },
+            SettingRow("screenShake", "feel", { Text.format("settings_screen_shake", onOff(it.screenShake)) }) { it.copy(screenShake = !it.screenShake) },
+            SettingRow("reducedMotion", "feel", { Text.format("settings_reduced_motion", onOff(it.reducedMotion)) }) { it.copy(reducedMotion = !it.reducedMotion) },
             SettingRow("ghost", "feel", { Words.ghostSwitch(it.ghost) }) { it.copy(ghost = !it.ghost) },
-            SettingRow("eventDecor", "feel", { "EVENT DECORATIONS: ${onOff(it.eventDecor)}" }) { it.copy(eventDecor = !it.eventDecor) },
-            valueRow("gameSpeed", "assist", Settings.SPEEDS, { it.gameSpeed }, { "GAME SPEED: ${it.gameSpeed}%" }) { copy(gameSpeed = it) },
-            valueRow("extraHearts", "assist", Settings.EXTRA_HEARTS, { it.extraHearts }, { "EXTRA HEARTS: ${if (it.extraHearts == 0) "NONE" else "+" + it.extraHearts}" }) {
+            SettingRow("eventDecor", "feel", { Text.format("settings_event_decor", onOff(it.eventDecor)) }) { it.copy(eventDecor = !it.eventDecor) },
+            valueRow("gameSpeed", "assist", Settings.SPEEDS, { it.gameSpeed }, { Text.format("settings_game_speed", it.gameSpeed) }) { copy(gameSpeed = it) },
+            valueRow("extraHearts", "assist", Settings.EXTRA_HEARTS, { it.extraHearts }, { Text.format("settings_extra_hearts", if (it.extraHearts == 0) Text["settings_extra_hearts_none"] else "+" + it.extraHearts) }) {
                 copy(extraHearts = it)
             },
             // What assists cost (#185), as plain text (#200): two lines, so it is drawn by [Words.assistNote], not this label.
             SettingRow("assistNote", "assist", { Words.assistNote(it.assisted).joinToString(" ") }, info = true) { it },
-            SettingRow("leftHanded", "controls", { "THROW: SWIPE ${if (it.leftHanded) "LEFT" else "RIGHT"}" }) { it.copy(leftHanded = !it.leftHanded) },
-            valueRow("sensitivity", "controls", Sensitivity.entries, { it.sensitivity }, { "SWIPE SENSITIVITY: ${it.sensitivity.label.uppercase()}" }) {
+            SettingRow("leftHanded", "controls", { Text[if (it.leftHanded) "settings_throw_left" else "settings_throw_right"] }) { it.copy(leftHanded = !it.leftHanded) },
+            valueRow("sensitivity", "controls", Sensitivity.entries, { it.sensitivity }, { Text.format("settings_sensitivity", it.sensitivity.label.uppercase()) }) {
                 copy(sensitivity = it)
             },
             // Menu text size (#146): on CONTROLS, the one tab with room (FEEL and AUDIO hold five rows).
-            valueRow("textSize", "controls", TextSize.entries, { it.textSize }, { "TEXT SIZE: ${it.textSize.label.uppercase()}" }) {
+            valueRow("textSize", "controls", TextSize.entries, { it.textSize }, { Text.format("settings_text_size", it.textSize.label.uppercase()) }) {
                 copy(textSize = it)
             },
-            SettingRow("replayTutorial", "data", { if (it.tutorialDone) "REPLAY TUTORIAL" else TUTORIAL_ON }) {
+            SettingRow("replayTutorial", "data", { if (it.tutorialDone) Text["settings_replay_tutorial"] else TUTORIAL_ON }) {
                 it.copy(tutorialDone = false)
             },
-            SettingRow("reset", "data", { "RESET PROGRESS" }) { it },
+            SettingRow("reset", "data", { Text["settings_reset"] }) { it },
             // Full Flight: where it stands (a tap opens the grown-up check, then the paywall, when not
             // bought, #32), and restore (behind the check too).
             // Their labels and taps come from the menu and the activity, not from the settings.
-            SettingRow("fullFlight", "data", { "FULL FLIGHT" }) { it },
-            SettingRow("restore", "data", { "RESTORE PURCHASE" }) { it },
+            SettingRow("fullFlight", "data", { Text["settings_full_flight"] }) { it },
+            SettingRow("restore", "data", { Text["settings_restore"] }) { it },
             // Support Byrdman: opens the grown-up check, then the one screen the Supporter Pack is sold on (no price here).
-            SettingRow("support", "data", { "SUPPORT BYRDMAN" }) { it },
+            SettingRow("support", "data", { Text["settings_support"] }) { it },
             // About (#137, #138): the open-source licences (text in the game), and the privacy
             // policy (a web page: the grown-up check comes first). The data tab has no room left.
-            SettingRow("licences", "about", { "OPEN-SOURCE LICENCES" }) { it },
-            SettingRow("privacy", "about", { "PRIVACY POLICY" }) { it },
+            SettingRow("licences", "about", { Text["settings_licences"] }) { it },
+            SettingRow("privacy", "about", { Text["settings_privacy"] }) { it },
             // What the game keeps, in words a child can read, with no check (UK Children's code standard 4).
             SettingRow("privacyNote", "about", { PRIVACY_NOTE }, info = true) { it },
         )
@@ -2035,24 +2036,24 @@ class Menu(
         const val NOTE_PITCH = 4f
 
         /** A wrong answer to the check before Full Flight, Support or a restore, opened outside Settings: a toast (#32). */
-        const val GATE_WRONG = "That wasn't it. That part is for grown-ups."
+        val GATE_WRONG get() = Text["toast_gate_wrong"]
 
         /** Settings' RESTORE PURCHASE row after a wrong answer to the check it opened (#32); Full Flight's and Support's say [NOT_OPENED]. */
-        const val NOT_CHECKED = "NOT CHECKED: IT NEEDS A GROWN-UP"
+        val NOT_CHECKED get() = Text["settings_not_checked"]
 
         /** RESET PROGRESS's row after the grown-up check erased the save (#180), and after a wrong answer. */
-        const val ERASED = "PROGRESS ERASED"
-        const val NOT_ERASED = "NOT ERASED: IT NEEDS A GROWN-UP"
+        val ERASED get() = Text["settings_erased"]
+        val NOT_ERASED get() = Text["settings_not_erased"]
 
         /** PRIVACY POLICY's row after a wrong answer (#138), and when the phone has no browser (the address, as plain text). */
-        const val NOT_OPENED = "NOT OPENED: IT NEEDS A GROWN-UP"
-        val NO_BROWSER = "NO BROWSER. VISIT ${PrivacyLink.URL.removePrefix("https://")}"
+        val NOT_OPENED get() = Text["settings_not_opened"]
+        val NO_BROWSER get() = Text.format("settings_no_browser", PrivacyLink.URL.removePrefix("https://"))
 
         /**
          * ABOUT's privacy line (UK Children's code standard 4): what the game keeps, in words a child
          * can read, on screen with no grown-up check. The full policy is the gated link above it.
          */
-        const val PRIVACY_NOTE = "WE DON'T ASK WHO YOU ARE. YOUR GAME IS SAVED ON THIS PHONE."
+        val PRIVACY_NOTE get() = Text["settings_privacy_note"]
 
         /**
          * The shop's confirming tap counts only this many menu ticks (half a second; a little longer at a slower game speed) after the first,
@@ -2070,10 +2071,10 @@ class Menu(
          * The toast when the checks clear an owned Full Flight (#218): where the way back is. It names
          * no product (#32: a child may be the one who sees it); RESTORE asks a grown-up first.
          */
-        const val LAPSED = "The extra worlds weren't found on this account. A grown-up can RESTORE them in Settings."
+        val LAPSED get() = Text["toast_lapsed"]
 
         /** The Full Flight toasts kept out of runs. */
-        val PURCHASE_TOASTS = setOf(com.jaypetez.byrdman.billing.FullFlight.INFO.thanks, LAPSED)
+        val PURCHASE_TOASTS get() = setOf(com.jaypetez.byrdman.billing.FullFlight.INFO.thanks, LAPSED)
     }
 
     /**
