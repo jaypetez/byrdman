@@ -41,6 +41,9 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
+        # The app icon (#103): Byrdman/Assets.xcassets (in the Byrdman sources above) holds one
+        # 1024 px AppIcon, drawn by store/graphics/tools/render.sh; actool adds CFBundleIcons to Info.plist.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         COMPRESS_PNG_FILES: "NO"
         STRIP_PNG_TEXT: "NO"
         ENABLE_TESTABILITY: "YES"

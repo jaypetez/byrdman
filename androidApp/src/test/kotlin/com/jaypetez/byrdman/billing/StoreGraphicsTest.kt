@@ -43,6 +43,45 @@ class StoreGraphicsTest {
     }
 
     /**
+     * The iOS app icon (#103): one 1024 x 1024 image in the asset catalog, with no alpha channel at
+     * all (App Store Connect rejects one, even fully opaque), drawn by `render.sh` like icon-512.png.
+     */
+    @Test
+    fun `the iOS app icon is a 1024 square PNG with no alpha channel, on the launcher's sky`() {
+        val set = File(root, "iosApp/Byrdman/Assets.xcassets/AppIcon.appiconset")
+        val contents = File(set, "Contents.json").readText()
+        assertTrue("Contents.json names AppIcon-1024.png", contents.contains("\"filename\" : \"AppIcon-1024.png\""))
+        assertTrue("single-size 1024 icon", contents.contains("\"size\" : \"1024x1024\""))
+        assertTrue("one universal icon", contents.contains("\"idiom\" : \"universal\""))
+        assertTrue("for iOS", contents.contains("\"platform\" : \"ios\""))
+        val file = File(set, "AppIcon-1024.png")
+        assertTrue("missing $file", file.isFile)
+        // PNG colour type (byte 25 of the IHDR): 2 is truecolour RGB, no alpha; 6 would be RGBA.
+        assertEquals("PNG colour type", 2, file.readBytes()[25].toInt())
+        val img = ImageIO.read(file)
+        assertEquals(1024, img.width)
+        assertEquals(1024, img.height)
+        assertFalse("no alpha channel", img.colorModel.hasAlpha())
+        val sky = Regex("""<color name="byrdman_sky">#([0-9A-Fa-f]{6})</color>""")
+            .find(File(root, "androidApp/src/main/res/values/colors.xml").readText())!!.groupValues[1].toInt(16)
+        for ((x, y) in listOf(0 to 0, 1023 to 0, 0 to 1023, 1023 to 1023, 512 to 40)) {
+            assertEquals("($x, $y) is the launcher icon's background", sky, img.getRGB(x, y) and 0xFFFFFF)
+        }
+        // The same drawing as Play's icon: each 512 px pixel matches the average of the 2 x 2 block
+        // under it in the 1024 icon. The committed pair differs on 0 pixels; a moved pupil differs
+        // on about 690 and a missing beak on about 1490, so the limit of 100 catches a stale copy.
+        val play = ImageIO.read(File(dir, "icon-512.png"))
+        var differ = 0
+        for (y in 0 until 512) for (x in 0 until 512) {
+            val a = play.getRGB(x, y)
+            val block = listOf(img.getRGB(2 * x, 2 * y), img.getRGB(2 * x + 1, 2 * y), img.getRGB(2 * x, 2 * y + 1), img.getRGB(2 * x + 1, 2 * y + 1))
+            val d = listOf(16, 8, 0).maxOf { c -> Math.abs((a shr c and 0xFF) - block.sumOf { it shr c and 0xFF } / 4) }
+            if (d > 48) differ++
+        }
+        assertTrue("$differ of 262144 pixels differ from icon-512.png", differ <= 100)
+    }
+
+    /**
      * `icon-512.png` is drawn by hand in `StoreGraphics.icon` from the launcher foreground's paths. The
      * generator's own checks run only when someone runs `render.sh`, so an edit to Byrdman's face in
      * the XML would otherwise pass every gate and leave a Play icon that no longer matches the
