@@ -60,7 +60,7 @@ before relying on them.
 | Trader status | Trader | EU users see the trader name, address, phone and email in "About this app". |
 | Package name | `com.jaypetez.byrdman` | Set in `androidApp/build.gradle.kts`. **Permanent after the first upload.** |
 | Free or paid | **Free to try, plus a one-time "Full Flight" unlock ($4.99 US, Worlds 3-10 plus the ending; World 3's first stage is free, #277); no ads** (decided 2026-11-27 at $3.99; raised to $4.99 on 2026-12-01, #131, `research/LAUNCH.md` §1) | A free app can never become paid; a paid app can become free. Also a cosmetic Supporter Pack (off sale for launch, #132) and a Play Pass application. See `research/MONETIZATION.md`, batches 35–36 (#55, #56) and #57. |
-| Data safety | **"Does your app collect or share any of the required user data types?" No** (the owner's decision on 2026-12-04, entered in Play Console that day; it overrides the 2026-12-01 answer, Diagnostics collected by the Play Billing Library). Families commitment badge: Yes | Our own code collects and sends nothing (`NoNetworkTest`, `:androidApp:checkReleasePermissions`); the only upload is Google's own Play Billing Library diagnostics, sent to Google. The owner chose to treat that as Google's, not data the app collects. This is a judgment call against the earlier conservative reading: **revisit if Google answers #118** (or #127 shows the upload holds an identifier). See `research/DATA-SAFETY.md`. |
+| Data safety | **"Does your app collect or share any of the required user data types?" No** (the owner's decision on 2026-12-04, entered in Play Console that day; it overrides the 2026-12-01 answer, Diagnostics collected by the Play Billing Library). Families commitment badge: Yes | Our own code collects and sends nothing (`NoNetworkTest`, `:androidApp:checkReleasePermissions`); the only upload is Google's own Play Billing Library diagnostics, sent to Google. The owner chose to treat that as Google's, not data the app collects. This is a judgment call against the earlier conservative reading: **revisit if Google answers #118** (or private #127 shows the upload holds an identifier). **Trigger fired 2026-12-14 (#7); answer under owner review.** See `research/DATA-SAFETY.md`. |
 | Target audience | **Includes children under 13**: a mixed audience (decided 2026-11-27). Age groups: Ages 6–8, 9–12, 13–15, 16–17 (not 5 and under, per the kids-compliance pack; 18+ not declared: the owner's pick on 2026-11-30, revisited and entered in Play Console on 2026-12-04). The under-13 audience was decided 2026-11-27; the exact age groups were first recorded 2026-11-30 | Google Play's Families policy applies. See `research/MONETIZATION.md` and `research/PLAY-GAMES.md`. |
 
 ## Privacy: what's public
@@ -402,13 +402,14 @@ so only the product itself is new. **Owner step:**
 - Data safety form. **Entered 2026-12-04 as "No" to "collect or share any of the required user
   data types"** (the owner's decision that day; Decisions table; `research/DATA-SAFETY.md`),
   with the Families commitment badge: Yes. The bullets below are the 2026-12-01 answer it
-  replaced, kept for when the owner revisits it (if Google answers #118, or #127 finds an id):
+  replaced, kept for when the owner revisits it (if Google answers #118, or private #127 finds an
+  id). **Trigger fired 2026-12-14 (#7); answer under owner review.**
   - (2026-12-01, superseded) App info and performance → **Diagnostics**: collected by the Google Play Billing Library, not
     shared, required. Purposes: Analytics and App functionality. Encrypted in transit: **Yes**
     (the upload goes to an `https://` endpoint, checked 2026-12-01). Processed ephemerally:
     **No** (owner-confirmed 2026-12-01). Deletion requests: none, because we hold nothing.
   - "Not shared" treats the upload as a service-provider transfer, pending Google's answer on
-    #118. What the upload really contains is not captured yet (#127); the COPPA questions are
+    #118. What the upload contains was captured on 2026-12-14 (#7, was private #127); the COPPA questions are
     with the owner's own legal review (#128, 2026-12-01).
   - Every other data type: not collected. Purchases carry no account id (#123).
   - These answers rest on the release permissions and SDKs, which
@@ -440,7 +441,7 @@ move to the **Actioned** tab, and App access is called **Sign in details**. The 
 decisions are on #142 and in `research/LAUNCH.md` §1. Form labels change: if a question on screen
 doesn't match a row, stop and check, don't guess. The Done column has the date and, where it
 differs from the prepared answer, what was really entered. Before changing a Data safety answer,
-re-read `research/DATA-SAFETY.md`, #118 and #127.
+re-read `research/DATA-SAFETY.md`, #118 and #7 (was private #127).
 
 | Form | Question | Answer to enter | Why / source | Done |
 |---|---|---|---|---|
