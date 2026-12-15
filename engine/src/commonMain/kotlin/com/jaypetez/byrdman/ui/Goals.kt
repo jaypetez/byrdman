@@ -8,29 +8,37 @@ import com.jaypetez.byrdman.core.GameEvent
 import com.jaypetez.byrdman.core.Mode
 import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.core.Rng
+import com.jaypetez.byrdman.text.Text
 
 /** A lifetime number on the stats screen. [key] is its save key (after "s."): never change one. */
-enum class Stat(val key: String, val label: String) {
-    COINS_EARNED("earned", "Coins earned"),
-    RUNS("runs", "Runs started"),
-    STAGES("stages", "Stages cleared"),
-    JUMPS("jumps", "Jumps"),
-    DOUBLE_JUMPS("doubles", "Double jumps"),
-    SLIDES("slides", "Slides"),
-    THROWS("throws", "Seeds thrown"),
-    COINS("coins", "Coins collected"),
-    BIG_COINS("big", "Big coins"),
-    DEFEATS("defeats", "Critters defeated"),
-    BOSSES("bosses", "Bosses defeated"),
-    DEATHS("deaths", "Deaths"),
-    CHECKPOINTS("checkpoints", "Checkpoints"),
-    POWER_UPS("powerups", "Power-ups"),
-    DISTANCE("dist", "Distance run (m)"),
-    TICKS("ticks", "Time played"),
-    MISSIONS("missions", "Missions done"),
-    DAILIES("dailies", "Daily challenges"),
+enum class Stat(val key: String) {
+    COINS_EARNED("earned"),
+    RUNS("runs"),
+    STAGES("stages"),
+    JUMPS("jumps"),
+    DOUBLE_JUMPS("doubles"),
+    SLIDES("slides"),
+    THROWS("throws"),
+    COINS("coins"),
+    BIG_COINS("big"),
+    DEFEATS("defeats"),
+    BOSSES("bosses"),
+    DEATHS("deaths"),
+    CHECKPOINTS("checkpoints"),
+    POWER_UPS("powerups"),
+    DISTANCE("dist"),
+    TICKS("ticks"),
+    MISSIONS("missions"),
+    DAILIES("dailies"),
     /** Hidden feathers found (batch 27): counted when their run finishes, so only new ones count. */
-    FEATHERS("feathers", "Feathers found"),
+    FEATHERS("feathers"),
+    ;
+
+    /** Its text key (#17: the save key), built once: the stats screen reads [label] per row per frame. */
+    private val textKey = "stat_$key"
+
+    /** Its name on the stats screen. */
+    val label get() = Text[textKey]
 }
 
 /**
@@ -91,8 +99,20 @@ class MissionDef(val kind: MissionKind, val goal: Int, val reward: Int, private 
     val needsFullFlight get() = world > 0 && FullFlightRules.needsFullFlight(world)
 }
 
-/** A long-term badge. Its place in [Goals.ACHIEVEMENTS] is its save bit: only ever add at the end. */
-class AchievementDef(val id: String, val name: String, val text: String, val reward: Int)
+/**
+ * A long-term badge. Its place in [Goals.ACHIEVEMENTS] is its save bit: only ever add at the end.
+ * Its name and what earns it are text keys from its id (#17); a badge about a whole world names it,
+ * [world], in its text.
+ */
+class AchievementDef(val id: String, val reward: Int, val world: Int? = null) {
+    /** The id as a text key: `achievement_<id>_name` and `_text`, lower case. */
+    val textKey = "achievement_${id.lowercase()}"
+    // Built once, not per read: the Goals screen reads them each frame.
+    private val nameKey = "${textKey}_name"
+    private val textTextKey = "${textKey}_text"
+    val name get() = Text[nameKey]
+    val text get() = if (world == null) Text[textTextKey] else Text.format(textTextKey, Words.badgeWorld(world))
+}
 
 /**
  * A mission in one of the three slots, and how far along it is. [seq] names it: pool mission
@@ -504,8 +524,8 @@ class Goals(
     fun payDaily(coins: Int) {
         if (coins <= 0) return
         pay(coins)
-        lastRun.completed += "Daily reward (+$coins)"
-        toast("Daily reward  +$coins")
+        lastRun.completed += Text.format("run_daily_reward", coins)
+        toast(Text.format("toast_daily_reward", coins))
     }
 
     /**
@@ -519,8 +539,8 @@ class Goals(
         // Counted in the results' coins line, with a short note there ([RunReport.header]), so the
         // two goal lines below it stay free for the missions and badges this run finished.
         lastRun.banked += coins
-        lastRun.notes += if (first) "first clear bonus!" else "clear bonus"
-        toast(if (first) "First clear bonus  +$coins" else "Clear bonus  +$coins")
+        lastRun.notes += Text[if (first) "run_first_clear" else "run_clear"]
+        toast(Text.format(if (first) "toast_first_clear" else "toast_clear", coins))
     }
 
     /**
@@ -604,13 +624,13 @@ class Goals(
             for (m in done.missions) {
                 val text = m.text(m.goal)
                 pay(m.reward)
-                lastRun.completed += "${key.event.title}: $text (+${m.reward})"
-                toast("${key.event.title} mission: $text  +${m.reward}")
+                lastRun.completed += Text.format("run_event_mission", key.event.title, text, m.reward)
+                toast(Text.format("toast_event_mission", key.event.title, text, m.reward))
             }
             done.hat?.let { id ->
                 val name = com.jaypetez.byrdman.art.Cosmetics.hat(id)?.name ?: id
-                lastRun.completed += "Event hat earned: $name"
-                toast("Event hat earned: $name")
+                lastRun.completed += Text.format("run_event_hat", name)
+                toast(Text.format("toast_event_hat", name))
             }
             eventSaveDue = true
         }
@@ -650,8 +670,8 @@ class Goals(
             any = true
             pay(m.reward)
             add(Stat.MISSIONS)
-            lastRun.completed += "Mission: ${m.text} (+${m.reward})"
-            toast("Mission done: ${m.text}  +${m.reward}")
+            lastRun.completed += Text.format("run_mission", m.text, m.reward)
+            toast(Text.format("toast_mission", m.text, m.reward))
             _missions[i] = ActiveMission(takeSeq(), 0)
             handedOutIn[i] = game to game.runIndex
         }
@@ -858,8 +878,8 @@ class Goals(
             if (!earned) continue
             achievements = achievements or (1L shl i)
             pay(a.reward)
-            lastRun.completed += "Achievement: ${a.name} (+${a.reward})"
-            toast("Achievement: ${a.name}  +${a.reward}")
+            lastRun.completed += Text.format("run_achievement", a.name, a.reward)
+            toast(Text.format("toast_achievement", a.name, a.reward))
             any = true
         }
         return any
@@ -1149,55 +1169,55 @@ class Goals(
         const val MAX_TOASTS = 6
 
         val ACHIEVEMENTS = listOf(
-            AchievementDef("first", "First Flight", "Finish a stage", 20),
-            AchievementDef("training3", "Top of the Class", "3 stars on all of ${Words.badgeWorld(0)}", 50),
-            AchievementDef("meadow3", "Meadow Master", "3 stars on all of ${Words.badgeWorld(1)}", 100),
-            AchievementDef("forest3", "Woods Master", "3 stars on all of ${Words.badgeWorld(2)}", 150),
-            AchievementDef("crow", "Crow Tamer", "Beat the Giant Crow", 50),
-            AchievementDef("owl", "Owl Outwitted", "Beat the Great Owl", 80),
-            AchievementDef("bossFlawless", "Untouchable", "Finish a boss stage without damage, no assists", 100),
-            AchievementDef("coins1000", "Nest Egg", "Earn 1000 coins", 50),
-            AchievementDef("jumps500", "Bouncy", "Jump 500 times", 30),
-            AchievementDef("endless2000", "Long Haul", "Score 2000 in one Endless run, no assists", 100),
-            AchievementDef("defeats100", "Pest Control", "Defeat 100 critters", 60),
-            AchievementDef("throws200", "Seed Slinger", "Throw 200 seeds", 30),
-            AchievementDef("missions10", "Busy Bird", "Complete 10 missions", 50),
-            AchievementDef("distance10k", "Marathon", "Run 10000 m", 50),
-            AchievementDef("stars30", "Star Collector", "Earn 30 stars", 60),
-            AchievementDef("allBig", "Treasure Hunter", "Every big coin in a stage", 30),
+            AchievementDef("first", 20),
+            AchievementDef("training3", 50, world = 0),
+            AchievementDef("meadow3", 100, world = 1),
+            AchievementDef("forest3", 150, world = 2),
+            AchievementDef("crow", 50),
+            AchievementDef("owl", 80),
+            AchievementDef("bossFlawless", 100),
+            AchievementDef("coins1000", 50),
+            AchievementDef("jumps500", 30),
+            AchievementDef("endless2000", 100),
+            AchievementDef("defeats100", 60),
+            AchievementDef("throws200", 30),
+            AchievementDef("missions10", 50),
+            AchievementDef("distance10k", 50),
+            AchievementDef("stars30", 60),
+            AchievementDef("allBig", 30),
             // World 3 badges go last: a badge is a save bit, so earlier badges keep their bits.
-            AchievementDef("peak3", "Peak Master", "3 stars on all of ${Words.badgeWorld(3)}", 200),
-            AchievementDef("hawk", "Hawk Hunter", "Beat the Snow Hawk", 100),
+            AchievementDef("peak3", 200, world = 3),
+            AchievementDef("hawk", 100),
             // Batch 16: Iron and time stars.
-            AchievementDef("iron", "Iron Will", "Clear any stage in Iron, no assists", 100),
-            AchievementDef("time10", "Speedster", "Earn 10 time stars", 100),
+            AchievementDef("iron", 100),
+            AchievementDef("time10", 100),
             // Batch 23: World 4, appended so every earlier badge keeps its bit.
-            AchievementDef("dune4", "Dune Master", "3 stars on all of ${Words.badgeWorld(4)}", 250),
-            AchievementDef("vulture", "Vulture Vanquisher", "Beat the Vulture", 120),
+            AchievementDef("dune4", 250, world = 4),
+            AchievementDef("vulture", 120),
             // Batch 24: World 5, appended so every earlier badge keeps its bit.
-            AchievementDef("volcano5", "Fire Walker", "3 stars on all of ${Words.badgeWorld(5)}", 250),
-            AchievementDef("phoenix", "Phoenix Feather", "Beat the Phoenix", 120),
+            AchievementDef("volcano5", 250, world = 5),
+            AchievementDef("phoenix", 120),
             // Batch 25: World 6, appended so every earlier badge keeps its bit (24 and 25).
-            AchievementDef("sky6", "Cloud Walker", "3 stars on all of ${Words.badgeWorld(6)}", 250),
-            AchievementDef("eagle", "Storm Chaser", "Beat the Thunder Hawk", 120),
+            AchievementDef("sky6", 250, world = 6),
+            AchievementDef("eagle", 120),
             // Batch 26: World 7, the night city, the last world.
-            AchievementDef("night7", "Rooftop Runner", "3 stars on all of ${Words.badgeWorld(7)}", 300),
-            AchievementDef("bat", "Belfry Hero", "Beat the Giant Bat", 150),
+            AchievementDef("night7", 300, world = 7),
+            AchievementDef("bat", 150),
             // Batch 27: hidden feathers, appended so every earlier badge keeps its bit (28 to 30).
-            AchievementDef("feather1", "Feather Finder", "Find every Sky feather in a stage", 40),
-            AchievementDef("feather3", "Rare Plumage", "Find every Violet feather in a stage", 100),
-            AchievementDef("featherWorld", "Fully Fledged", "Find every Sky, Rose and Violet feather in a whole world", 300),
+            AchievementDef("feather1", 40),
+            AchievementDef("feather3", 100),
+            AchievementDef("featherWorld", 300),
             // Batch 37: World 8, the coral reef, appended so every earlier badge keeps its bit (31 and 32).
-            AchievementDef("reef8", "Reef Diver", "3 stars on all of ${Words.badgeWorld(8)}", 300),
-            AchievementDef("crab", "Shell Shocker", "Beat the Giant Crab", 160),
+            AchievementDef("reef8", 300, world = 8),
+            AchievementDef("crab", 160),
             // Batch 38: World 9, the Moon, appended so every earlier badge keeps its bit (33 and 34).
-            AchievementDef("moon9", "Moonwalker", "3 stars on all of ${Words.badgeWorld(9)}", 300),
-            AchievementDef("ufo", "Close Encounter", "Beat the Giant UFO", 170),
+            AchievementDef("moon9", 300, world = 9),
+            AchievementDef("ufo", 170),
             // Batch 39: World 10, the Clockwork Tower, appended so every earlier badge keeps its bit (35 and 36).
-            AchievementDef("clock10", "Clockwork Climber", "3 stars on all of ${Words.badgeWorld(10)}", 300),
-            AchievementDef("crowking", "Crow King Toppled", "Beat the Mecha Crow King", 200),
+            AchievementDef("clock10", 300, world = 10),
+            AchievementDef("crowking", 200),
             // Batch 40: the true ending, appended so every earlier badge keeps its bit (37).
-            AchievementDef("golden", "Golden Byrd", "Reach the ending and earn the gold Byrdman", 50),
+            AchievementDef("golden", 50),
         )
 
     }
