@@ -23,6 +23,7 @@ import com.jaypetez.byrdman.host.HostSetup
 import com.jaypetez.byrdman.host.KeyValueText
 import com.jaypetez.byrdman.ui.Button
 import com.jaypetez.byrdman.ui.Licences
+import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.Viewport
 import kotlinx.cinterop.CPointer
@@ -118,8 +119,12 @@ class IosGame(private val clock: BootClock, store: Store?) {
             HostSaves(DefaultsKeyValue(), BackupExcludedFiles.open(GATE_FILE), unlock) { clock.nanos() / 1_000_000L },
             nanoTime = { clock.nanos() },
             licences = { IosImages.text(Licences.ASSET) },
+            gateQuestions = ParentGate.IOS_QUESTIONS,
         )
-        host.onLink = { url -> NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null) } }
+        // Nothing opened it (Screen Time blocks Safari, #100): the row shows the address to type, as on
+        // Android. UIKit calls the completion handler on the main queue, the game's thread.
+        // (One line: IosNoNetworkTest allows this link out by its text.)
+        host.onLink = { url -> NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>()) { opened: Boolean -> if (!opened) host.menu.linkFailed() } } ?: host.menu.linkFailed() }
         billing = store?.let { HostBilling(it, unlock, host) }
         billing?.start()
     }
