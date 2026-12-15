@@ -40,7 +40,11 @@ final class TeardownTests: XCTestCase {
         XCTAssertEqual(store.ends, 0)
         XCTAssertEqual(game?.holdsDrawPlatform, true)
 
-        autoreleasepool { old?.disconnected() }
+        autoreleasepool {
+            XCTAssertNotNil(old?.audio)
+            old?.disconnected()
+            if let old { XCTAssertNil(old.audio, "its sound stops at once, not when the controller goes") }
+        }
         let deadline = Date().addingTimeInterval(5)
         while old != nil && Date() < deadline {
             autoreleasepool { runMainLoop(0.05) }

@@ -389,6 +389,8 @@ final class GameViewController: UIViewController {
         link?.invalidate()
         link = nil
         controllers = nil
+        audio?.suspend()
+        audio = nil
         store?.end()
         game.tearDown()
         // Nobody is playing: the screen may sleep (#98). A new scene's first frame sets its own.
