@@ -274,6 +274,7 @@ final class GameViewController: UIViewController {
         for p in presses {
             let usage = Int32(truncatingIfNeeded: p.key?.keyCode.rawValue ?? 0)
             guard p.key != nil, game.isGameKey(usage: usage) else {
+                if p.key != nil { game.noteInput() } // it still keeps the screen on (#98)
                 rest.insert(p)
                 continue
             }

@@ -229,6 +229,14 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         inputSeen = true
     }
 
+    /**
+     * A stick at ([x], [y]), one the game has no use for too: input once it is past the press point. A worn
+     * stick reports small moves for ever with nobody there.
+     */
+    fun noteStick(x: Float, y: Float) {
+        if (abs(x) > KeyInput.STICK_PRESS || abs(y) > KeyInput.STICK_PRESS) noteInput()
+    }
+
     private var outfitKept = false
     private val barPaint = Paint()
     private val edgePaint = Paint()
@@ -697,8 +705,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
 
     /** Controller [slot]'s left stick is at ([x], [y]), y up. */
     fun controllerStick(slot: Int, x: Float, y: Float) {
-        // Past the press point only: a worn stick reports small moves for ever with nobody there.
-        if (abs(x) > KeyInput.STICK_PRESS || abs(y) > KeyInput.STICK_PRESS) noteInput()
+        noteStick(x, y)
         if (x > KeyInput.STICK_PRESS || y > KeyInput.STICK_PRESS || -y > KeyInput.STICK_PRESS) touchButtonsHidden = true
         keys.stick(stickSource(slot), x, y)
     }

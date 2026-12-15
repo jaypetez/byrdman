@@ -63,6 +63,7 @@ class GameHostKeepAwakeTest {
             "a stick pushed up" to { it.controllerStick(0, 0f, 1f) },
             "a stick pushed left" to { it.controllerStick(0, -1f, 0f) },
             "a key the game doesn't use" to { it.noteInput() },
+            "the right stick pushed down" to { it.noteStick(0f, -1f) },
             "coming back to the app" to { it.becameActive() },
         )
         for ((what, act) in inputs) {
@@ -81,6 +82,7 @@ class GameHostKeepAwakeTest {
     fun aRestingStickDoesNotKeepItOn() {
         val h = asleep()
         h.controllerStick(0, 0.05f, -0.05f)
+        h.noteStick(-0.05f, 0.05f)
         wait(h, 1)
         assertFalse(h.keepAwake, "a worn stick's drift isn't a player")
     }

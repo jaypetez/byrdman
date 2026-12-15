@@ -137,6 +137,12 @@ class IosGame(private val clock: BootClock, store: Store?) {
     /** The scene is in front again: the screen is kept on from now ([GameHost.becameActive]). */
     fun becameActive() = host.becameActive()
 
+    /** A key or button the game has no use for: it only keeps the screen on ([GameHost.noteInput]). */
+    fun noteInput() = host.noteInput()
+
+    /** A stick the game has no use for, the same ([GameHost.noteStick]). */
+    fun noteStick(x: Float, y: Float) = host.noteStick(x, y)
+
     /** Whether the app should keep the screen on ([GameHost.keepAwake]); read after each [step]. */
     val keepAwake: Boolean get() = host.keepAwake
 
