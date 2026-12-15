@@ -11,7 +11,7 @@ The source code in this repository, including the pixel art drawn in code (`engi
 The GPL covers copyright in the code. It grants no rights to the following, which remain all rights reserved:
 
 - the name **"Byrdman"** used as the name of a game, an app or a store listing;
-- the logo, the launcher icon (`androidApp/src/main/res/drawable/ic_launcher_*.xml`), the iOS app icon (`iosApp/Byrdman/Assets.xcassets/AppIcon.appiconset/`) and the store graphics and screenshots (`store/graphics/`, `store/screenshots/`).
+- the logo, the launcher icon (`androidApp/src/main/res/drawable/ic_launcher_*.xml`), the iOS app icon (`iosApp/Byrdman/Assets.xcassets/AppIcon.appiconset/`), the launcher icon's picture on the iOS launch screen (`iosApp/Byrdman/Assets.xcassets/LaunchIcon.imageset/`) and the store graphics and screenshots (`store/graphics/`, `store/screenshots/`).
 
 A fork may use, change and share the code under the GPL, but it must ship under a different name and icon and must not suggest that it is the official Byrdman game.
 
