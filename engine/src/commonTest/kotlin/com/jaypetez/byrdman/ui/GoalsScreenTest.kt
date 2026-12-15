@@ -1,6 +1,7 @@
 package com.jaypetez.byrdman.ui
 
 import com.jaypetez.byrdman.core.Content
+import com.jaypetez.byrdman.draw.Paint
 import com.jaypetez.byrdman.testing.assertEquals
 import com.jaypetez.byrdman.testing.assertFalse
 import com.jaypetez.byrdman.testing.assertTrue
@@ -221,6 +222,61 @@ class GoalsScreenTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `on every event's first day a title toast covers no button nor the wallet - issue 106`() {
+        // The event card (right edge, 27u to 56u) leaves a phone-sized title no free full-width row:
+        // the toast once fell back to 88u, over the wallet. Pinned to each event's first day.
+        val days = SeasonEvent.entries.map { e -> LocalDate(2027, e.start.month, e.start.day) }
+        val failures = ArrayList<String>()
+        for (day in days) {
+            assertTrue("$day starts an event", Events.at(day) != null)
+            for ((w, h) in sizes) {
+                val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), clock = { day })
+                assertTrue("$day: the event card is on the title", m.layout(w, h).any { it.id == "event" })
+                val avoids = GoalsLayout.toastAvoids(m, w, h)
+                for (toastW in listOf(40 * h / 100, w / 2, w)) {
+                    val t = GoalsLayout.toastBox(avoids, w, h, toastW, playing = false)
+                    if (!(t.top >= 0 && t.bottom <= h && t.left >= 0 && t.right <= w)) failures += "$day title ${w}x$h: off screen (toast $toastW)"
+                    for (b in avoids) {
+                        if (t.left < b.right && b.left < t.right && t.top < b.bottom && b.top < t.bottom) failures += "$day title ${w}x$h: covers ${b.id} (toast $toastW)"
+                    }
+                }
+            }
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun `a narrowed title toast still holds its whole line - issue 106`() {
+        // As the renderer draws it: asked at 3.6u, the box as wide as the line plus 6u, at most w - 8u,
+        // then the text fitted to the box it got. Long lines, so the event-day toast is narrowed;
+        // a line too long for every gap keeps its full-width spot: the box is never narrower than
+        // the line at the font's smallest step. Three lines in one is too long even for full width
+        // at some sizes: only that the box doesn't narrow past it is checked.
+        val event = "Byrdman's Birthday mission: Double jump 40 times  +30"
+        val messages = listOf(event, "$event  -  $event", "$event  -  $event  -  $event")
+        val day = LocalDate(2027, 12, 15)
+        var narrowed = 0
+        for ((w, h) in sizes) for (message in messages) {
+            val u = h / 100
+            val m = Menu(Content.default, Progress(mapOf("0-1" to 1)), clock = { day })
+            val paint = Paint().apply { isFakeBoldText = true; textSize = 3.6f * u }
+            val asked = paint.textSize
+            val measured = paint.measureText(message)
+            val toastW = minOf(measured + 6 * u, w - 8 * u)
+            val minW = GoalsLayout.toastMinWidth(asked, measured, u)
+            val t = GoalsLayout.toastBox(GoalsLayout.toastAvoids(m, w, h), w, h, toastW, playing = false, minW)
+            val boxW = t.right - t.left
+            if (boxW < toastW) narrowed++
+            assertTrue("${w}x$h: a $boxW-wide toast is narrower than its line needs: $minW", boxW >= minOf(minW, toastW) - 0.01f)
+            if (minW > w - 8 * u) continue
+            paint.textSize = GoalsLayout.toastTextSize(asked, measured, t, u)
+            val drawn = paint.measureText(message)
+            assertTrue("${w}x$h: a $drawn-wide line in a $boxW-wide toast", drawn <= boxW - 6 * u)
+        }
+        assertTrue("some toasts are narrowed", narrowed > 0)
     }
 
     @Test
