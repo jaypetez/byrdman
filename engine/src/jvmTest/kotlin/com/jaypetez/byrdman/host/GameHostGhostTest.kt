@@ -121,7 +121,9 @@ class GameHostGhostTest {
         val h = host()
         h.autopilotEnabled = true
         h.startStage("1-1")
-        while (h.game.phase != Phase.FINISHED) h.step(1)
+        var ticks = 0
+        while (h.game.phase != Phase.FINISHED && ticks++ < 60 * 60 * 5) h.step(1)
+        assertEquals(Phase.FINISHED, h.game.phase, "the stage was finished")
         assertEquals(emptySet(), dir.files.keys)
     }
 

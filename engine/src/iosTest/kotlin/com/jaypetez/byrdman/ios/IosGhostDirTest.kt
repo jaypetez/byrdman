@@ -1,6 +1,12 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
 package com.jaypetez.byrdman.ios
 
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.stringWithContentsOfFile
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -37,6 +43,15 @@ class IosGhostDirTest {
         dir.write("daily-20261203", "again") // the oldest becomes the newest
         val newestFirst = IosGhostDir(path).saved().sortedByDescending { (_, at) -> at }.map { (key, _) -> key }
         assertEquals(listOf("daily-20261203", "daily-20261202", "daily-20261201", "1-2.hopper"), newestFirst)
+    }
+
+    @Test
+    fun aDeletedGhostLeavesTheListOfTheirOrderToo() {
+        for (key in listOf("daily-20261201", "1-1", "daily-20261202")) dir.write(key, key)
+        dir.delete("daily-20261201")
+        dir.delete("never-saved")
+        val list = NSString.stringWithContentsOfFile("$path/order", NSUTF8StringEncoding, null)
+        assertEquals(listOf("1-1", "daily-20261202"), list?.lines())
     }
 
     @Test

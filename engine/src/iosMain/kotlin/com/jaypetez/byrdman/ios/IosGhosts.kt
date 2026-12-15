@@ -46,16 +46,21 @@ internal class IosGhostDir(private val dir: String) : GhostDir {
     override fun write(key: String, text: String): Boolean {
         files.createDirectoryAtPath(dir, withIntermediateDirectories = true, attributes = null, error = null)
         if (!put(file(key), text)) return false
-        put("$dir/$ORDER", (order().filter { it != key } + key).joinToString("\n"))
+        putOrder(order().filter { it != key } + key)
         return true
     }
 
     override fun delete(key: String) {
         files.removeItemAtPath(file(key), error = null)
+        // Not left in the list: each day's ghost has a key of its own, and they would pile up.
+        val order = order()
+        if (key in order) putOrder(order - key)
     }
 
     /** The keys saved, oldest first. */
     private fun order(): List<String> = text("$dir/$ORDER")?.lines()?.filter { it.isNotEmpty() } ?: emptyList()
+
+    private fun putOrder(keys: List<String>) = put("$dir/$ORDER", keys.joinToString("\n"))
 
     /** A key's place in the order stands for when it was saved (-1, the oldest, for one not listed). */
     override fun saved(): List<Pair<String, Long>> {

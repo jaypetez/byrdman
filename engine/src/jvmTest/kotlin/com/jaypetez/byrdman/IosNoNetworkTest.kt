@@ -15,6 +15,7 @@ import kotlin.test.Test
  * out (the privacy policy, past the grown-up check) and the frame-time readout that only Debug and CI
  * timing builds have (`TEST_HOOKS`), printed to the simulator's console for `frame-times.sh`.
  * Android's sources have `NoNetworkTest`; this is the same rule for the iOS ones.
+ * It also keeps the privacy manifest true: no file's dates and no disk space are read.
  */
 class IosNoNetworkTest {
     private val rules = listOf(
@@ -28,6 +29,8 @@ class IosNoNetworkTest {
         "a link out" to Regex("""\bopenURL\b|(?<!Files)\.open\((?!\s*name\s*:)"""),
         "logging" to Regex("""\b(os_log|NSLog|OSLog|Logger\()"""),
         "printing" to Regex("""\b(print|println|debugPrint|dump)\("""),
+        // Required-reason APIs that PrivacyInfo.xcprivacy says the app doesn't use (#110).
+        "a file's dates or the disk's space" to Regex("""\b(attributesOf(Item|FileSystem)\w*|NSFile(Creation|Modification)Date|file(Creation|Modification)Date|(content)?[mM]odificationDate\w*|creationDate\w*|NSURL(Creation|ContentModification)DateKey|NSURLVolume\w*Capacity\w*|volume(Available|Total)Capacity\w*|NSFileSystem(Free)?Size|system(Free)?Size)\b|\b([fl]?stat|fstatat|f?statv?fs|f?getattrlist\w*)\("""),
     )
 
     /** A web address, looked for in string contents too (where one would be). */
@@ -66,7 +69,7 @@ class IosNoNetworkTest {
     @Test
     fun `the iOS sources send nothing of ours and log nothing`() {
         val found = sources().flatMap { f -> offending(f.readText()).map { "${f.name}: $it" } }
-        assertEquals("iOS code that could send or log something", emptyList<String>(), found)
+        assertEquals("iOS code that could send or log something, or that the privacy manifest leaves out", emptyList<String>(), found)
     }
 
     @Test
@@ -105,6 +108,12 @@ class IosNoNetworkTest {
         assertEquals(1, offending("print(\"bought\")").size)
         assertEquals(1, offending("debugPrint(purchase)").size)
         assertEquals(1, offending("dump(transaction)").size)
+        assertEquals(1, offending("val a = files.attributesOfItemAtPath(path, error = null)").size)
+        assertEquals(1, offending("let d = try url.resourceValues(forKeys: [.contentModificationDateKey])").size)
+        assertEquals(1, offending("val at = a?.get(NSFileModificationDate)").size)
+        assertEquals(1, offending("let free = v.volumeAvailableCapacity").size)
+        assertEquals(1, offending("stat(path, &info)").size)
+        assertEquals("the folder's names", 0, offending("files.contentsOfDirectoryAtPath(dir, error = null)").size)
         assertEquals(0, offending("/// No appAccountToken is sent (#123).").size)
         assertEquals(0, offending("// URLSession is never used").size)
         val link = allowed[0] + "it, options = emptyMap<Any?, Any>()) { opened: Boolean -> if (!opened) host.menu.linkFailed() } } ?: host.menu.linkFailed() }"
