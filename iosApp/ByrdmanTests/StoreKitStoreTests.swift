@@ -112,13 +112,27 @@ final class StoreKitStoreTests: XCTestCase {
         return ff
     }
 
-    /// Waits (up to 10 s) until [condition] holds, or fails naming [what].
-    private func eventually(_ what: String, _ condition: () async -> Bool) async throws {
-        for _ in 0..<200 {
+    /// Waits (up to [seconds], 10 s by default) until [condition] holds, or fails naming [what].
+    private func eventually(_ what: String, seconds: Int = 10, _ condition: () async -> Bool) async throws {
+        for _ in 0..<(seconds * 20) {
             if await condition() { return }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
-        XCTFail("timed out waiting for \(what)")
+        XCTFail("timed out waiting for \(what) (\(seconds) s)")
+    }
+
+    /// The wait for a test's setup purchase (#104). On a slow CI simulator StoreKitTest's purchase has
+    /// taken well over 10 s, which failed refund tests in their setup, not in what they check. Setup
+    /// gets this longer wait; the behaviour under test keeps `eventually`'s 10 s.
+    private static let setupSeconds = 90
+
+    /// Like [eventually], for a setup step: the longer wait, and how long it took is printed so a slow
+    /// runner shows in the log as slow.
+    private func setUpUntil(_ what: String, _ condition: () async -> Bool) async throws {
+        let start = Date()
+        try await eventually(what, seconds: StoreKitStoreTests.setupSeconds, condition)
+        let took = Date().timeIntervalSince(start)
+        if took > 5 { print("** setup: \(what) took \(Int(took)) s (slow StoreKitTest, #104) **") }
     }
 
     private func pause() async throws {
@@ -128,7 +142,7 @@ final class StoreKitStoreTests: XCTestCase {
     /// Launch, the price loaded (as the paywall asks for it), then BUY.
     private func buy(_ ff: FullFlight) async throws {
         ff.refresh()
-        try await eventually("the price") { ff.price != nil }
+        try await setUpUntil("the price") { ff.price != nil }
         XCTAssertTrue(ff.buy(), "the purchase sheet opens")
     }
 
@@ -136,7 +150,7 @@ final class StoreKitStoreTests: XCTestCase {
         let saved = IosFiles.shared.memory()
         let ff = fullFlight(makeStore(), saved)
         try await buy(ff)
-        try await eventually("owned") { ff.state.name == "OWNED" }
+        try await setUpUntil("owned") { ff.state.name == "OWNED" }
         return (ff, saved)
     }
 
@@ -168,7 +182,7 @@ final class StoreKitStoreTests: XCTestCase {
         let products = try await StoreKit.Product.products(for: [StoreKitStoreTests.id])
         let product = try XCTUnwrap(products.first)
         XCTAssertEqual(ff.price, product.displayPrice, "the price shown is the one StoreKit gives")
-        try await eventually("owned") { ff.state.name == "OWNED" }
+        try await eventually("owned", seconds: StoreKitStoreTests.setupSeconds) { ff.state.name == "OWNED" }
         XCTAssertTrue(ff.unlocked)
         XCTAssertEqual(ff.note, "Thank you! Full Flight is unlocked.")
         try await eventually("the transaction finished") { await self.unfinishedCount() == 0 }
