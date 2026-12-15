@@ -56,6 +56,7 @@ final class ControllerTests: XCTestCase {
 
     func testAPadPlaysAndItsDisconnectPausesTheRun() throws {
         let controllers = Controllers(game: game)
+        defer { withExtendedLifetime(controllers) {} } // the pad holds it weakly (#92)
         game.startStage(id: "1-1", toBoss: false)
         frames(5)
         let firstPad = GCController.withExtendedGamepad()

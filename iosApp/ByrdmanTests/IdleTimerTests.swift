@@ -55,6 +55,7 @@ final class IdleTimerTests: XCTestCase {
     func testAPadsUnusedButtonAndStickKeepTheScreenOn() throws {
         let game = IosGame(clock: MachClock(), store: nil)
         let controllers = Controllers(game: game)
+        defer { withExtendedLifetime(controllers) {} } // the pad holds it weakly (#92)
         let pad = GCController.withExtendedGamepad()
         controllers.connect(pad)
         let gp = try XCTUnwrap(pad.extendedGamepad)
