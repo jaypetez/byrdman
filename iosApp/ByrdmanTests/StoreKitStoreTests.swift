@@ -31,7 +31,10 @@ final class StoreKitStoreTests: XCTestCase {
         stores = []
         if let session {
             try? await session.setSimulatedError(nil, forAPI: StoreKitPurchaseAPI())
+            let start = Date()
             if let left = await leftovers() { print("** \(name) left in StoreKit: \(left) **") }
+            let took = Date().timeIntervalSince(start)
+            if took > 3 { print("** tearDown: reading StoreKit's leftovers took \(Int(took)) s (#104) **") }
             session.clearTransactions()
             session.resetToDefaultState()
         }
@@ -73,15 +76,22 @@ final class StoreKitStoreTests: XCTestCase {
     /// A purchase that lands after the clear (an Ask to Buy approved late) is cleared again here.
     /// Empty must be read twice in a row, 0.5 s apart: one empty read can be a moment before a late
     /// purchase (or the rest of a half-applied clear) shows up.
+    /// The 30 s budget is wall time, not a count of polls (#104): on a stalled simulator each poll ran long.
     private func clearStoreKit() async throws {
+        let start = Date()
+        let end = start.addingTimeInterval(30)
         session.clearTransactions()
         var last: String?
         var emptyReads = 0
-        for poll in 0..<60 {
+        var polls = 0
+        while Date() < end {
+            defer { polls += 1 }
             guard let left = await leftovers() else {
                 emptyReads += 1
                 if emptyReads >= 2 {
-                    if let last { print("** StoreKit showed an earlier test's transactions (\(last)) for \((poll - 1) * 500) ms after clearTransactions() **") }
+                    let took = Int(Date().timeIntervalSince(start) * 1000)
+                    if let last { print("** StoreKit showed an earlier test's transactions (\(last)) for \(took) ms after clearTransactions() **") }
+                    else if took > 3000 { print("** setUp: clearing StoreKit took \(took) ms (#104) **") }
                     return
                 }
                 try await Task.sleep(nanoseconds: 500_000_000)
@@ -89,7 +99,7 @@ final class StoreKitStoreTests: XCTestCase {
             }
             emptyReads = 0
             last = left
-            if poll % 4 == 3 { session.clearTransactions() }
+            if polls % 4 == 3 { session.clearTransactions() }
             try await Task.sleep(nanoseconds: 500_000_000)
         }
         throw Leftovers(description: "StoreKit still holds an earlier test's transactions 30 s after clearTransactions(): \(last ?? "?")")
@@ -112,27 +122,44 @@ final class StoreKitStoreTests: XCTestCase {
         return ff
     }
 
-    /// Waits (up to [seconds], 10 s by default) until [condition] holds, or fails naming [what].
-    private func eventually(_ what: String, seconds: Int = 10, _ condition: () async -> Bool) async throws {
-        for _ in 0..<(seconds * 20) {
-            if await condition() { return }
+    /// Polls [condition] every 50 ms until it holds or [seconds] of wall time have passed, and says
+    /// whether it held. Wall time, not a count of polls (#104): on a stalled CI simulator each poll ran
+    /// long, and a "10 s" wait took about 140 s.
+    private func poll(seconds: Int, _ condition: () async -> Bool) async throws -> Bool {
+        let end = Date().addingTimeInterval(TimeInterval(seconds))
+        while Date() < end {
+            if await condition() { return true }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
-        XCTFail("timed out waiting for \(what) (\(seconds) s)")
+        return await condition()
     }
 
-    /// The wait for a test's setup purchase (#104). On a slow CI simulator StoreKitTest's purchase has
-    /// taken well over 10 s, which failed refund tests in their setup, not in what they check. Setup
-    /// gets this longer wait; the behaviour under test keeps `eventually`'s 10 s.
-    private static let setupSeconds = 90
+    /// Waits (up to 10 s of wall time) until [condition] holds, or fails naming [what].
+    private func eventually(_ what: String, _ condition: () async -> Bool) async throws {
+        if try await poll(seconds: 10, condition) { return }
+        XCTFail("timed out waiting for \(what)")
+    }
 
-    /// Like [eventually], for a setup step: the longer wait, and how long it took is printed so a slow
-    /// runner shows in the log as slow.
-    private func setUpUntil(_ what: String, _ condition: () async -> Bool) async throws {
+    /// How long a setup step waits before its fallback, and again after it (#104).
+    private static let setupSeconds = 30
+
+    /// A wait for a setup step, or for a StoreKit round trip whose speed isn't what the test checks (#104).
+    /// On a slow CI simulator StoreKitTest's purchase took well over 10 s, and refund tests failed in
+    /// their setup. This waits [setupSeconds] and prints how long a slow step took. With [ff], when the
+    /// purchase still hasn't landed it checks as a resume does (`refresh`, so `check()` finds the
+    /// entitlement: a late `purchase()` answer is dropped once the store has ended) and waits again.
+    private func setUpUntil(_ what: String, refreshing ff: FullFlight? = nil, _ condition: () async -> Bool) async throws {
         let start = Date()
-        try await eventually(what, seconds: StoreKitStoreTests.setupSeconds, condition)
-        let took = Date().timeIntervalSince(start)
-        if took > 5 { print("** setup: \(what) took \(Int(took)) s (slow StoreKitTest, #104) **") }
+        var held = try await poll(seconds: StoreKitStoreTests.setupSeconds, condition)
+        if !held, let ff {
+            let unfinished = await unfinishedCount()
+            print("** setup: \(what) not seen after \(StoreKitStoreTests.setupSeconds) s (\(session.allTransactions().count) in the session, \(unfinished) unfinished); checking as a resume does (#104) **")
+            ff.refresh()
+            held = try await poll(seconds: StoreKitStoreTests.setupSeconds, condition)
+        }
+        let took = Int(Date().timeIntervalSince(start))
+        if took > 5 { print("** setup: \(what) took \(took) s (slow StoreKitTest, #104) **") }
+        if !held { XCTFail("timed out waiting for \(what) in setup (\(took) s)") }
     }
 
     private func pause() async throws {
@@ -150,7 +177,7 @@ final class StoreKitStoreTests: XCTestCase {
         let saved = IosFiles.shared.memory()
         let ff = fullFlight(makeStore(), saved)
         try await buy(ff)
-        try await setUpUntil("owned") { ff.state.name == "OWNED" }
+        try await setUpUntil("owned", refreshing: ff) { ff.state.name == "OWNED" }
         return (ff, saved)
     }
 
@@ -182,7 +209,7 @@ final class StoreKitStoreTests: XCTestCase {
         let products = try await StoreKit.Product.products(for: [StoreKitStoreTests.id])
         let product = try XCTUnwrap(products.first)
         XCTAssertEqual(ff.price, product.displayPrice, "the price shown is the one StoreKit gives")
-        try await eventually("owned", seconds: StoreKitStoreTests.setupSeconds) { ff.state.name == "OWNED" }
+        try await setUpUntil("owned") { ff.state.name == "OWNED" }
         XCTAssertTrue(ff.unlocked)
         XCTAssertEqual(ff.note, "Thank you! Full Flight is unlocked.")
         try await eventually("the transaction finished") { await self.unfinishedCount() == 0 }
@@ -266,9 +293,7 @@ final class StoreKitStoreTests: XCTestCase {
         try await pause()
         let t = try askToBuyTransaction()
         try session.approveAskToBuyTransaction(identifier: t.identifier)
-        for _ in 0..<200 where ff.state.name != "OWNED" {
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
+        _ = try await poll(seconds: 10) { ff.state.name == "OWNED" }
         if ff.state.name != "OWNED" {
             XCTAssertFalse(seen.approval, "StoreKit sent the approval, but Full Flight stayed pending")
             print("** StoreKitTest sent no Transaction.updates for the approval (approval seen: \(seen.approval)); checking as a resume does **")
@@ -319,9 +344,7 @@ final class StoreKitStoreTests: XCTestCase {
         try await pause()
         let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
         try session.refundTransaction(identifier: t.identifier)
-        for _ in 0..<200 where ff.state.name != "NONE" {
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
+        _ = try await poll(seconds: 10) { ff.state.name == "NONE" }
         if ff.state.name != "NONE" {
             XCTAssertFalse(seen.revocation, "StoreKit sent the revocation, but Full Flight stayed unlocked")
             print("** StoreKitTest sent no Transaction.updates for the refund (revocation seen: \(seen.revocation)); checking as a resume does **")
