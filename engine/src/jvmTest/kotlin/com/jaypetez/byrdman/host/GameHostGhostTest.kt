@@ -71,6 +71,9 @@ class GameHostGhostTest {
         assertEquals(Phase.FINISHED, h.game.phase, "the stage was finished")
     }
 
+    /** The player's state as a ghost can have it: a replay doesn't look for the stage's golden feather, so it has no tier of it. */
+    private fun state(h: GameHost) = h.game.fingerprint().replace(Regex(" feathers=\\S+"), "")
+
     private fun drawnWithGhost(h: GameHost): Boolean {
         h.draw()
         return h.renderer.ghostDrawn
@@ -94,7 +97,7 @@ class GameHostGhostTest {
         play(h, bot, 400)
         assertTrue(drawnWithGhost(h), "it is drawn")
         // The same inputs on the same stage: in lockstep the ghost is exactly where the player is.
-        assertEquals(h.game.fingerprint(), ghost.game.fingerprint())
+        assertEquals(state(h), ghost.game.fingerprint())
         finish(h, bot)
         assertNull(h.ghosts!!.running, "gone at the finish")
         assertEquals(0, h.ghosts!!.saved, "a run that only ties keeps the older ghost")
@@ -108,7 +111,7 @@ class GameHostGhostTest {
         play(h, Autopilot(), 60)
         assertNull(h.ghosts!!.running, "still loading")
         deliver()
-        assertEquals(h.game.fingerprint(), assertNotNull(h.ghosts!!.running).game.fingerprint(), "caught up to the player")
+        assertEquals(state(h), assertNotNull(h.ghosts!!.running).game.fingerprint(), "caught up to the player")
 
         h.startStage("1-1") // its ghost is on the way...
         h.startStage("1-2") // ...when another stage is started
