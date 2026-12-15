@@ -139,7 +139,9 @@ final class GameViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        // The launch screen's sky until the game's first frame (#101), not a flash of black.
+        view.backgroundColor = UIColor(named: "LaunchSky")
+        gameView.backgroundColor = view.backgroundColor
         gameView.isMultipleTouchEnabled = true
         gameView.isExclusiveTouch = false
         view.addSubview(gameView)
@@ -182,7 +184,7 @@ final class GameViewController: UIViewController {
         var frame = view.bounds
         #if TEST_HOOKS
         if aspect > 0 {
-            // A band of the window at the asked shape, centred (the rest stays black).
+            // A band of the window at the asked shape, centred (the rest stays the launch screen's sky).
             let w = min(frame.width, frame.height * aspect)
             let h = min(frame.height, w / aspect)
             frame = CGRect(x: (frame.width - w) / 2, y: (frame.height - h) / 2, width: w, height: h)

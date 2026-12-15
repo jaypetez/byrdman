@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Byrdman's face on the launch screen (#101): Android's ic_launcher_foreground.xml, path for path, at the
+     288 dp Android's splash screen draws it (StoreGraphicsTest compares the two). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="288" viewBox="0 0 108 108">
+    <g transform="translate(23.4 22.75) scale(1.25 1.25)">
+        <path fill="#FAD23C" d="M14,12h18a6,6 0,0 1,6 6v14a6,6 0,0 1,-6 6h-18a6,6 0,0 1,-6 -6v-14a6,6 0,0 1,6 -6z" />
+        <path fill="#DC3232" d="M4,26h30v5h-30z" />
+        <path fill="#FFFFFF" d="M28,19m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+        <path fill="#000000" d="M29.5,19m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+        <path fill="#F07828" d="M37,20l8,3l-8,3z" />
+    </g>
+</svg>
