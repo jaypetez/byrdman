@@ -17,12 +17,14 @@ brings for its own logging).
 **Owner decision 2026-12-04: step 2 is "No"** (entered that day), overriding the 2026-12-01
 "Yes, Diagnostics" answer. Answer No in step 2, skip steps 3 to 6, and answer Yes to the Families
 commitment badge if asked. Steps 3 to 6 below are kept for when it is revisited: if Google
-answers #118 that the diagnostics must be declared, or #127 finds an identifier
-(`research/DATA-SAFETY.md`).
+answers #118 that the diagnostics must be declared, or private #127 finds an identifier
+(`research/DATA-SAFETY.md`). **Trigger fired 2026-12-14 (#7); answer under owner review.** Ask
+the owner before doing step 2.
 
 **Revisit triggers** (then switch back to "Yes" and do steps 3 to 6; the full list is in
 `research/DATA-SAFETY.md`): Google answers #118 that the diagnostics must be declared or count
-as sharing; #127 finds an identifier in the upload; counsel answers #128; Play review or the
+as sharing; private #127 finds an identifier in the upload (fired 2026-12-14, #7; answer under
+owner review); counsel answers #128; Play review or the
 pre-launch report flags the answer; Play Billing or datatransport changes version; and, at the
 latest, before applying for production access.
 

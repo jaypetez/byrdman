@@ -60,7 +60,9 @@ is due before citing it.
   optional, the signature check didn't use it, and no Data safety exemption clearly covered it.
   Builds before #123 left the install id in `full_flight.xml`; `FullFlight` deletes it on the
   next launch. What remains is the Play Billing Library's own diagnostics (sent by Google's SDK
-  through datatransport), declared on the Data safety form (#118, `research/DATA-SAFETY.md`).
+  through datatransport). They are **not** declared: the Data safety answer has been "No" since
+  2026-12-04 (#118, `research/DATA-SAFETY.md`). The private #127 trigger fired 2026-12-14 (#7:
+  per-session and per-purchase-attempt random ids); answer under owner review.
   Whether that is "collection" by us under COPPA, and whether it fits 312.5(c)(7) when Google
   also uses the logs to improve its library, is an **ask-legal** item (#128).
 - **Check in our build:** [ ] No `setObfuscatedAccountId` / `setObfuscatedProfileId`

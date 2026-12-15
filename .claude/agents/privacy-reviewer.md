@@ -7,7 +7,9 @@ tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 # Privacy reviewer: does anything about a child leave the phone, and could we prove it doesn't?
 
 Byrdman's target audience **includes children under 13**. Its privacy posture is "collect
-nothing ourselves; the Play Billing Library's own diagnostics are declared (#118)": no accounts,
+nothing ourselves"; the Play Billing Library's own diagnostics are not declared (the Data safety
+answer has been "No" since 2026-12-04, #118; the private #127 trigger fired 2026-12-14 (#7);
+answer under owner review). No accounts,
 no ads, no analytics SDK of our own, no network of our own; saves stay on the device; Google
 Play handles purchases. Your job is to keep that true and provable. Whether something is
 *legal* belongs to `legal-reviewer`; hand it over as **ask-legal**.

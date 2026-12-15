@@ -32,7 +32,10 @@ class HostSaves(
     val bootMs: () -> Long,
 )
 
-/** Builds a [GameHost] from what was saved and wires every save back, as Android's MainActivity does. */
+/**
+ * Builds a [GameHost] from what was saved and wires every save back, as Android's MainActivity does.
+ * [gateQuestions] is the grown-up check's question set: the iOS shell passes [ParentGate.IOS_QUESTIONS] (#102).
+ */
 object HostSetup {
     const val KEY_PROGRESS = "progress"
     const val KEY_SETTINGS = "settings"
@@ -48,6 +51,7 @@ object HostSetup {
         nanoTime: () -> Long,
         today: () -> LocalDate = { Dates.today() },
         licences: (() -> String)? = null,
+        gateQuestions: ParentGate.Questions = ParentGate.Questions.STANDARD,
     ): GameHost {
         val prefs = saves.main
         val progress = Progress.decode(prefs.getString(KEY_PROGRESS))
@@ -70,6 +74,7 @@ object HostSetup {
         menu.restoreGateQuestion(ParentGate.decode(gate.getString(KEY_GATE_QUESTION)))
         menu.onGateQuestion = { q -> gate.putString(KEY_GATE_QUESTION, q?.let { ParentGate.encode(it) }) }
         menu.licenceSource = licences
+        menu.gateQuestions = gateQuestions
         val host = GameHost(images, menu)
         host.applySettings(settings)
         host.onProgress = { prefs.putString(KEY_PROGRESS, progress.encode()) }

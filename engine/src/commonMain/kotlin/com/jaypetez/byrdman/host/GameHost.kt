@@ -27,6 +27,7 @@ import com.jaypetez.byrdman.draw.ImageLoader
 import com.jaypetez.byrdman.draw.Paint
 import com.jaypetez.byrdman.ui.ButtonText
 import com.jaypetez.byrdman.ui.Dates
+import com.jaypetez.byrdman.ui.EndlessBests
 import com.jaypetez.byrdman.ui.GoalsLayout
 import com.jaypetez.byrdman.ui.HudLayout
 import com.jaypetez.byrdman.ui.Menu
@@ -762,6 +763,49 @@ class GameHost(images: ImageLoader, val menu: Menu) {
             game, inRun = m.inRun(m.screen), demo = autopilotEnabled, void = m.progress.goals.isVoid(game),
             tutorialFirstRun = ResumeRules.tutorialFirstRun(game.stageId, coaching = tutorial != null, tutorialDone = m.settings.tutorialDone),
         )
+    }
+
+    /**
+     * The app went to the background (iOS's sceneDidEnterBackground): the run pauses, half-done confirms
+     * are forgotten, a panel the grown-up check opened closes ([leftApp]), then everything is saved
+     * ([savedOnLeave]). Android runs the same steps from onPause and onStop.
+     */
+    fun enteredBackground(): Int? {
+        pauseIfPlaying()
+        leftApp()
+        return savedOnLeave()
+    }
+
+    /**
+     * The scene lost focus (iOS's sceneWillResignActive: a system sheet, Control Centre, the app switcher,
+     * another window): the run waits on its pause menu ([pauseOnFocusLoss]) and everything is saved
+     * ([savedOnLeave]), as Apple asks there: a swipe away from the app switcher may end the app without
+     * the background callback (#91). Unlike [enteredBackground], a grown-up panel stays open.
+     */
+    fun resignedActive(): Int? {
+        pauseOnFocusLoss()
+        return savedOnLeave()
+    }
+
+    /**
+     * The app may be killed before it comes back (iOS: focus loss, the background, a scene disconnect;
+     * Android: onPause), so what the run has earned so far is saved now, in Android's order: an Endless
+     * run banks its coins so far, a stage run is kept on hold, a record set mid-run is banked
+     * ([EndlessBests.onPause]: a power-up one into the progress), then [onProgress] saves. Safe to run
+     * more than once: a second run banks no coin twice and records nothing new.
+     *
+     * Returns a classic (no power-up) Endless record, or null. iOS has no separate key for it, so it
+     * also joins the progress's classic best here ([Progress.keepClassicBest]) before the save. (Android's
+     * onPause, which runs these steps under its game lock, writes it to its old separate key instead.)
+     */
+    fun savedOnLeave(): Int? {
+        bankRunSoFar()
+        keepRunOnHold()
+        val m = menu
+        val classic = if (autopilotEnabled) null else EndlessBests.onPause(m.progress.takeIf { m.screen is Screen.Playing }, game)
+        classic?.let { m.progress.keepClassicBest(it) }
+        onProgress()
+        return classic
     }
 
     /** A cold start: the run kept on hold plays on from its checkpoint, on its pause menu. True when it is back. */

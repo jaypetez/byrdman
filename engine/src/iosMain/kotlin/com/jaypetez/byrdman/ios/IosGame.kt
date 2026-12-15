@@ -25,6 +25,7 @@ import com.jaypetez.byrdman.host.HostSetup
 import com.jaypetez.byrdman.host.KeyValueText
 import com.jaypetez.byrdman.ui.Button
 import com.jaypetez.byrdman.ui.Licences
+import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.Viewport
 import kotlinx.cinterop.CPointer
@@ -120,8 +121,12 @@ class IosGame(private val clock: BootClock, store: Store?) {
             HostSaves(DefaultsKeyValue(), BackupExcludedFiles.open(GATE_FILE), unlock) { clock.nanos() / 1_000_000L },
             nanoTime = { clock.nanos() },
             licences = { IosImages.text(Licences.ASSET) },
+            gateQuestions = ParentGate.IOS_QUESTIONS,
         )
-        host.onLink = { url -> NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null) } }
+        // Nothing opened it (Screen Time blocks Safari, #100): the row shows the address to type, as on
+        // Android. UIKit calls the completion handler on the main queue, the game's thread.
+        // (One line: IosNoNetworkTest allows this link out by its text.)
+        host.onLink = { url -> NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>()) { opened: Boolean -> if (!opened) host.menu.linkFailed() } } ?: host.menu.linkFailed() }
         billing = store?.let { HostBilling(it, unlock, host) }
         billing?.start()
     }
@@ -151,16 +156,24 @@ class IosGame(private val clock: BootClock, store: Store?) {
     fun touchUp(id: Long, x: Float, y: Float) = host.touchUp(id, x, y)
     fun touchCancel(id: Long) = host.touchCancel(id)
 
-    /** The scene lost focus (a system sheet, Control Centre, another window): the run waits on its pause menu. */
-    fun resignedActive() = host.pauseOnFocusLoss()
+    /** The scene lost focus: the run waits on its pause menu and everything is saved and flushed ([GameHost.resignedActive]). */
+    fun resignedActive() {
+        host.resignedActive()
+        DefaultsKeyValue().flush()
+    }
 
     /** The scene went to the background: pause, close the grown-up check's panel, keep the run on hold, save. */
     fun enteredBackground() {
-        host.pauseIfPlaying()
-        host.leftApp()
-        host.bankRunSoFar()
-        host.keepRunOnHold()
-        host.onProgress()
+        host.enteredBackground()
+        DefaultsKeyValue().flush()
+    }
+
+    /** The scene is going away (the system discarded it, or the user closed its window): save once more. */
+    fun disconnected() = save()
+
+    /** Coins so far, the run on hold and a record set mid-run, saved and flushed ([GameHost.savedOnLeave]). Safe to repeat. */
+    private fun save() {
+        host.savedOnLeave()
         DefaultsKeyValue().flush()
     }
 

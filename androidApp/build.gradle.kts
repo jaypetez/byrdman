@@ -233,6 +233,8 @@ tasks.withType<Test>().configureEach {
     // PNG must re-run it, not come back UP-TO-DATE or FROM-CACHE. It also reads the title font's
     // credit in CREDITS.md, and StoreListingTest the screenshots.
     inputs.dir(rootProject.file("store/graphics")).withPathSensitivity(PathSensitivity.RELATIVE)
+    // ...and the iOS app icon it draws too (#103).
+    inputs.dir(rootProject.file("iosApp/Byrdman/Assets.xcassets")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("store/screenshots")).withPathSensitivity(PathSensitivity.RELATIVE)
     // AudioAssetsTest reads docs/research/AUDIO-LICENCES.md and LicencesTest the licence generator.
     inputs.dir(rootProject.file("docs/research")).withPathSensitivity(PathSensitivity.RELATIVE)
