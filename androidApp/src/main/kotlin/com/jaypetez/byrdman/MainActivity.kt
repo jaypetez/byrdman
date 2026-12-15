@@ -422,7 +422,7 @@ class MainActivity : Activity() {
          * moment (the credits flight is about 67 s), short enough to let an abandoned phone sleep.
          * Tests may shorten it before the activity starts.
          */
-        @Volatile var keepAwakeIdleMs: Long = 5 * 60 * 1000L
+        @Volatile var keepAwakeIdleMs: Long = com.jaypetez.byrdman.host.GameHost.KEEP_AWAKE_IDLE_MS
 
         /** Games alive (created, not yet destroyed) per task id. Main thread only (#227). */
         private val liveGames = HashMap<Int, Int>()

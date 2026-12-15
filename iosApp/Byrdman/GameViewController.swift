@@ -201,6 +201,10 @@ final class GameViewController: UIViewController {
         game.step(nanos: Int64(link.timestamp * 1_000_000_000), width: Int32(w), height: Int32(h), scale: Float(scale),
                   safeLeft: Float(insets.left * scale), safeTop: Float(insets.top * scale),
                   safeRight: Float(insets.right * scale), safeBottom: Float(insets.bottom * scale))
+        // The screen stays on through hands-free moments, and may sleep after 5 idle minutes (#98).
+        // Only on a change. UIKit heeds it only for the app in front.
+        let app = UIApplication.shared
+        if app.isIdleTimerDisabled != game.keepAwake { app.isIdleTimerDisabled = game.keepAwake }
         renderer.present(game.gpu, layer: gameView.metalLayer)
         let cpuMs = (CACurrentMediaTime() - t0) * 1000
         let intervalMs = lastTimestamp > 0 ? (link.timestamp - lastTimestamp) * 1000 : 0
@@ -270,6 +274,7 @@ final class GameViewController: UIViewController {
         for p in presses {
             let usage = Int32(truncatingIfNeeded: p.key?.keyCode.rawValue ?? 0)
             guard p.key != nil, game.isGameKey(usage: usage) else {
+                if p.key != nil { game.noteInput() } // it still keeps the screen on (#98)
                 rest.insert(p)
                 continue
             }
@@ -337,6 +342,7 @@ final class GameViewController: UIViewController {
     }
 
     func becameActive() {
+        game.becameActive()
         link?.isPaused = false
         lastTimestamp = 0
     }

@@ -70,6 +70,11 @@ final class Controllers {
         button(pad.dpad.down, .down)
         button(pad.dpad.right, .right)
         pad.leftThumbstick.valueChangedHandler = { _, x, y in game.controllerStick(slot: slot, x: x, y: y) }
+        // The rest do nothing in the game, but somebody is there: the screen stays on (#98), as on Android.
+        let unused: [GCControllerButtonInput?] = [pad.buttonY, pad.dpad.left, pad.leftShoulder, pad.rightShoulder, pad.leftTrigger,
+                                                  pad.rightTrigger, pad.buttonOptions, pad.leftThumbstickButton, pad.rightThumbstickButton]
+        for b in unused { b?.pressedChangedHandler = { _, _, _ in game.noteInput() } }
+        pad.rightThumbstick.valueChangedHandler = { _, x, y in game.noteStick(x: x, y: y) }
     }
 
     func disconnect(_ c: GCController) {
