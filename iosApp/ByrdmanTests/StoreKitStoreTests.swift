@@ -134,10 +134,15 @@ final class StoreKitStoreTests: XCTestCase {
         return await condition()
     }
 
-    /// Waits (up to 10 s of wall time) until [condition] holds, or fails naming [what].
+    private struct TimedOut: Error {}
+
+    /// Waits (up to 10 s of wall time) until [condition] holds, or fails naming [what] and ends the test.
+    /// Going on would start purchases from a state the test never reached, and one of those can land in the
+    /// next test (seen on CI: a failed refund test, then the next one owned what it never bought).
     private func eventually(_ what: String, _ condition: () async -> Bool) async throws {
         if try await poll(seconds: 10, condition) { return }
         XCTFail("timed out waiting for \(what)")
+        throw TimedOut()
     }
 
     /// How long a setup step waits before its fallback, and again after it (#104).
@@ -159,7 +164,10 @@ final class StoreKitStoreTests: XCTestCase {
         }
         let took = Int(Date().timeIntervalSince(start))
         if took > 5 { print("** setup: \(what) took \(took) s (slow StoreKitTest, #104) **") }
-        if !held { XCTFail("timed out waiting for \(what) in setup (\(took) s)") }
+        if !held {
+            XCTFail("timed out waiting for \(what) in setup (\(took) s)")
+            throw TimedOut()
+        }
     }
 
     private func pause() async throws {
@@ -179,6 +187,22 @@ final class StoreKitStoreTests: XCTestCase {
         try await buy(ff)
         try await setUpUntil("owned", refreshing: ff) { ff.state.name == "OWNED" }
         return (ff, saved)
+    }
+
+    /// Refunds the purchase and waits until this process sees it, as `check()` will: `refundTransaction` can
+    /// return before storekitd has told the app. A test that then checks once, as one resume does, would be
+    /// told the purchase is still held, and nothing would make it look again.
+    private func refund() async throws {
+        let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
+        try session.refundTransaction(identifier: t.identifier)
+        try await setUpUntil("the refund in StoreKit") {
+            for await result in StoreKit.Transaction.currentEntitlements {
+                let held = result.unsafePayloadValue
+                if held.productID == StoreKitStoreTests.id && held.revocationDate == nil { return false }
+            }
+            guard let latest = await StoreKit.Transaction.latest(for: StoreKitStoreTests.id) else { return false }
+            return latest.unsafePayloadValue.revocationDate != nil
+        }
     }
 
     private func unfinishedCount() async -> Int {
@@ -360,8 +384,7 @@ final class StoreKitStoreTests: XCTestCase {
         let (_, saved) = try await bought()
         // The app is closed, then the purchase is refunded.
         for s in stores { s.end() }
-        let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
-        try session.refundTransaction(identifier: t.identifier)
+        try await refund()
         let next = fullFlight(makeStore(), saved)
         XCTAssertEqual(next.state.name, "OWNED", "the saved unlock, until StoreKit answers")
         next.refresh()
@@ -386,8 +409,7 @@ final class StoreKitStoreTests: XCTestCase {
     /// until it is answered, so `latest(for:)` is still the refunded one; a resume must still say pending.
     func testAskToBuyAfterARefundStaysPendingOnTheNextCheck() async throws {
         let (ff, _) = try await bought()
-        let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
-        try session.refundTransaction(identifier: t.identifier)
+        try await refund()
         ff.refresh()
         try await eventually("locked after the refund") { ff.state.name == "NONE" }
         session.askToBuyEnabled = true
@@ -398,6 +420,7 @@ final class StoreKitStoreTests: XCTestCase {
         try await eventually("checked") { ff.verified }
         XCTAssertEqual(ff.state.name, "PENDING", "the request is still waiting")
         XCTAssertNotEqual(ff.note, OneTimeProduct.Companion.shared.DROPPED)
+        guard ff.state.name == "PENDING" else { return } // failed above: BUY would open a real purchase
         XCTAssertFalse(ff.buy(), "BUY stays off: no second request")
     }
 
