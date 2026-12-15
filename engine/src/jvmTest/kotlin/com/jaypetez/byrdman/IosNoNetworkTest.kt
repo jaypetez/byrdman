@@ -78,6 +78,13 @@ class IosNoNetworkTest {
         assertFalse("the link's result isn't thrown away: $onLink", "completionHandler = null" in onLink)
     }
 
+    /** A simulator has Reduce Motion off and the default text size, so the app's own tests can't tell if this goes. */
+    @Test
+    fun `the iOS host passes the phone's accessibility settings at launch - issue 99`() {
+        val game = File("src/iosMain/kotlin/com/jaypetez/byrdman/ios/IosGame.kt").readText()
+        assertTrue("IosGame passes IosAccess.phone() to HostSetup.create", "phone = IosAccess.phone()," in game)
+    }
+
     @Test
     fun `the check catches each kind of use but not a comment or the privacy link`() {
         assertEquals(1, offending("let r = try await product.purchase(options: [.appAccountToken(UUID())])").size)

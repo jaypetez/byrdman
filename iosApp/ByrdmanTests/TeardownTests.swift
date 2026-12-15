@@ -27,8 +27,10 @@ final class TeardownTests: XCTestCase {
     func testADisconnectedScenesGameIsLetGo() {
         let store = CountingStore()
         weak var old: GameViewController?
+        var game: IosGame?
         autoreleasepool {
             let vc = GameViewController(store: store)
+            game = vc.game
             vc.loadViewIfNeeded() // makes the display link, which the run loop holds
             old = vc
         }
@@ -36,6 +38,7 @@ final class TeardownTests: XCTestCase {
         XCTAssertNotNil(old, "the running display link keeps the game's controller: what this test is about")
         XCTAssertEqual(store.connects, 1)
         XCTAssertEqual(store.ends, 0)
+        XCTAssertEqual(game?.holdsDrawPlatform, true)
 
         autoreleasepool { old?.disconnected() }
         let deadline = Date().addingTimeInterval(5)
@@ -44,6 +47,19 @@ final class TeardownTests: XCTestCase {
         }
         XCTAssertNil(old, "the controller is released")
         XCTAssertEqual(store.ends, 1, "its store stops listening")
+        XCTAssertEqual(game?.holdsDrawPlatform, false, "the shared code's global no longer holds its game")
+    }
+
+    /// The new scene can connect before the old one goes: the old game's teardown must not touch the new game's hook.
+    func testTearingDownAnOldGameLeavesANewerOnesDrawHook() {
+        let old = IosGame(clock: MachClock(), store: nil)
+        XCTAssertTrue(old.holdsDrawPlatform)
+        let new = IosGame(clock: MachClock(), store: nil)
+        XCTAssertFalse(old.holdsDrawPlatform)
+        old.tearDown()
+        XCTAssertTrue(new.holdsDrawPlatform, "the newer game's is left alone")
+        new.tearDown()
+        XCTAssertFalse(new.holdsDrawPlatform)
     }
 
     /// The pad outlives the scene, and keeps the handlers it was given.

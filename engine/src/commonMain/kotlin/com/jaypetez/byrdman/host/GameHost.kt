@@ -99,7 +99,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     /**
      * The phone asks for less motion (iOS's Reduce Motion, #99; Android's Remove animations, #208): motion is
      * reduced whatever REDUCED MOTION says, and the Settings row says why. It can change while the game runs;
-     * it is never saved.
+     * it is never saved. (A first launch also turns the player's own switch on from it, and that is saved: #146.)
      */
     var phoneNoAnimations = false
         set(v) {

@@ -5,6 +5,7 @@ import com.jaypetez.byrdman.billing.StoreBrand
 import com.jaypetez.byrdman.core.Daily
 import com.jaypetez.byrdman.core.StageDef
 import com.jaypetez.byrdman.core.StageResult
+import com.jaypetez.byrdman.text.Text
 
 /**
  * What is free and what needs the Full Flight unlock, and where its paywall may show
@@ -105,20 +106,20 @@ object FullFlightRules {
      * this line as #167 first had it.
      */
     fun achievementReward(reward: Int, got: Boolean): String =
-        if (got) "DONE  +$reward" else "+$reward"
+        Text.format(if (got) "achievement_reward_done" else "achievement_reward", reward)
 
     /**
      * The words on a locked stage card's tag ([LockedTag], over two lines), where a child sees them
      * (#32: never the product's name, a price or "buy"); a tap on the card asks a grown-up. The
      * title's REMIX door shows only its lock: the words don't fit there. Was "FULL FLIGHT" until #32.
      */
-    const val TAG = "ASK A GROWN-UP"
+    val TAG get() = Text["full_flight_tag"]
 
     /**
      * A badge's tag in a world Full Flight locks (#133), beside its lock: not a door (a tap does
      * nothing), so it says only that it is locked (#32: no product name). Was "FULL FLIGHT".
      */
-    const val BADGE_TAG = "LOCKED"
+    val BADGE_TAG get() = Text["full_flight_badge_tag"]
 
     /**
      * The last free world's boss: the last stage of the world before [FIRST_PAID_WORLD] (World 2's,
@@ -141,33 +142,33 @@ object FullFlightRules {
 
     /** The free worlds, as the paywall names them: "World 1", "Worlds 1 and 2", "Worlds 1 to 3". */
     fun freeWorlds(firstPaid: Int = FIRST_PAID_WORLD): String = when (val last = firstPaid - 1) {
-        1 -> "World 1"
-        2 -> "Worlds 1 and 2"
-        else -> "Worlds 1 to $last"
+        1 -> Text["full_flight_free_world_1"]
+        2 -> Text["full_flight_free_worlds_2"]
+        else -> Text.format("full_flight_free_worlds_n", last)
     }
 
     // The paywall's words (issue #209): whole sentences, and "real money" said once (on the price line).
 
     /** What Full Flight holds, under the world list. */
-    const val WHAT_LINE = "Their stages, bosses, Iron runs and practice, plus the ending and remix."
+    val WHAT_LINE get() = Text["full_flight_what"]
 
     /** What stays free. */
-    fun freeLine() = "${freeWorlds()}, ${freeTaste()}, Training, Endless, Zen, the daily and events stay free, and you keep everything you've earned."
+    fun freeLine() = Text.format("full_flight_free_line", freeWorlds(), freeTaste())
 
     /** The free taste, as the paywall names it (#277): "the first stage of Snowy Peaks". */
-    fun freeTaste(): String = "the first stage of ${Words.worldName(FIRST_PAID_WORLD)}"
+    fun freeTaste(): String = Text.format("full_flight_free_taste", Words.worldName(FIRST_PAID_WORLD))
 
     /** Buying opens the worlds, not the stages in them: they still open in order (issue #196). */
-    const val ORDER_LINE = "Worlds still open in order: beat each world's boss to open the next."
+    val ORDER_LINE get() = Text["full_flight_order"]
 
     /** Who should buy, and what it is not. */
-    const val ASK_LINE = "A one-time purchase. Ask a grown-up first. No ads, no subscription."
+    val ASK_LINE get() = Text["full_flight_ask"]
 
     /** The paywall's restore button (issue #218): runs the same check as Settings' RESTORE PURCHASE. */
-    const val RESTORE_LABEL = "RESTORE"
+    val RESTORE_LABEL get() = Text["full_flight_restore"]
 
     /** Drawn under the restore button. */
-    const val RESTORE_CAPTION = "Already bought?"
+    val RESTORE_CAPTION get() = Text["full_flight_restore_caption"]
 
     /**
      * The worlds Full Flight opens, by name, over two lines (issue #209): one line of eight names
@@ -207,28 +208,28 @@ object FullFlightRules {
      * Shown in place of the price when the store hasn't given one (offline, or the store unavailable).
      * The store is the one the app sells through ([StoreBrand]): Google Play, or the App Store (#35).
      */
-    val PRICE_FALLBACK get() = "Real money. ${StoreBrand.current.storeStart} shows the price when you're online."
+    val PRICE_FALLBACK get() = Text.format("full_flight_price_fallback", StoreBrand.current.storeStart)
 
     /** The paywall's price line: the local price from the store (never one of ours), or [PRICE_FALLBACK]. */
-    fun priceLine(price: String?) = if (price.isNullOrBlank()) PRICE_FALLBACK else "$price, one time. Real money, through ${StoreBrand.current.store}."
+    fun priceLine(price: String?) = if (price.isNullOrBlank()) PRICE_FALLBACK else Text.format("full_flight_price", price, StoreBrand.current.store)
 
     /** The paywall's buy button: its label, and whether it can be tapped. */
     fun buyButton(price: String?, state: Entitlement): Pair<String, Boolean> = when {
-        state == Entitlement.OWNED -> "UNLOCKED" to false
-        state == Entitlement.PENDING -> "PAYMENT PENDING" to false
-        price.isNullOrBlank() -> "${StoreBrand.current.storeCaps} UNAVAILABLE" to false
-        else -> "BUY FOR $price" to true
+        state == Entitlement.OWNED -> Text["full_flight_unlocked"] to false
+        state == Entitlement.PENDING -> Text["full_flight_pending"] to false
+        price.isNullOrBlank() -> Text.format("full_flight_store_unavailable", StoreBrand.current.storeCaps) to false
+        else -> Text.format("full_flight_buy", price) to true
     }
 
     /** Settings' line about the unlock. */
     fun settingsLine(state: Entitlement, unlocked: Boolean) = when {
-        state == Entitlement.OWNED -> "FULL FLIGHT: UNLOCKED"
-        state == Entitlement.PENDING -> "FULL FLIGHT: PAYMENT PENDING"
-        unlocked -> "FULL FLIGHT: NOT BOUGHT (DEBUG: ALL OPEN)"
+        state == Entitlement.OWNED -> Text["full_flight_settings_owned"]
+        state == Entitlement.PENDING -> Text["full_flight_settings_pending"]
+        unlocked -> Text["full_flight_settings_debug"]
         // Not bought (#32): the row is a door to the grown-up check, and names no product or price.
         else -> SETTINGS_DOOR
     }
 
     /** Settings' Full Flight row while it isn't bought (#32): a tap asks a grown-up first. */
-    const val SETTINGS_DOOR = "MORE WORLDS: ASK A GROWN-UP"
+    val SETTINGS_DOOR get() = Text["full_flight_settings_door"]
 }

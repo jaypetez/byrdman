@@ -27,6 +27,7 @@ class GameHostPhoneAccessTest {
     private fun host(main: Mem, phone: PhoneAccess) =
         HostSetup.create(JvmImages, HostSaves(main, Mem(), Mem()) { 0L }, phone = phone, nanoTime = { 0L })
 
+    /** The shared rule the iOS app now relies on; that the app passes its settings in is IosNoNetworkTest's. */
     @Test
     fun aFirstLaunchTakesThePhonesMotionAndTextSize() {
         val h = host(Mem(), PhoneAccess(noAnimations = true, fontScale = 1.3f))
