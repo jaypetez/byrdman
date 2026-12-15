@@ -6,7 +6,8 @@ name: device
 # (DeviceCapabilities), as they do on those AVDs.
 #
 # A workflow of its own, not a job in ci.yml: a change here then doesn't start the iOS jobs, which filter
-# on ci.yml. Run it by hand on any open PR, as merged into main, without pushing to its branch:
+# on ci.yml. Run it by hand on an open PR from this repo (not a fork's), as merged into main, without
+# pushing to its branch:
 #   gh workflow run device.yml -f pr=<N>
 on:
   pull_request:
@@ -33,6 +34,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      # A run by hand has main's cache scope, and the code it runs can reach the cache service. So it takes only
+      # PRs from this repo's own branches; a fork's PR gets its own run, in its own scope, from pull_request.
+      - name: Only this repo's own PRs by hand
+        if: inputs.pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pr must be a number"; exit 1; }
+          from=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.head.repo.full_name')
+          [ "$from" = "$GITHUB_REPOSITORY" ] || { echo "::error::PR #$PR is from ${from:-a deleted fork}: use its pull_request run"; exit 1; }
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || '' }}
@@ -45,7 +57,7 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v5
         with:
-          # A run by hand belongs to main but can build a PR's code: it must not write main's cache.
+          # A run by hand belongs to main but can build a PR's code: don't save that to main's cache.
           cache-read-only: ${{ github.event_name == 'workflow_dispatch' }}
       - name: Let the runner use KVM
         run: |

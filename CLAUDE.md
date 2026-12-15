@@ -44,8 +44,8 @@
   `tests=` in `androidApp/build/outputs/androidTest-results/connected`. Emulators: `byrdman_test` =
   `emulator-5554`, `byrdman_test2` = `emulator-5556`. Use only the one you were given.
 - No emulator on this host (a Raspberry Pi, say): CI's `device` workflow runs the same suite on `aosp_atd`
-  API 34, on PRs that touch the app. `gh workflow run device.yml -f pr=<N>` runs it on any open PR as merged
-  into main, without pushing to its branch. Quote the counts from the run's summary.
+  API 34, on PRs that touch the app. `gh workflow run device.yml -f pr=<N>` runs it on an open PR (not a fork's) as
+  merged into main, without pushing to its branch. Quote the counts from the run's summary.
 - **0 tests run is a failure, never a pass** (Gradle can say BUILD SUCCESSFUL after a failed install).
 - New tests must fail without the change they cover.
 

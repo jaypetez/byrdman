@@ -88,7 +88,7 @@ s=$(powershell -NoProfile -File .claude/scripts/emulator-lease.ps1 claim -Owner 
 
 **No emulator on this host:** use CI's `device` workflow (`.github/workflows/device.yml`), the same suite on
 the same kind of image. It runs on PRs that touch the app; `gh workflow run device.yml -f pr=<N>` runs it on
-any open PR as merged into main. Quote the counts from the run's summary, and the commit it tested.
+an open PR (not a fork's) as merged into main. Quote the counts from the run's summary, and the commit it tested.
 
 ## 5. Release smoke (throwaway key)
 
