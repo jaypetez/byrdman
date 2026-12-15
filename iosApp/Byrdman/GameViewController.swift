@@ -105,6 +105,13 @@ final class GameViewController: UIViewController {
         #endif
         game = IosGame(clock: MachClock(), store: GameViewController.makeStore())
         super.init(nibName: nil, bundle: nil)
+        // Reduce Motion turned on or off while the game is open (#99), from Control Centre for one.
+        NotificationCenter.default.addObserver(self, selector: #selector(readReduceMotion),
+                                               name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    }
+
+    @objc private func readReduceMotion() {
+        game.phoneNoAnimations = UIAccessibility.isReduceMotionEnabled
     }
 
     /// Full Flight's store (#35): StoreKit 2, with its Ask to Buy marks in a file left out of backup.
@@ -354,6 +361,7 @@ final class GameViewController: UIViewController {
 
     /// Back from the background: Full Flight is checked with the App Store again (#35), as Android checks on resume.
     func enteredForeground() {
+        readReduceMotion()
         game.enteredForeground()
     }
 

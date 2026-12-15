@@ -91,6 +91,18 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     var onProgressReset: () -> Unit = {}
 
     private var lastSettings = menu.settings
+
+    /**
+     * The phone asks for less motion (iOS's Reduce Motion, #99; Android's Remove animations, #208): motion is
+     * reduced whatever REDUCED MOTION says, and the Settings row says why. It can change while the game runs;
+     * it is never saved. (A first launch also turns the player's own switch on from it, and that is saved: #146.)
+     */
+    var phoneNoAnimations = false
+        set(v) {
+            if (field == v) return
+            field = v
+            applySettings(lastSettings)
+        }
     private var assist = Assist.NONE
     private var gameSpeed = 100
     private var baseSlop = 24f
@@ -136,6 +148,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
 
     init {
         menu.hudMinUnit = renderer.hudMinUnit
+        menu.phoneNoAnimations = { phoneNoAnimations }
         applySettings(menu.settings)
     }
 
@@ -294,7 +307,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         touch.slop = baseSlop * s.sensitivity.slopFactor
         touch.mirrored = s.leftHanded
         renderer.screenShake = s.screenShake
-        renderer.reducedMotion = s.motionReduced(false)
+        renderer.reducedMotion = s.motionReduced(phoneNoAnimations)
         renderer.textScale = s.textSize.scale
         renderer.leftHanded = s.leftHanded
         renderer.eventDecor = s.eventDecor
