@@ -134,6 +134,12 @@ class IosGame(private val clock: BootClock, store: Store?) {
         billing?.resumed()
     }
 
+    /** The scene is in front again: the screen is kept on from now ([GameHost.becameActive]). */
+    fun becameActive() = host.becameActive()
+
+    /** Whether the app should keep the screen on ([GameHost.keepAwake]); read after each [step]. */
+    val keepAwake: Boolean get() = host.keepAwake
+
     /** The smallest window the app allows, in points (the scene's sizeRestrictions). */
     val minWidthPoints: Float get() = Viewport.MIN_WIDTH_PT
     val minHeightPoints: Float get() = Viewport.MIN_HEIGHT_PT
@@ -211,6 +217,7 @@ class IosGame(private val clock: BootClock, store: Store?) {
      * up, from GCKeyboard or ([fromUIKit]) UIKit's presses. True when the game used it.
      */
     fun keyboardKey(usage: Int, down: Boolean, fromUIKit: Boolean): Boolean {
+        host.noteInput() // any key keeps the screen on, the game's or not
         val key = HidKeys.keyFor(usage) ?: return false
         if (down) if (fromUIKit) uiKeys++ else gcKeys++
         // An event the other path has (or had) is only kept from UIKit's chain.
