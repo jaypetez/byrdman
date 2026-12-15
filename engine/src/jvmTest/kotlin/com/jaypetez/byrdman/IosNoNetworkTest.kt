@@ -1,6 +1,7 @@
 package com.jaypetez.byrdman
 
 import com.jaypetez.byrdman.testing.assertEquals
+import com.jaypetez.byrdman.testing.assertFalse
 import com.jaypetez.byrdman.testing.assertTrue
 import java.io.File
 import kotlin.test.Test
@@ -41,14 +42,17 @@ class IosNoNetworkTest {
         "print(\"FRAMETIMES \" + json + \" status=\\\"\" + game.status() + \"\\\"\")",
     )
 
-    /** `rule: line` for each offending line of [text], with comments and string contents left out. */
-    private fun offending(text: String): List<String> = text.lines().flatMap { raw ->
-        val trimmed = raw.trimStart()
+    /**
+     * `rule: line` for each offending line of [text], with comments and string contents left out. An
+     * allowed line is let off only for its allowed text: the rest of it is checked like any other line.
+     */
+    private fun offending(text: String): List<String> = text.lines().flatMap { full ->
+        val trimmed = full.trimStart()
         if (trimmed.startsWith("*") || trimmed.startsWith("/*") || trimmed.startsWith("//")) return@flatMap emptyList()
-        if (allowed.any { it in raw }) return@flatMap emptyList()
+        val raw = allowed.fold(full) { r, ok -> r.replace(ok, " ") }
         val line = raw.substringBefore("//").replace(Regex(""""(?:\\.|[^"\\])*""""), "\"\"")
-        val hits = rules.filter { (_, r) -> r.containsMatchIn(line) }.map { (what, _) -> "$what: ${raw.trim()}" }
-        hits + listOfNotNull(if (address.containsMatchIn(raw)) "a web address: ${raw.trim()}" else null)
+        val hits = rules.filter { (_, r) -> r.containsMatchIn(line) }.map { (what, _) -> "$what: ${full.trim()}" }
+        hits + listOfNotNull(if (address.containsMatchIn(raw)) "a web address: ${full.trim()}" else null)
     }
 
     private fun sources(): List<File> {
@@ -63,6 +67,15 @@ class IosNoNetworkTest {
     fun `the iOS sources send nothing of ours and log nothing`() {
         val found = sources().flatMap { f -> offending(f.readText()).map { "${f.name}: $it" } }
         assertEquals("iOS code that could send or log something", emptyList<String>(), found)
+    }
+
+    @Test
+    fun `the iOS host passes the iOS grown-up questions and shows the address when a link fails - issues 100 and 102`() {
+        val game = File("src/iosMain/kotlin/com/jaypetez/byrdman/ios/IosGame.kt").readText()
+        assertTrue("IosGame passes ParentGate.IOS_QUESTIONS to HostSetup.create", "gateQuestions = ParentGate.IOS_QUESTIONS" in game)
+        val onLink = game.lines().single { "host.onLink =" in it }
+        assertTrue("a link that can't open shows the address: $onLink", "linkFailed()" in onLink)
+        assertFalse("the link's result isn't thrown away: $onLink", "completionHandler = null" in onLink)
     }
 
     @Test
@@ -87,7 +100,11 @@ class IosNoNetworkTest {
         assertEquals(1, offending("dump(transaction)").size)
         assertEquals(0, offending("/// No appAccountToken is sent (#123).").size)
         assertEquals(0, offending("// URLSession is never used").size)
-        assertEquals(0, offending("        " + allowed[0] + "it, options = emptyMap<Any?, Any>(), completionHandler = null) } }").size)
+        val link = allowed[0] + "it, options = emptyMap<Any?, Any>()) { opened: Boolean -> if (!opened) host.menu.linkFailed() } } ?: host.menu.linkFailed() }"
+        assertEquals(0, offending("        " + link).size)
+        assertEquals("a second link out on the allowed line", 1, offending(link + "; UIApplication.shared.open(other)").size)
+        assertEquals("printing on the allowed line", 1, offending(link + "; print(url)").size)
+        assertEquals("an address on the allowed line", 1, offending(link + " // https://example.com").size)
         assertEquals(0, offending("            " + allowed[1]).size)
         assertEquals(1, offending("print(\"FRAMETIMES \" + other)").size)
         assertEquals("our own files", 0, offending("marks: IosFiles.shared.open(name: IosFiles.shared.STORE_PENDING))").size)
