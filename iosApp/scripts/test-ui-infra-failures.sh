@@ -17,11 +17,11 @@ CRASH='Application com.jaypetez.byrdman crashed in Byrdman.GameViewController.st
 # failure <target> <test> <text>: one testFailures entry.
 failure() { jq -n --arg t "$1" --arg id "$2" --arg x "$3" '{targetName: $t, testIdentifierString: $id, testName: ($id | split("/")[1]), failureText: $x}'; }
 
-# summary <file> <result> <total> <passed> <failed> <skipped> [failure-json...]
+# summary <file> <result> <total> <passed> <failed> <skipped> [failure-json...]; $EXPECTED: expected failures (0)
 summary() {
   local f=$1 result=$2 total=$3 passed=$4 failed=$5 skipped=$6; shift 6
-  printf '%s\n' "$@" | jq -s --arg r "$result" --argjson t "$total" --argjson p "$passed" --argjson fl "$failed" --argjson s "$skipped" \
-    '{result: $r, totalTestCount: $t, passedTests: $p, failedTests: $fl, skippedTests: $s, expectedFailures: 0, testFailures: .}' > "$tmp/$f"
+  printf '%s\n' "$@" | jq -s --arg r "$result" --argjson t "$total" --argjson p "$passed" --argjson fl "$failed" --argjson s "$skipped" --argjson e "${EXPECTED:-0}" \
+    '{result: $r, totalTestCount: $t, passedTests: $p, failedTests: $fl, skippedTests: $s, expectedFailures: $e, testFailures: .}' > "$tmp/$f"
 }
 
 # check <name> <file> <expected-count> <want-exit> [want-output]
@@ -46,6 +46,14 @@ check "launch timeout and background assertion" r1.json 7 0 \
 # Run 48929187786, iPad 11-inch: the previous instance would not terminate. Retryable.
 summary r2.json Failed 7 6 1 0 "$(failure ByrdmanUITests 'PlayThroughUITests/testFullAndTallWindowsLayOutTheMap()' "$TERMINATE")"
 check "terminate failure" r2.json 7 0 ByrdmanUITests/PlayThroughUITests/testFullAndTallWindowsLayOutTheMap
+
+# A tolerated late rotation (#127) in another test doesn't stop the retry; it doesn't excuse a real failure or a missing test.
+EXPECTED=1 summary late.json Failed 7 5 1 0 "$(failure ByrdmanUITests 'PlayThroughUITests/testA21x9WindowLaysOutTheTitle()' "$LAUNCH")"
+check "launch timeout beside an expected failure" late.json 7 0 ByrdmanUITests/PlayThroughUITests/testA21x9WindowLaysOutTheTitle
+EXPECTED=1 summary late-real.json Failed 7 5 1 0 "$(failure ByrdmanUITests 'PlayThroughUITests/testLosingFocusPausesTheRun()' "$REAL")"
+check "assertion failure beside an expected failure" late-real.json 7 1
+EXPECTED=1 summary late-missing.json Failed 7 4 1 0 "$(failure ByrdmanUITests 'PlayThroughUITests/testA21x9WindowLaysOutTheTitle()' "$LAUNCH")"
+check "a test not accounted for beside an expected failure" late-missing.json 7 1
 
 # A real assertion failure is never retried.
 summary real.json Failed 7 6 1 0 "$(failure ByrdmanUITests 'PlayThroughUITests/testLosingFocusPausesTheRun()' "$REAL")"
