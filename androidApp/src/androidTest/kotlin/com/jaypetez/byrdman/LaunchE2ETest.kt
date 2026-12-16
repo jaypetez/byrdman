@@ -88,13 +88,14 @@ class LaunchE2ETest {
         waitFor("the sheet to have the focus", 10_000) { "EmptyFloatingActivity" in focusedWindow() }
     }
 
-    /** The display itself is wider than tall (the game's own configuration says so before the screen has turned). */
+    /**
+     * The display itself is wider than tall, as the input system has it. Not asked through a context: the app's
+     * configuration, and any Display it is given, say landscape before the screen has turned for it (#144 review).
+     */
     private fun screenIsWide(): Boolean {
-        val size = android.graphics.Point()
-        @Suppress("DEPRECATION")
-        context.getSystemService(android.hardware.display.DisplayManager::class.java)
-            .getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(size)
-        return size.x > size.y
+        val frame = Regex("""Viewport \w+: displayId=0,.*?logicalFrame=\[(-?\d+), (-?\d+), (-?\d+), (-?\d+)]""").find(shell("dumpsys input")) ?: return false
+        val (left, top, right, bottom) = frame.destructured
+        return right.toInt() - left.toInt() > bottom.toInt() - top.toInt()
     }
 
     /** The window that gets keys now, as the input system names it (its id, then its activity); empty for none. */
