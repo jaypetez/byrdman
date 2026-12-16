@@ -204,8 +204,11 @@ runs steps 1–4 and 8; the owner does the rest. Record each upload in the table
    **Automatic protection must be off on every release** (#286). It was turned off when the app was
    created (2026-12-04), yet the App integrity page still showed it on. Check it per release: on the
    release's page, open "N of 5 enhancements active" and turn automatic protection off (it reads
-   "2 of 5" once off). A re-upload is needed after changing it. Keep Play Games Sidekick and
-   automatic app text translation off too.
+   "2 of 5" once off). A re-upload is needed after changing it. Google turns it back on for the next
+   release you upload ([Play help](https://support.google.com/googleplay/android-developer/answer/10183279)),
+   so one release being off says nothing about the next. The privacy policy says it is off: never roll
+   out a release with it on unless the policy page has been changed first. Record on or off in the
+   table below. Keep Play Games Sidekick and automatic app text translation off too.
 8. **Tag** the merged commit `v<versionName>` (`/release tag`) once Play has accepted the upload.
 
 | Date | versionName | versionCode | Track | Paperwork checked | Pre-launch report | 16 KB |
