@@ -41,15 +41,15 @@ final class SoundQueueTests: XCTestCase {
         // semaphore lets the sound go on.)
         for i in 0..<600 {
             now += 1.0 / 60
-            frame(sound, i < 599 ? "title" : "map", effects: i % 60 == 0 || i == 599 ? ["jump"] : [])
+            frame(sound, i < 599 ? "title" : "meadow", effects: i % 60 == 0 || i == 599 ? ["jump"] : [])
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 20, "the main thread waited for the sound")
         answer.signal()
         queue.sync {
             XCTAssertEqual(made.onMain, false, "the sound is made off the main thread")
-            XCTAssertEqual(made.audio?.currentTrack, "map", "the sound takes up what is wanted now")
+            XCTAssertEqual(made.audio?.currentTrack, "meadow", "the sound takes up what is wanted now")
             XCTAssertEqual(made.audio?.openAttempts, 1, "600 frames waited as one request")
-            XCTAssertEqual(made.audio?.player("map")?.node.isPlaying, true)
+            XCTAssertEqual(made.audio?.player("meadow")?.node.isPlaying, true)
             XCTAssertEqual(made.audio?.effectsPlayed, 1, "only the last jump isn't too late")
         }
     }
