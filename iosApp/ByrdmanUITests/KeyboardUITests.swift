@@ -72,8 +72,7 @@ final class KeyboardUITests: XCTestCase {
     private func key(_ k: String) { app.typeKey(k, modifierFlags: []) }
 
     func testAStagePlayedWithTheKeyboard() {
-        app.launchArguments = ["-resetSaves", "-silent", "-stage", "1-1", "-speed", "1"]
-        app.launch()
+        launchSilent(app, ["-resetSaves", "-stage", "1-1", "-speed", "1"])
         waitFor("screen=Playing stage=1-1 paused=0", timeout: 30)
         // The turn in setUp may have gone unconfirmed (#63): this is the real check.
         waitUntil("a wide window", timeout: 30) { s in self.window(s).map { $0.w > $0.h } ?? false }
