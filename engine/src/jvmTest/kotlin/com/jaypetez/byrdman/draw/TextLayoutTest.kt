@@ -440,12 +440,12 @@ class TextLayoutTest {
 
     /**
      * The REMIX menu with a best (#142), its course's line at its longest (a wide seed, every world open): no two
-     * lines overlap, and none touches a button.
+     * lines overlap, and none touches a button. Also on screens as narrow and as short as a notch can leave (#142 review).
      */
     @Test
     fun theRemixMenusLinesNeverOverlapWithABest() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) {
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (800 to 480) + (1616 to 786) + (2400 to 1017)) for (t in TextSize.entries) {
             val m = cleared(t, 10, true, "remix")
             val pieces = (m.screen as Screen.RemixMenu).pieces
             m.progress.remix.record(com.jaypetez.byrdman.core.Remix.Course.of(888_888, pieces, m.remixWorlds()), StageResult(com.jaypetez.byrdman.core.Remix.STAGE_ID, 5000, 40, 0, 0, 0, 0, 0))
@@ -467,6 +467,64 @@ class TextLayoutTest {
             val s = shoot("support $state", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
             assertTrue(lines(s.boxes).any { "SUPPORTER PACK" in it.text }, "${s.name}: the screen is drawn")
             bad += problems(s) + intoButtons(s, m)
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
+    }
+
+    /**
+     * Every mission in the pool, on its first lap and two later ones, one tick short of its goal (#142 review): on the
+     * missions tab no two lines overlap, each stays in its card, clear of the progress bar, and none is cut short. The
+     * long ones wrapped out of the top of their card, a four-digit count into the bar, and "+100" was "+…".
+     */
+    @Test
+    fun everyMissionFitsItsCard() {
+        val bad = ArrayList<String>()
+        val seen = HashSet<Int>()
+        val pool = com.jaypetez.byrdman.ui.Goals.POOL
+        val n = pool.size
+        for (lap in listOf(0, 1, 2)) for (first in 0 until n step 3) {
+            val ids = listOf(first, (first + 1) % n, (first + 2) % n)
+            val save = ids.withIndex().joinToString(";") { (i, k) ->
+                val seq = lap * n + k
+                "m$i=$seq;mp$i=${com.jaypetez.byrdman.ui.ActiveMission(seq, 0).goal - 1}"
+            }
+            for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) {
+                val p = Progress.decode(cleared(t, 10, true).progress.encode().replace(Regex("(^|;)mp?[0-2]=\\d+"), "") + ";" + save)
+                val m = Menu(Content.default, p, Settings(tutorialDone = true, textSize = t), { 0L }, { today })
+                m.setFullFlight(true, Entitlement.OWNED, "$4.99")
+                m.press("goals")
+                m.press("goals:missions")
+                for (a in p.goals.missions) if (a.lap == lap) seen += a.seq
+                val cells = GoalsLayout.cells("missions", w.toFloat(), h.toFloat())
+                val s = shoot("missions ${p.goals.missions.map { it.seq }}", t, w, h, cells.map(::rect)) { r, c -> r.drawMenu(c, m) }
+                bad += problems(s)
+                val u = h / 100f
+                for (b in lines(s.boxes)) {
+                    if (b.text.endsWith(TextFit.ELLIPSIS)) bad += "${s.name}: '${b.text}' cut short"
+                    // A descender may reach the bar, as it always has: a whole line may not.
+                    for (k in cells) if (b.left >= k.left && b.right <= k.right && b.top < k.bottom - 6 * u && b.bottom > k.bottom - 4.5f * u) bad += "${s.name}: '${b.text}' runs into the bar"
+                }
+            }
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(60).joinToString("\n"))
+        assertTrue(seen.size >= 3 * n - 3, "only ${seen.size} of ${3 * n} missions shown")
+    }
+
+    /** The practice screen for the longest stage names, Iron and not (#142 review): no line touches another or a button, BACK included. */
+    @Test
+    fun thePracticeScreensLinesNeverOverlap() {
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (2160 to 1620)) for (t in TextSize.entries) for (stage in listOf("1-1", "10-1")) {
+            val m = cleared(t, 10, true, "play")
+            while ((m.screen as Screen.WorldMap).world > Progress.worldOf(stage)) m.press("prevWorld")
+            while ((m.screen as Screen.WorldMap).world < Progress.worldOf(stage)) m.press("nextWorld")
+            m.press("practice:$stage")
+            for (iron in listOf(false, true)) {
+                if (iron) m.press("piron")
+                assertEquals(iron, (m.screen as Screen.PracticeStart).iron, "Iron")
+                val s = shoot("practice $stage iron=$iron", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
+                bad += problems(s) + intoButtons(s, m)
+            }
         }
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
     }
