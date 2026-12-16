@@ -202,9 +202,10 @@ runs steps 1–4 and 8; the owner does the rest. Record each upload in the table
    and screenshots. File an issue for each finding; accessibility findings go to #147. Don't
    promote a build with a crash or ANR in it.
    **Automatic protection must be off on every release** (#286): the privacy policy says it is. Google
-   turns it back on for each new release, and there is no setting for the whole app that we know of
+   turns it back on for each new release
    ([Play help](https://support.google.com/googleplay/android-developer/answer/10183279), read
-   2026-12-16). So, on every release:
+   2026-12-16). Don't rely on an app-level page: it was turned off when the app was created
+   (2026-12-04), yet the App integrity page still showed it on. So, on every release:
    - While preparing the release, **before uploading the bundle**: open the app bundle enhancements
      ("N of 5 enhancements active"), click the info button beside automatic protection, choose **Turn
      off protection for this release** and save.

@@ -19,8 +19,8 @@ a signed AAB in `~/byrdman-releases/` from `/release` (check: `ls ~/byrdman-rele
    "Closed testing - Alpha").
    You should see: the track's page with Testers and Releases tabs.
 
-3. **Upload the AAB.** First turn automatic protection off for this release (#286, PUBLISHING.md
-   Release checklist step 7). Where: the track → Create new release → Upload (or **Add from library** if
+3. **Upload the AAB.** Where: the track → Create new release. Turn automatic protection off for this
+   release first (#286, PUBLISHING.md Release checklist step 7), then Upload (or **Add from library** if
    the same AAB is already on internal testing, as 1000000 was on 2026-12-04). File:
    ```
    ~/byrdman-releases/byrdman-<versionName>-vc<versionCode>.aab

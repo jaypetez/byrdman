@@ -20,12 +20,12 @@ answer questions about the test) and the Progress list.
    out, plan the fix, and note that the clock may restart.
 
 4. **Create the production release.** Where: Test and release → Production → Create new
-   release. Upload:
+   release. Turn automatic protection off for this release first (#286, PUBLISHING.md Release checklist
+   step 7), then upload:
    ```
    ~/byrdman-releases/byrdman-<versionName>-vc<versionCode>.aab
    ```
-   **Before uploading**, turn automatic protection off for this release (#286, PUBLISHING.md Release
-   checklist step 7). Release notes (`draft` on request). Before rolling out, open the release's "N of
+   Release notes (`draft` on request). Before rolling out, open the release's "N of
    5 enhancements active" and check it is still **off** (2 of 5 once off); if it is on, stop and follow
    that step. Keep Play Games Sidekick
    and automatic app text translation off.
