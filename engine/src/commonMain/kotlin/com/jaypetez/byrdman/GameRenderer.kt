@@ -4544,7 +4544,7 @@ class GameRenderer(images: ImageLoader) {
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
         text.textSize = 9 * u
-        outlined(c, "SUPPORT BYRDMAN", w / 2, 15 * u)
+        outlined(c, "SUPPORT BYRDMAN", w / 2, 13 * u) // room for three lines under it on the shortest screen (#147)
         val gold = Color.rgb(255, 214, 92)
         // Three parts, each clear of the next however its lines wrap or grow (#142): what it is, under the title; the
         // four looks; and what it costs, over the buttons.
@@ -4552,7 +4552,7 @@ class GameRenderer(images: ImageLoader) {
         columnLine("SUPPORTER PACK", 22.5f * u, 5.5f * u, gold)
         columnLine("2 skins, 2 hats, and a thank-you to you in the credits.", 28.5f * u, 3.4f * u)
         columnLine("Looks only: it changes nothing in play. Byrdman is just as fun without it.", 33.5f * u, 3.4f * u)
-        drawColumn(c, w / 2, floor(15 * u + 0.5f) + PixelFont.scaleOf(9 * u), 39 * u, w - 8 * u)
+        drawColumn(c, w / 2, floor(13 * u + 0.5f) + PixelFont.scaleOf(9 * u), 39 * u, w - 8 * u)
         // The four looks, each on its own bird: as far apart as the longest name needs on one row.
         val looks = supportLooks
         val pitch = minOf(42 * u, (w - 8 * u) / looks.size)
@@ -4960,7 +4960,8 @@ class GameRenderer(images: ImageLoader) {
         val above = columnText.size
         val header = run.header(goals.wallet)
         val most = minOf(2, run.completed.size)
-        // Last frame's answer first: when it is still the placed column, nothing is worked out again.
+        // Last frame's answer first: when it is still the placed column, nothing is worked out again. (Under a daily's
+        // or a remix's title, whose line is a column of its own, it is placed each frame: two columns, one kept.)
         var shown = if (run.completed.size == goalsOf) minOf(goalsShown, most) else most
         var sure = shown == most
         while (true) {
