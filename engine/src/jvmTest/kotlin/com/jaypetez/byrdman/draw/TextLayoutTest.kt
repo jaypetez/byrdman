@@ -382,6 +382,41 @@ class TextLayoutTest {
         assertTrue(seen >= 7 * 3 * 3 * 7, "only $seen results screens drawn")
     }
 
+    /**
+     * The results' layout is kept from frame to frame (#140): one renderer drawing screen after screen, each twice, at
+     * small and large sizes in turn (a goal with no room, then room again), shows what a new renderer shows.
+     */
+    @Test
+    fun theResultsKeptLayoutIsNeverStale() {
+        val kept = GameRenderer(JvmImages)
+        val counts = HashSet<Int>()
+        fun texts(r: GameRenderer, m: Menu, t: TextSize, w: Int, h: Int): List<Canvas.TextBox> {
+            r.textScale = t.scale
+            val c = Canvas()
+            c.begin(w, h)
+            val log = ArrayList<Canvas.TextBox>()
+            c.textLog = log
+            r.drawMenu(c, m)
+            return lines(log)
+        }
+        for (t in TextSize.entries) for (e in com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t)) {
+            if (!e.name.startsWith("results")) continue
+            val m = e.open()
+            val run = m.progress.goals.lastRun
+            for ((w, h) in listOf(854 to 480, 1920 to 1080, 960 to 540)) for (count in listOf(2, 1, 3)) {
+                run.completed.clear()
+                run.completed += listOf("Mission: Finish a stage without damage (one run, no assists) (+60)", "Event hat earned: Birthday cake", "Achievement: First Flight (+50)").take(count)
+                val want = texts(GameRenderer(JvmImages), m, t, w, h).map { listOf(it.text, it.left, it.top, it.right, it.bottom) }
+                for (frame in 1..2) {
+                    val got = texts(kept, m, t, w, h).map { listOf(it.text, it.left, it.top, it.right, it.bottom) }
+                    assertEquals(want, got, "${e.name} ${w}x$h goals=$count frame $frame")
+                }
+                counts += want.count { "Event hat" in it[0].toString() }
+            }
+        }
+        assertEquals(setOf(0, 1), counts, "the second goal both shown and left out")
+    }
+
     /** Settings' ASSIST tab with assists on (#140): the note's two lines never overlap each other or the row above. */
     @Test
     fun theAssistNotesLinesNeverOverlap() {
@@ -394,8 +429,8 @@ class TextLayoutTest {
             val rows = m.buttons(w.toFloat(), h.toFloat()).filter { !it.info }.map(::rect)
             val s = shoot("settings assist", t, w, h, rows) { r, c -> r.drawMenu(c, m) }
             bad += problems(s)
-            val all = lines(s.boxes).sortedBy { it.top }.joinToString(" ") { it.text }
-            for (line in Words.assistNote(true)) if (line.substringBefore(',') !in all) bad += "${s.name}: no '$line'"
+            // Each on one row: wrapped, the note took three and ran into the row above.
+            for (line in Words.assistNote(true)) if (lines(s.boxes).none { it.text == line }) bad += "${s.name}: '$line' is not on one row"
             for (b in lines(s.boxes)) for (k in rows) {
                 if (k.contains((b.left + b.right) / 2, (b.top + b.bottom) / 2)) continue
                 if (overlap(b, Canvas.TextBox("", k.left, k.top, k.right, k.bottom, 0f)) > 0f) bad += "${s.name}: '${b.text}' runs into a row"
