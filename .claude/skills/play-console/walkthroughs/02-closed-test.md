@@ -19,7 +19,8 @@ a signed AAB in `~/byrdman-releases/` from `/release` (check: `ls ~/byrdman-rele
    "Closed testing - Alpha").
    You should see: the track's page with Testers and Releases tabs.
 
-3. **Upload the AAB.** Where: the track → Create new release → Upload (or **Add from library** if
+3. **Upload the AAB.** First turn automatic protection off for this release (#286, PUBLISHING.md
+   Release checklist step 7). Where: the track → Create new release → Upload (or **Add from library** if
    the same AAB is already on internal testing, as 1000000 was on 2026-12-04). File:
    ```
    ~/byrdman-releases/byrdman-<versionName>-vc<versionCode>.aab
@@ -48,8 +49,9 @@ a signed AAB in `~/byrdman-releases/` from `/release` (check: `ls ~/byrdman-rele
    **signed in to another account**: a signed-out window always shows "You don't have permission".
 
 7. **Review and roll out** the release to the closed track. Before sending, open the release's
-   "N of 5 enhancements active" and check automatic protection is **off** (2 of 5 once off; #286,
-   PUBLISHING.md Release checklist step 7); changing it needs a re-upload. Keep Play Games Sidekick
+   "N of 5 enhancements active" and check automatic protection is **off** (2 of 5 once off; #286).
+   It is turned off before the bundle is uploaded, on every release; if it is on here, stop and follow
+   PUBLISHING.md Release checklist step 7. Keep Play Games Sidekick
    and automatic app text translation off. Then send it for review from the Publishing overview. You should see: "In review", then
    "Available to testers" (review can take hours to days).
 

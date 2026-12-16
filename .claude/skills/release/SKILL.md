@@ -159,10 +159,10 @@ the same SHA, skip; at a different SHA, stop.
 - Report: VERSION, CODE, SHA, tag, the AAB path and its SHA-256, the signer fingerprint match,
   test counts, and whether the licence key was present.
 - Hand off to `/play-console` (closed-test step 3, or production step 4). The owner uploads.
-- Tell the owner, on every release: **before rollout, check automatic protection is off** on the
-  release's page (PUBLISHING.md Release checklist step 7). Google turns it back on with each upload,
-  and the privacy policy says it is off: with it on, don't roll out unless the policy page has
-  changed first.
+- Tell the owner, on every release: **turn automatic protection off before uploading the bundle, and
+  check it is still off before rollout** (PUBLISHING.md Release checklist step 7). Google turns it
+  back on for each new release, and the privacy policy says it is off: with it on, don't roll out
+  unless the policy page has changed first. Ask for the result (on or off) for the release table.
 
 ## Never
 
