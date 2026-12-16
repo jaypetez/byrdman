@@ -28,6 +28,7 @@ import com.jaypetez.byrdman.draw.Paint
 import com.jaypetez.byrdman.ui.ButtonText
 import com.jaypetez.byrdman.ui.Dates
 import com.jaypetez.byrdman.ui.EndlessBests
+import com.jaypetez.byrdman.ui.GhostStore
 import com.jaypetez.byrdman.ui.GoalsLayout
 import com.jaypetez.byrdman.ui.HudLayout
 import com.jaypetez.byrdman.ui.Menu
@@ -49,9 +50,9 @@ import kotlin.math.abs
  * calls as touches arrive, the lifecycle calls as the scene changes. It is single-threaded (no locks).
  *
  * It follows Android's `GameView` rule for rule (the same menu taps, run starts, tutorial, practice
- * flags, results, saves on the same events), so both phones play the same game; what it leaves out
- * is platform work still to come on iOS: ghosts' files. The store is [HostBilling]'s (#35). Sound and
- * haptics (#36) are chosen here as Android's GameView chooses them ([cues], [music]); the app only plays them.
+ * flags, results, saves on the same events), so both phones play the same game. The store is
+ * [HostBilling]'s (#35), and the best-run ghosts [HostGhosts]' (#110). Sound and haptics (#36) are chosen
+ * here as Android's GameView chooses them ([cues], [music]); the app only plays them.
  *
  * The frame is laid out from the window's size every frame: 4:3 to 21:9 fills the window; a taller
  * window shows the game in a 4:3 band with bars above and below, a wider one in a 21:9 band with bars
@@ -95,6 +96,9 @@ class GameHost(images: ImageLoader, val menu: Menu) {
 
     /** Called after the player erased their progress from Settings. */
     var onProgressReset: () -> Unit = {}
+
+    /** Best-run ghosts (#110), or null for none. Set before the first run. */
+    var ghosts: HostGhosts? = null
 
     private var lastSettings = menu.settings
 
@@ -276,7 +280,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         renderer.practiceNote = if (game.practice) practiceNote else null
         renderer.paused = (m.screen as? Screen.Playing)?.paused == true
         renderer.touchButtonsHidden = touchButtonsHidden
-        if (m.screen is Screen.Playing) renderer.draw(canvas, game, autopilotEnabled, null, fraction)
+        if (m.screen is Screen.Playing) renderer.draw(canvas, game, autopilotEnabled, ghosts?.game, fraction)
         val prompt = activeTutorial()?.current
         if (prompt != null && (m.screen as? Screen.Playing)?.paused == false) renderer.drawTutorial(canvas, prompt, lastSettings.leftHanded)
         renderer.drawMenu(canvas, m)
@@ -321,6 +325,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         assist = Assist(extraHearts = s.extraHearts, slowed = s.gameSpeed < 100)
         cues.hapticsOn = s.haptics
         lastSettings = s
+        if (!s.ghost) ghosts?.hide()
     }
 
     // ------------------------------------------------------------------ runs
@@ -370,7 +375,16 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         renderer.reset()
         renderer.theme = if (Mode.ENDLESS == game.mode) TileArt.MEADOW else themeFor(game.stageId)
         startTutorial(m)
+        beginGhosts(m)
         runsStarted++
+    }
+
+    /** [game] is a new run: it is recorded, and its ghost loaded (GameView.startRun). */
+    private fun beginGhosts(m: Menu) {
+        val g = ghosts ?: return
+        // A remix ghost only runs on its best's own course: a new course of that length skips the load.
+        val show = lastSettings.ghost && game.course?.let { m.progress.remix.ghostWorthLoading(it) } != false
+        g.begin(game, GhostStore.keyFor(game, m.dailyDate), show)
     }
 
     private fun themeFor(stageId: String) = TileArt.forWorld(Progress.worldOf(stageId))
@@ -386,6 +400,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         val s = m.screen as Screen.Playing
         startScreenGame(m, s)
         if (toBoss) {
+            ghosts?.forget() // the bot's ticks below aren't recorded
             val bot = Autopilot()
             var n = 0
             while (!(game.boss != null && game.enemyShots.isNotEmpty()) && n++ < 60 * 300 && game.phase != Phase.FINISHED) game.step(bot.decide(game))
@@ -411,6 +426,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
             game.step(input)
         }
         startStage(id, toBoss)
+        ghosts?.forget() // not a person's run
         replay = codes
         replayAt = 0
     }
@@ -531,6 +547,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
             applySettings(m.settings)
             onSettings(m.settings)
             game.voidRecord()
+            ghosts?.clear()
             onProgressReset()
         }
         // After any new settings, so turning effects off is silent and turning them on clicks (as on Android).
@@ -882,6 +899,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         renderer.reset()
         renderer.theme = themeFor(g.stageId)
         resetTouch()
+        beginGhosts(m)
         syncPractice()
         return true
     }
@@ -915,7 +933,8 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         if (tut != null && !tut.accept(fromTouch, touch.heldAtPoll)) return
         val input = replayed() ?: if (autopilotEnabled) autopilot.decide(game) else fromTouch
         if (gameSpeed < 100) game.markSlowed()
-        game.step(input)
+        val gh = ghosts
+        if (gh != null) gh.step(game, input) else game.step(input)
         ticks++
         cues.addTick(game.events, game.phase)
         val ev = game.events
@@ -923,13 +942,15 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         if (GameEvent.SLIDE in ev) slidesSeen++
         if (GameEvent.THROW in ev) throwsSeen++
         tut?.check(game)
-        renderer.onTick(game, null)
+        renderer.onTick(game, gh?.game)
         steppedLastTick = true
         val session = practice
         if (session != null && game.practice && session.died(game)) {
             playFromFlag(session.retry(afterDeath = true))
             return
         }
+        // The autopilot's runs, and one finished after the progress was erased, never become ghosts.
+        if (GameEvent.FINISHED in game.events) gh?.finished(game, keep = !autopilotEnabled && !m.progress.goals.isVoid(game))
         val r = game.result
         if (GameEvent.FINISHED in game.events && r != null) {
             resetTouch()

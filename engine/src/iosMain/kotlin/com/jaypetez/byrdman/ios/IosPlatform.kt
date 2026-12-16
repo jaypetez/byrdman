@@ -117,6 +117,9 @@ internal object BackupExcludedFiles {
         base
     }
 
+    /** Application Support itself (made if it isn't there). What else is kept in it is backed up. */
+    val folder: String get() = dir
+
     fun path(name: String) = "$dir/$name.txt"
 
     fun open(name: String): KeyValue {

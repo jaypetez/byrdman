@@ -125,6 +125,7 @@ class IosGame(private val clock: BootClock, store: Store?) {
             licences = { IosImages.text(Licences.ASSET) },
             gateQuestions = ParentGate.IOS_QUESTIONS,
         )
+        host.ghosts = IosGhosts.forHost()
         // Nothing opened it (Screen Time blocks Safari, #100): the row shows the address to type, as on
         // Android. UIKit calls the completion handler on the main queue, the game's thread.
         // (One line: IosNoNetworkTest allows this link out by its text.)
@@ -396,6 +397,7 @@ object Testing {
         BackupExcludedFiles.delete(IosGame.GATE_FILE)
         BackupExcludedFiles.delete(IosGame.UNLOCK_FILE)
         BackupExcludedFiles.delete(IosFiles.STORE_PENDING)
+        IosGhosts.clear()
     }
 }
 
