@@ -296,6 +296,54 @@ class TextLayoutTest {
     }
 
     /**
+     * The title with each event's hat earned (#116): the tick after its name never touches a line of text (it
+     * covered the last letter of the longer names) and stays inside the card's edge, the card's lines still fit
+     * it, and a name that is whole before it is earned is whole after. Also with a status bar's inset, where the
+     * card is a little shorter than the sizes above and the longest names only just fit (#138 review).
+     */
+    @Test
+    fun anEarnedHatsTickNeverCoversItsName() {
+        val bad = ArrayList<String>()
+        var ticks = 0
+        val screens = (sizes + (1280 to 720) + (2560 to 1600)).map { it to SafeArea.NONE } + listOf(63f, 130f, 200f).map { (2400 to 1080) to SafeArea(0f, it, 0f, 0f) }
+        for (event in SeasonEvent.entries) for ((screen, safe) in screens) for (t in TextSize.entries) {
+            val (w, h) = screen
+            val day = LocalDate(2027, event.start.month, event.start.day)
+            val tick = RectF()
+            // What the card shows, before the hat is earned and after.
+            val (before, after) = listOf("", event.hat).map { hats ->
+                val m = Menu(Content.default, Progress.decode("v=6;ev.hats=$hats"), Settings(tutorialDone = true, textSize = t), { 0L }, { day })
+                m.safe = safe
+                m.setFullFlight(true, Entitlement.OWNED, "$4.99")
+                m.tick(30)
+                val card = rect(safe.toScreen(Menu.eventCard(safe.width(w.toFloat()), safe.height(h.toFloat()))))
+                val s = shoot("title ${event.id} hats='$hats' top=${safe.top}", t, w, h, listOf(card), safe) { r, c ->
+                    r.drawMenu(c, m)
+                    tick.set(r.hatTickDrawn)
+                }
+                bad += problems(s)
+                if (hats.isEmpty()) {
+                    if (tick.right > tick.left) bad += "${s.name}: a tick, not earned"
+                } else if (tick.right <= tick.left) {
+                    bad += "${s.name}: no tick"
+                } else {
+                    ticks++
+                    val u = safe.height(h.toFloat()) / 100
+                    val edge = 0.3f * u
+                    if (tick.left < card.left + edge || tick.right > card.right - edge || tick.top < card.top + edge || tick.bottom > card.bottom - edge) bad += "${s.name}: the tick leaves the card"
+                    if (tick.width() < 1.9f * u) bad += "${s.name}: the tick is only ${tick.width()} across"
+                    for (b in lines(s.boxes)) if (overlap(b, Canvas.TextBox("tick", tick.left, tick.top, tick.right, tick.bottom, 0f)) > 0f) bad += "${s.name}: the tick covers '${b.text}'"
+                }
+                val name = m.eventCardLines(m.eventNow()!!)[3]
+                name in lines(s.boxes).filter { card.contains((it.left + it.right) / 2, (it.top + it.bottom) / 2) }.joinToString(" ") { it.text }
+            }
+            if (before && !after) bad += "${event.id} ${w}x$h top=${safe.top} $t: the hat's name is whole only until it is earned"
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
+        assertEquals(SeasonEvent.entries.size * screens.size * TextSize.entries.size, ticks)
+    }
+
+    /**
      * The Goals screens (#31): on the missions tab and every achievements page, with and without Full
      * Flight, no two lines overlap and every badge's lines stay in the badge (the description wrapped at
      * the floor once ran into the reward and the tag strip); on screens 720 pixels tall or more no badge
