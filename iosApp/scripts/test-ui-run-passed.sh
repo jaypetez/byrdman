@@ -30,27 +30,42 @@ check "a test not accounted for" 1 43 Passed 43 42 0 0 0
 check "more tests than expected" 1 43 Passed 44 44 0 0 0
 check "0 tests" 1 43 Passed 0 0 0 0 0
 check "0 tests, 0 expected" 1 0 Passed 0 0 0 0 0
-check "nothing but expected failures" 1 1 Passed 1 0 0 0 1
+# A retry often holds one test, and its turn can be late too.
+check "a retry of one, with an expected failure" 0 1 Passed 1 0 0 0 1
 echo 'not json' > "$tmp/bad.json"
 for f in bad.json none.json; do
   if bash "$here/ui-run-passed.sh" "$tmp/$f" 43 > /dev/null; then echo "FAIL $f passed"; fails=$((fails + 1)); else echo "ok   $f"; fi
 done
 
-# The one expected failure the gate accepts is turn()'s: another would hide a real one.
+# The one expected failure the gate accepts is turnDevice()'s: another would hide a real one.
 uses=$(grep -rn 'XCTExpectFailure' "$here/.." --include='*.swift' || true)
-if [ "$(printf '%s\n' "$uses" | grep -c .)" != 1 ] || ! printf '%s' "$uses" | grep -q 'PlayThroughUITests.swift:.*may not confirm a turn in time'; then
-  echo "FAIL XCTExpectFailure is used outside turn():"; echo "$uses"; fails=$((fails + 1))
+if [ "$(printf '%s\n' "$uses" | grep -c .)" != 1 ] || ! printf '%s' "$uses" | grep -q 'Rotation.swift:.*may not confirm a turn in time'; then
+  echo "FAIL XCTExpectFailure is used outside turnDevice():"; echo "$uses"; fails=$((fails + 1))
 else
-  echo "ok   turn() has the only XCTExpectFailure"
+  echo "ok   turnDevice() has the only XCTExpectFailure"
 fi
 
 # The UI tests start no audio hardware (#128): each place that launches the app passes -silent.
-launches=$(grep -rnh 'launchArguments = ' "$here/../ByrdmanUITests" --include='*.swift' || true)
-if [ -z "$launches" ] || printf '%s\n' "$launches" | grep -qv '"-silent"'; then
-  echo "FAIL a UI test launches the app without -silent:"; echo "$launches"; fails=$((fails + 1))
-else
-  echo "ok   every UI test launch is -silent"
-fi
+# Counted per file, comments left out: as many `.launch()` calls as `launchArguments = [... "-silent" ...]` lines.
+silent() { # <dir of Swift files>
+  local f code launches args any=0
+  for f in "$1"/*.swift; do
+    code=$(sed 's,//.*,,' "$f")
+    launches=$(printf '%s\n' "$code" | grep -c '\.launch()' || true)
+    args=$(printf '%s\n' "$code" | grep -c 'launchArguments = .*"-silent"' || true)
+    if [ "$launches" != "$args" ]; then echo "$f: $launches launches, $args with -silent"; return 1; fi
+    any=$((any + launches))
+  done
+  [ "$any" -gt 0 ]
+}
+if silent "$here/../ByrdmanUITests"; then echo "ok   every UI test launch is -silent"
+else echo "FAIL a UI test launches the app without -silent"; fails=$((fails + 1)); fi
+mkdir "$tmp/ui"
+for bad in 'a.launch()' 'a.launchArguments += ["-silent"]; a.launch()' 'a.launchArguments = ["-x"] // "-silent"
+a.launch()'; do
+  printf '%s\n' "$bad" > "$tmp/ui/T.swift"
+  if silent "$tmp/ui" > /dev/null; then echo "FAIL the -silent guard misses: $bad"; fails=$((fails + 1)); else echo "ok   the -silent guard sees: $bad"; fi
+done
 
 if [ "$fails" -ne 0 ]; then echo "$fails failed"; exit 1; fi
 echo "all passed"

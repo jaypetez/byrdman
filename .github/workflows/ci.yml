@@ -247,6 +247,7 @@ jobs:
           mkdir -p build/results
           status=0
           # Every test in the two bundles must run and pass, none skipped: a dropped bundle fails here.
+          # (ui-run-passed.sh; a late rotation the test expects counts as passed, and is posted as a warning, #127.)
           # The StoreKitTest cases (#35) run once, on the storekit iPhone ($STOREKIT_IOS), and are left out
           # of the other three; the two counts still add up to every test.
           all=$(grep -ho 'func test[A-Za-z0-9_]*' iosApp/ByrdmanTests/*.swift iosApp/ByrdmanUITests/*.swift | wc -l | tr -d ' ')
@@ -297,7 +298,7 @@ jobs:
             passed=$(jq -r '.passedTests // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
             total=$(jq -r '.totalTestCount // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
             skipped=$(jq -r '.skippedTests // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
-            echo "$d: result=$result total=$total passed=$passed skipped=$skipped (expected $expected)"
+            echo "$d: result=$result total=$total passed=$passed skipped=$skipped expectedFailures=$(jq -r '.expectedFailures // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0) (expected $expected)"
             # 0 tests run is a failure, never a pass; so is a missing or skipped test.
             if ! bash iosApp/scripts/ui-run-passed.sh "build/results/$d-summary.json" "$expected"; then
               if retry=$(bash iosApp/scripts/ui-infra-failures.sh "build/results/$d-summary.json" "$expected" "$ledger"); then

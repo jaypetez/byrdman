@@ -9,7 +9,7 @@ final class KeyboardUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         // Only when needed: the other tests leave it landscape, and setting it again can time out on the iPhone.
-        if XCUIDevice.shared.orientation != .landscapeLeft { XCUIDevice.shared.orientation = .landscapeLeft }
+        turnDevice(.landscapeLeft)
         app = XCUIApplication()
     }
 
@@ -75,6 +75,8 @@ final class KeyboardUITests: XCTestCase {
         app.launchArguments = ["-resetSaves", "-silent", "-stage", "1-1", "-speed", "1"]
         app.launch()
         waitFor("screen=Playing stage=1-1 paused=0", timeout: 30)
+        // The turn in setUp may have gone unconfirmed (#63): this is the real check.
+        waitUntil("a wide window", timeout: 30) { s in self.window(s).map { $0.w > $0.h } ?? false }
         sleep(1)
         waitFor("hidden=0")
         shot("keys-before")

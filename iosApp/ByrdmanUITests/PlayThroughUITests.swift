@@ -63,14 +63,6 @@ final class PlayThroughUITests: XCTestCase {
         }
     }
 
-    /// The game's window (`window=WxH` in the status), or nil.
-    private func window(_ s: String) -> (w: Int, h: Int)? {
-        guard let r = s.range(of: "window=") else { return nil }
-        let parts = s[r.upperBound...].prefix { $0.isNumber || $0 == "x" }.split(separator: "x")
-        guard parts.count == 2, let w = Int(parts[0]), let h = Int(parts[1]), w > 0, h > 0 else { return nil }
-        return (w, h)
-    }
-
     /// The game's band (`band=l,t,w,h` in the status), or nil.
     private func band(_ s: String) -> (l: Int, t: Int, w: Int, h: Int)? {
         guard let r = s.range(of: "band=") else { return nil }
@@ -80,17 +72,9 @@ final class PlayThroughUITests: XCTestCase {
     }
 
     /// Turns the device to [o] only if it isn't already, then waits for the app's window to take that shape.
-    /// The setter itself records a failure when the simulator doesn't confirm the turn in time (#63), even when the
-    /// turn then happens; that one is expected (non-strict), and the window-shape poll below is the real check.
+    /// The turn itself may go unconfirmed ([turnDevice], #63): the window-shape poll below is the real check.
     private func turn(_ o: UIDeviceOrientation, file: StaticString = #filePath, line: UInt = #line) {
-        if XCUIDevice.shared.orientation != o {
-            let stop = continueAfterFailure
-            continueAfterFailure = true
-            XCTExpectFailure("the simulator may not confirm a turn in time (#63)", strict: false) {
-                XCUIDevice.shared.orientation = o
-            }
-            continueAfterFailure = stop
-        }
+        turnDevice(o)
         let tall = o.isPortrait
         waitUntil(tall ? "a tall window" : "a wide window", timeout: 30, file: file, line: line) { s in
             guard let w = self.window(s) else { return false }
