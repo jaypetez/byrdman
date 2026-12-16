@@ -1794,6 +1794,9 @@ class GameRenderer(images: ImageLoader) {
         }
     }
 
+    /** Tests (#116): the tick after an earned hat's name on the title's event card, as last drawn, in screen pixels. */
+    val hatTickDrawn = RectF()
+
     /** The title's event banner: which event, how far its missions are, and its hat. Calm words only. */
     private fun drawEventCard(c: Canvas, menu: Menu, key: EventKey, w: Float, u: Float) {
         val card = Menu.eventCard(w, height)
@@ -1807,26 +1810,68 @@ class GameRenderer(images: ImageLoader) {
         val room = dst.width() - 3 * u
         // The lines are worked out by the menu (cached); a free player's card only names the event.
         val lines = menu.eventCardLines(key)
-        layoutEventCard(c, lines, dst.top, dst.bottom, room, u)
-        val hatDone = menu.progress.events.hasHat(key.event.hat)
+        val hatDone = menu.eventMissionsShown && menu.progress.events.hasHat(key.event.hat)
+        layoutEventCard(c, lines, dst.top, dst.bottom, room, u, hatDone)
         text.textAlign = Paint.Align.CENTER
         for ((i, line) in lines.withIndex()) {
             text.color = when {
                 i == 0 -> orange
-                i == 3 && menu.eventMissionsShown -> if (hatDone) Color.rgb(99, 199, 77) else Color.rgb(254, 231, 97)
+                i == CARD_HAT && menu.eventMissionsShown -> if (hatDone) Color.rgb(99, 199, 77) else Color.rgb(254, 231, 97)
                 else -> Color.WHITE
             }
             if (cardSizes[i] == 0f) continue
-            fitText(c, line, x, cardCentres[i], room, cardSizes[i], rimmed = true, scaled = false)
-            // An earned hat is told by a tick after its name too, not by green alone (#145).
-            if (i == 3 && menu.eventMissionsShown && hatDone) {
-                val size = text.textSize
-                val right = minOf(x + text.measureText(line) / 2 + 0.6f * u + size, dst.right - 0.3f * u)
-                tick(c, right, cardCentres[i] - size, size)
-            }
+            if (i == CARD_HAT && hatDone) drawEarnedHat(c, line, x, room, u)
+            else fitText(c, line, x, cardCentres[i], room, cardSizes[i], rimmed = true, scaled = false)
         }
         text.color = Color.WHITE
     }
+
+    /**
+     * The earned hat's name with a tick after it, so it isn't told by green alone (#145). The two are centred on
+     * [x] together; a name on two rows has the tick after its second, and makes way only as far as the tick needs.
+     * The name is never cut shorter than without a tick: where the card has less room left, the tick is smaller (#116).
+     */
+    private fun drawEarnedHat(c: Canvas, name: String, x: Float, room: Float, u: Float) {
+        val rows = fitText(c, name, 0f, 0f, room, cardSizes[CARD_HAT], scaled = false, draw = false)
+        // The rows as they are drawn, wrapped or cut short ([fitText] leaves the text at their size, and them in [wrapped]).
+        val fit = if (text.measureText(name) <= room * 1.001f) null else wrapped[name]?.fit
+        val first = text.measureText(fit?.first ?: name)
+        val last = fit?.second?.let { text.measureText(it) } ?: first
+        val scale = PixelFont.scaleOf(fitSize)
+        val across = room + CARD_TICK_ROOM * u
+        val size = minOf((HAT_TICK * scale).toFloat(), across - maxOf(first, last) - HAT_TICK_GAP * scale)
+        val after = HAT_TICK_GAP * scale + size
+        val shift = if (rows == 1) after / 2 else maxOf(0f, last / 2 + after - across / 2)
+        val base = cardCentres[CARD_HAT] + (rows - 1) * fitSize * TextFit.LINE_GAP / 2
+        fitText(c, name, x - shift, cardCentres[CARD_HAT], room, cardSizes[CARD_HAT], rimmed = true, scaled = false)
+        val right = x - shift + last / 2 + after
+        // Centred on the capitals, inside the line's own height (its rim's).
+        val top = base - (PixelFont.CAP * scale + size) / 2
+        tick(c, right, top, size)
+        hatTickDrawn.set(right - size + safe.left, top + safe.top, right + safe.left, top + size + safe.top)
+    }
+
+    /**
+     * The size, up to [size], to draw an earned hat's [name] at (#116): the biggest that leaves its tick its full
+     * width, but no smaller than the text floor. A name too long for one row even there is sized as any other line.
+     */
+    private fun hatSize(name: String, size: Float, room: Float, u: Float): Float {
+        val floor = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
+        if (measureAt(name, PixelFont.sizeOf(floor)) > room) return size
+        var scale = maxOf(floor, PixelFont.scaleOf(size))
+        while (scale > floor && measureAt(name, PixelFont.sizeOf(scale)) > minOf(room, room + CARD_TICK_ROOM * u - (HAT_TICK_GAP + HAT_TICK) * scale)) scale--
+        return PixelFont.sizeOf(scale)
+    }
+
+    /** The event card's line with the hat's name. */
+    private val CARD_HAT = 3
+
+    /** An earned hat's tick (#116): its full width, and the space before it, in font pixels: about a capital tall. */
+    private val HAT_TICK = 10
+    private val HAT_TICK_GAP = 1
+
+    /** How much wider (units) than the card's other lines a name and its tick may be, together: to just inside the card's edge. */
+    private val CARD_TICK_ROOM = 2.3f
 
     private val CARD_LINE_Y = floatArrayOf(5f, 9.8f, 15.5f, 21f, 26.2f)
     private val CARD_LINE_SIZE = floatArrayOf(3.4f, 3.2f, 3f, 3f, 2.6f)
@@ -1843,20 +1888,22 @@ class GameRenderer(images: ImageLoader) {
     private var cardTop = 0f
     private var cardRoom = 0f
     private var cardScale = 0f
+    private var cardTicked = false
 
     /**
      * Places the event card's [lines] (#115): each on its own baseline ([CARD_LINE_Y]), moved down only as far
      * as the line above needs, then up only as far as the card's [bottom] needs. At a bigger TEXT SIZE, or where
      * lines wrap, fixed baselines drew them over each other. Lines too tall for the card shrink, the biggest
      * first, to the text floor; if they still don't fit (under 720 pixels, or the
-     * birthday's wrapped hat), [CARD_SPARE]'s lines are left out.
+     * birthday's wrapped hat), [CARD_SPARE]'s lines are left out. [ticked]: the hat is earned, with a tick after its name.
      */
-    private fun layoutEventCard(c: Canvas, lines: List<String>, top: Float, bottom: Float, room: Float, u: Float) {
-        if (lines === cardFor && top == cardTop && room == cardRoom && menuScale == cardScale) return
+    private fun layoutEventCard(c: Canvas, lines: List<String>, top: Float, bottom: Float, room: Float, u: Float, ticked: Boolean) {
+        if (lines === cardFor && top == cardTop && room == cardRoom && menuScale == cardScale && ticked == cardTicked) return
         cardFor = lines
         cardTop = top
         cardRoom = room
         cardScale = menuScale
+        cardTicked = ticked
         val floor = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
         // Inside the card's edge, which is drawn half in, half out.
         val first = top + 0.3f * u
@@ -1885,6 +1932,7 @@ class GameRenderer(images: ImageLoader) {
         var foot = first // where the line above ends: its descenders, when it has any, and its rim
         for (i in lines.indices) {
             if (cardSizes[i] == 0f) continue
+            if (i == CARD_HAT && cardTicked) cardSizes[i] = hatSize(lines[i], cardSizes[i], room, u)
             val rows = fitText(c, lines[i], 0f, 0f, room, cardSizes[i], scaled = false, draw = false)
             cardSizes[i] = fitSize
             val scale = PixelFont.scaleOf(fitSize)
