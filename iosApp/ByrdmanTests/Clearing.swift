@@ -20,9 +20,9 @@ struct Clearing {
     /// Clears, then waits for two empty reads in a row: one can be a moment before a late purchase (or the rest
     /// of a half-applied clear) shows up. Returns the last leftovers seen, nil if there were none.
     ///
-    /// The budget starts at the first answer, and only a read that shows a leftover can end the wait: on a fresh
-    /// simulator the first read alone took longer than the budget, and the first test failed for leftovers
-    /// nobody had seen (#134).
+    /// The budget starts when a leftover is first seen, and only a leftover can fail the wait. It used to start
+    /// before the first read: on a fresh simulator it ran out, most likely on a slow first answer, and the first
+    /// test failed for leftovers nobody had seen (#134).
     func run() async throws -> String? {
         clear()
         var last: String?
@@ -30,14 +30,14 @@ struct Clearing {
         var end: Date?
         var polls = 0
         while true {
-            let left = await read()
-            let deadline = end ?? now().addingTimeInterval(Clearing.budget)
-            end = deadline
-            if let left {
+            if let left = await read() {
+                // Kept through empty reads, so a leftover that comes and goes can't hold the wait for good.
+                let deadline = end ?? now().addingTimeInterval(Clearing.budget)
+                end = deadline
                 emptyReads = 0
                 last = left
                 if now() >= deadline {
-                    throw Leftovers(description: "StoreKit still holds an earlier test's transactions \(Int(Clearing.budget)) s after its first answer: \(left)")
+                    throw Leftovers(description: "StoreKit still holds an earlier test's transactions \(Int(Clearing.budget)) s after they were first seen: \(left)")
                 }
                 // A purchase that lands after the clear (an Ask to Buy approved late) is cleared again.
                 if polls % 4 == 3 { clear() }

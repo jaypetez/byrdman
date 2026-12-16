@@ -23,7 +23,7 @@ final class ClearingTests: XCTestCase {
         ).run()
     }
 
-    /// Main's run 49720570977: StoreKit's first answer took over a minute, and it held nothing.
+    /// Main's run 49720570977: over a minute in setUp and no leftover seen, most likely a slow first answer.
     func testASlowFirstAnswerIsNotALeftover() async throws {
         let seen = try await run([(64, nil), (0.01, nil)])
         XCTAssertNil(seen)
@@ -40,6 +40,21 @@ final class ClearingTests: XCTestCase {
         let seen = try await run([(64, "1 held"), (0.01, "1 held"), (0.01, nil), (0.01, "1 unfinished"), (0.01, nil)])
         XCTAssertEqual(seen, "1 unfinished", "what was seen last")
         XCTAssertEqual(reads, 6, "two empty reads in a row, not two in all")
+    }
+
+    func testALeftoverFirstSeenAfterAStallHasTimeToGo() async throws {
+        let seen = try await run([(0.01, nil), (40, "1 held"), (0.01, nil)])
+        XCTAssertEqual(seen, "1 held")
+        XCTAssertEqual(reads, 4)
+    }
+
+    /// Never two empty reads in a row: the budget isn't started again each time.
+    func testALeftoverThatComesAndGoesFails() async throws {
+        do {
+            _ = try await run((0..<200).map { (seconds: 0.01, left: $0 % 2 == 0 ? "1 held" : nil) })
+            XCTFail("a leftover that keeps coming back must fail the test")
+        } catch is Leftovers {}
+        XCTAssertLessThan(reads, 100)
     }
 
     func testALeftoverThatStaysFails() async throws {
