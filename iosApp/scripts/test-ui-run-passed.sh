@@ -61,7 +61,7 @@ for bad in 'a.launch()' 'a.launch(); a.launch()' 'a.launchArguments += ["-x"]' '
   cp "$here/../ByrdmanUITests/Launch.swift" "$tmp/ui/"; printf '%s\n' "$bad" > "$tmp/ui/T.swift"
   if silent "$tmp/ui"; then echo "FAIL the launch guard misses: $bad"; fails=$((fails + 1)); else echo "ok   the launch guard sees: $bad"; fi
 done
-printf '%s\n' 'a.launch() // "-silent"' > "$tmp/ui/Launch.swift"; rm "$tmp/ui/T.swift"
+printf '%s\n' 'a.launch() // a.launchArguments = ["-silent"] + arguments' > "$tmp/ui/Launch.swift"; rm "$tmp/ui/T.swift"
 if silent "$tmp/ui"; then echo "FAIL the launch guard takes a comment for an argument"; fails=$((fails + 1)); else echo "ok   the launch guard leaves comments out"; fi
 
 if [ "$fails" -ne 0 ]; then echo "$fails failed"; exit 1; fi
