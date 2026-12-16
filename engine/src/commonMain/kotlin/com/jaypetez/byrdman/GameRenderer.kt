@@ -3302,9 +3302,10 @@ class GameRenderer(images: ImageLoader) {
                 outlined(c, menu.resumeCountdown.toString(), w / 2, 58 * u)
             }
             is Screen.PracticeStart -> {
-                text.textSize = 9 * u
-                outlined(c, if (s.iron) "PRACTICE IRON ${s.stageId}" else "PRACTICE ${s.stageId}", w / 2, 22 * u)
-                fitText(c, "Pick where to start. Nothing is recorded: no stars, coins, ghosts or goals.", w / 2, 30 * u, w - 8 * u, 3.6f * u, rimmed = true)
+                titleOver(
+                    c, if (s.iron) "PRACTICE IRON ${s.stageId}" else "PRACTICE ${s.stageId}", 22f, 9f,
+                    "Pick where to start. Nothing is recorded: no stars, coins, ghosts or goals.", 30f, 3.6f, w, u,
+                )
                 fitText(c, "Pause to set a flag anywhere; a fall or RETRY takes you straight back to it.", w / 2, 86 * u, w - 8 * u, 3.6f * u, rimmed = true)
             }
             is Screen.Settings -> {
@@ -3688,17 +3689,52 @@ class GameRenderer(images: ImageLoader) {
     fun missionTextRoom(card: Button, reward: String, u: Float): Float = missionCoinLeft(card, reward, u) - 1f * u - (card.left + 3 * u)
 
     /**
-     * A mission card's top line: the reward at the card's right, its coin just left of it, and [label] in
-     * the room left of the coin ([missionTextRoom]). Leaves the text aligned left.
+     * A mission card [b]'s text: [label] (or [shortLabel], when that wraps) in the room left of the coin
+     * ([missionTextRoom]), the [reward] at the card's right with its coin, and over the bar the [count] at the right and
+     * the first of [notes] that fits on a row beside it. The two rows never touch (#142): the top one moves up as far as
+     * the lower one needs, and where the card has no room for that the lower one is drawn smaller. Leaves the text
+     * aligned left.
      */
-    private fun missionHeader(c: Canvas, b: Button, label: String, reward: String, u: Float) {
-        val pad = 3 * u
+    private fun missionText(c: Canvas, b: Button, label: String, shortLabel: String, reward: String, count: String, notes: List<String>, u: Float) {
+        val left = b.left + 3 * u
+        val right = b.right - 3 * u
         val room = missionTextRoom(b, reward, u)
+        val low = floor(b.bottom - 7.2f * u + 0.5f)
+        fitText(c, reward, 0f, 0f, MISSION_REWARD_ROOM * u, MISSION_TEXT_SIZE * u, draw = false)
+        val rewardScale = PixelFont.scaleOf(fitSize)
+        val head = if (fitText(c, label, 0f, 0f, room, MISSION_TEXT_SIZE * u, draw = false) > 1) shortLabel else label
+        val headRows = fitText(c, head, 0f, 0f, room, MISSION_TEXT_SIZE * u, draw = false)
+        val headHalf = (headRows - 1) * fitSize * TextFit.LINE_GAP / 2
+        val headScale = maxOf(rewardScale, PixelFont.scaleOf(fitSize))
+        val least = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
+        var countSize = menuSize(3.2f * u)
+        var noteSize = menuSize(3f * u)
+        var y = 0f
+        var note = notes[0]
+        var noteRoom = 0f
+        while (true) {
+            fitText(c, count, 0f, 0f, 30 * u, countSize, scaled = false, draw = false)
+            val countScale = PixelFont.scaleOf(fitSize)
+            noteRoom = right - left - u - TextFit.inked(text.measureText(count), fitSize)
+            var k = 0
+            var rows = fitText(c, notes[0], 0f, 0f, noteRoom, noteSize, scaled = false, draw = false)
+            while (rows > 1 && k < notes.lastIndex) rows = fitText(c, notes[++k], 0f, 0f, noteRoom, noteSize, scaled = false, draw = false)
+            note = notes[k]
+            val lowTop = low - (rows - 1) * fitSize * TextFit.LINE_GAP / 2 - PixelFont.CAP * maxOf(countScale, PixelFont.scaleOf(fitSize))
+            y = minOf(b.top + 6.5f * u, floor(lowTop) - PixelFont.DESCENT * headScale - headHalf)
+            if (y - headHalf - PixelFont.CAP * headScale >= b.top + 0.5f * u) break
+            val lower = maxOf(PixelFont.scaleOf(countSize), PixelFont.scaleOf(noteSize)) - 1
+            if (lower < least) break
+            countSize = minOf(countSize, PixelFont.sizeOf(lower))
+            noteSize = minOf(noteSize, PixelFont.sizeOf(lower))
+        }
         hudIcon(c, TileArt.item(EntityKind.COIN), missionCoinLeft(b, reward, u), b.top + 2.5f * u, MISSION_COIN * u)
         text.textAlign = Paint.Align.RIGHT
-        fitText(c, reward, b.right - pad, b.top + 6.5f * u, MISSION_REWARD_ROOM * u, MISSION_TEXT_SIZE * u)
+        fitText(c, reward, right, y, MISSION_REWARD_ROOM * u, MISSION_TEXT_SIZE * u)
+        fitText(c, count, right, low, 30 * u, countSize, scaled = false)
         text.textAlign = Paint.Align.LEFT
-        fitText(c, label, b.left + pad, b.top + 6.5f * u, room, MISSION_TEXT_SIZE * u)
+        fitText(c, head, left, y, room, MISSION_TEXT_SIZE * u)
+        fitText(c, note, left, low, noteRoom, noteSize, scaled = false)
     }
 
     /** The world map's title, as wide as it was last drawn in pixels (#152: the longest names fit). */
@@ -4496,28 +4532,32 @@ class GameRenderer(images: ImageLoader) {
         text.textAlign = Paint.Align.CENTER
         text.textSize = 9 * u
         outlined(c, "SUPPORT BYRDMAN", w / 2, 15 * u)
-        text.color = Color.rgb(255, 214, 92)
-        fitText(c, "SUPPORTER PACK", w / 2, 23 * u, w - 8 * u, 5.5f * u, rimmed = true)
-        text.color = Color.WHITE
-        fitText(c, "2 skins, 2 hats, and a thank-you to you in the credits.", w / 2, 29 * u, w - 8 * u, 3.4f * u, rimmed = true)
-        fitText(c, "Looks only: it changes nothing in play. Byrdman is just as fun without it.", w / 2, 34 * u, w - 8 * u, 3.4f * u, rimmed = true)
-        // The four looks, each on its own bird.
+        val gold = Color.rgb(255, 214, 92)
+        // Three parts, each clear of the next however its lines wrap or grow (#142): what it is, under the title; the
+        // four looks; and what it costs, over the buttons.
+        columnText.clear()
+        columnLine("SUPPORTER PACK", 22.5f * u, 5.5f * u, gold)
+        columnLine("2 skins, 2 hats, and a thank-you to you in the credits.", 28.5f * u, 3.4f * u)
+        columnLine("Looks only: it changes nothing in play. Byrdman is just as fun without it.", 33.5f * u, 3.4f * u)
+        drawColumn(c, w / 2, floor(15 * u + 0.5f) + PixelFont.scaleOf(9 * u), 39 * u, w - 8 * u)
+        // The four looks, each on its own bird: as far apart as the longest name needs on one row.
         val looks = supportLooks
+        val pitch = minOf(42 * u, (w - 8 * u) / looks.size)
+        var foot = 56 * u
         for ((i, look) in looks.withIndex()) {
-            val cx = w / 2 + (i - 1.5f) * 26 * u
-            drawBird(c, look.first, runFrame(), cx, 56 * u, 10 * u)
-            fitText(c, look.second.uppercase(), cx, 61 * u, 24 * u, 3 * u, rimmed = true)
+            val cx = w / 2 + (i - 1.5f) * pitch
+            drawBird(c, look.first, runFrame(), cx, 50.5f * u, 8 * u)
+            val name = look.second.uppercase()
+            val rows = fitText(c, name, cx, 56 * u, pitch, 3 * u, rimmed = true)
+            foot = maxOf(foot, floor(56 * u + (rows - 1) * fitSize * TextFit.LINE_GAP / 2 + 0.5f) + below(name, rows) * PixelFont.scaleOf(fitSize))
         }
         if (menu.supporter) {
-            text.color = Color.rgb(99, 199, 77)
-            fitText(c, "Thank you! Wear them from the shop. In the credits: \"${SupporterRules.CREDITS_THANKS}\"", w / 2, 70 * u, w - 8 * u, 3.4f * u, rimmed = true)
-            text.color = Color.WHITE
+            columnLine("Thank you! Wear them from the shop. In the credits: \"${SupporterRules.CREDITS_THANKS}\"", 68 * u, 3.4f * u, Color.rgb(99, 199, 77))
         } else {
-            fitText(c, "This costs real money, not coins: a one-time purchase. Ask a grown-up first.", w / 2, 69 * u, w - 8 * u, 3.4f * u, rimmed = true)
-            text.color = Color.rgb(255, 214, 92)
-            fitText(c, SupporterRules.priceLine(menu.supporterPrice), w / 2, 76 * u, w - 8 * u, 4.2f * u, rimmed = true)
-            text.color = Color.WHITE
+            columnLine("This costs real money, not coins: a one-time purchase. Ask a grown-up first.", 66 * u, 3.4f * u)
+            columnLine(SupporterRules.priceLine(menu.supporterPrice), 75 * u, 4.2f * u, gold)
         }
+        drawColumn(c, w / 2, foot, 81.5f * u, w - 8 * u)
         val note = menu.supportNote
         if (note != null) fitText(c, note, w / 2, Menu.SUPPORT_NOTE_Y * u, w - 8 * u, 3 * u, rimmed = true)
     }
@@ -4767,18 +4807,19 @@ class GameRenderer(images: ImageLoader) {
     }
 
     /**
-     * The daily's and the remix's results title, with [under] (the date; the course) below it: that line moves down
-     * only as far as the title needs, as a bigger TEXT SIZE grows it up into the title (#140, 960x540).
+     * A screen's [title] on baseline [y] (units, as all here), with the small line [under] below it on [underY]: that
+     * line moves down only as far as the title needs, as a bigger TEXT SIZE or a second row grows it up into the title
+     * (#140, #142).
      */
-    private fun resultsTitle(c: Canvas, title: String, under: String, w: Float, u: Float) {
+    private fun titleOver(c: Canvas, title: String, y: Float, size: Float, under: String, underY: Float, underSize: Float, w: Float, u: Float) {
         val room = w - 8 * u
-        val titleRows = fitText(c, title, w / 2, 21 * u, room, 9 * u, rimmed = true)
+        val titleRows = fitText(c, title, w / 2, y * u, room, size * u, rimmed = true)
         val titleHalf = (titleRows - 1) * fitSize * TextFit.LINE_GAP / 2
-        val foot = floor(21 * u + titleHalf + 0.5f) + below(title, titleRows) * PixelFont.scaleOf(fitSize)
-        val rows = fitText(c, under, 0f, 0f, room, 3.6f * u, draw = false)
+        val foot = floor(y * u + titleHalf + 0.5f) + below(title, titleRows) * PixelFont.scaleOf(fitSize)
+        val rows = fitText(c, under, 0f, 0f, room, underSize * u, draw = false)
         val half = (rows - 1) * fitSize * TextFit.LINE_GAP / 2
-        val base = maxOf(27 * u - half, foot + (PixelFont.CAP + 1) * PixelFont.scaleOf(fitSize))
-        fitText(c, under, w / 2, base + half, room, 3.6f * u, rimmed = true)
+        val base = maxOf(underY * u - half, foot + (PixelFont.CAP + 1) * PixelFont.scaleOf(fitSize))
+        fitText(c, under, w / 2, base + half, room, underSize * u, rimmed = true)
     }
 
     /** The results of a daily run: score, the day's best, the streak and the reward. */
@@ -4786,7 +4827,7 @@ class GameRenderer(images: ImageLoader) {
         val d = s.daily!!
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
-        resultsTitle(c, "DAILY CHALLENGE", DailyRecord.label(d.date), w, u)
+        titleOver(c, "DAILY CHALLENGE", 21f, 9f, DailyRecord.label(d.date), 27f, 3.6f, w, u)
         text.textSize = 8 * u
         text.color = Color.rgb(254, 231, 97)
         menuLine(c, "SCORE ${d.score}", w / 2, 37 * u, w)
@@ -4827,19 +4868,19 @@ class GameRenderer(images: ImageLoader) {
         text.textSize = 3.6f * u
         fitText(c, Words.REMIX_BLURB, w / 2, 23.5f * u, w - 8 * u, 3.4f * u, rimmed = true)
         val best = menu.progress.remix.best(s.pieces)
-        text.color = Color.rgb(254, 231, 97)
-        fitText(
-            c,
+        columnText.clear()
+        columnLine(
             if (best == null) "No best yet at ${s.pieces} pieces" else "BEST ${RemixRecord.formatMargin(best.margin)} OVER PAR  (${RemixRecord.format(best.ticks)})",
-            w / 2, RemixLayout.BEST_Y * u, w - 8 * u, 5 * u, rimmed = true,
+            RemixLayout.BEST_Y * u, 5 * u, Color.rgb(254, 231, 97),
         )
-        text.color = Color.WHITE
         val line = if (best == null) {
             "New courses use ${worldsLabel(menu.remixWorlds())}"
         } else {
             "seed ${best.course.seed}  •  ${worldsLabel(best.course.worlds)}  •  new courses use ${worldsLabel(menu.remixWorlds())}"
         }
-        fitText(c, line, w / 2, RemixLayout.WORLDS_Y * u, w - 8 * u, 3.4f * u, rimmed = true)
+        columnLine(line, RemixLayout.WORLDS_Y * u, 3.4f * u)
+        // Between the length picker and the play buttons, together: a long line wraps on the smallest screen (#142).
+        drawColumn(c, w / 2, 36 * u, 60 * u, w - 8 * u)
     }
 
     /** A finished remix: its time, the best for its length, its seed and worlds. */
@@ -4847,7 +4888,7 @@ class GameRenderer(images: ImageLoader) {
         val o = s.remix!!
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
-        resultsTitle(c, "REMIX ${o.course.pieces}: CLEAR!", "seed ${o.course.seed}  •  ${worldsLabel(o.course.worlds)}  •  par ${RemixRecord.format(o.par)}", w, u)
+        titleOver(c, "REMIX ${o.course.pieces}: CLEAR!", 21f, 9f, "seed ${o.course.seed}  •  ${worldsLabel(o.course.worlds)}  •  par ${RemixRecord.format(o.par)}", 27f, 3.6f, w, u)
         text.textSize = 8 * u
         text.color = Color.rgb(254, 231, 97)
         menuLine(c, "TIME ${RemixRecord.format(o.ticks)}  (${RemixRecord.formatMargin(o.margin)})", w / 2, 37 * u, w)
@@ -5328,8 +5369,6 @@ class GameRenderer(images: ImageLoader) {
                 val m = goals.missions[i]
                 card(c, b, u, Color.argb(215, 62, 39, 49))
                 val pad = 3 * u
-                missionHeader(c, b, m.text, "+${m.reward}", u)
-                text.textAlign = Paint.Align.RIGHT
                 // The progress bar, with the count above its right end.
                 val barTop = b.bottom - 6 * u
                 dst.set(b.left + pad, barTop, b.right - pad, barTop + 3 * u)
@@ -5341,12 +5380,7 @@ class GameRenderer(images: ImageLoader) {
                     fill.color = Color.rgb(99, 199, 77)
                     c.drawRoundRect(dst, 1.5f * u, 1.5f * u, fill)
                 }
-                fitText(c, "${m.progress} / ${m.goal}", b.right - pad, barTop - 1.2f * u, 30 * u, 3.2f * u)
-                text.textAlign = Paint.Align.LEFT
-                // In 40 units; when that wraps it (#16: at the 25 px floor, over the title), all the row left of the count's 30.
-                val sub = if (m.def.kind.singleRun) "in one run" else "adds up over runs"
-                val subRoom = if (fitText(c, sub, b.left + pad, 0f, 40 * u, 3.0f * u, draw = false) > 1) b.right - b.left - 2 * pad - 31 * u else 40 * u
-                fitText(c, sub, b.left + pad, barTop - 1.2f * u, subRoom, 3.0f * u)
+                missionText(c, b, m.text, m.text, "+${m.reward}", "${m.progress} / ${m.goal}", if (m.def.kind.singleRun) ONE_RUN else MANY_RUNS, u)
                 text.textAlign = Paint.Align.CENTER
             }
             "event" -> drawEventMissions(c, menu, cells, u)
@@ -5534,12 +5568,8 @@ class GameRenderer(images: ImageLoader) {
         eventCalendarDrawn = false
         for ((i, b) in cells.withIndex()) {
             card(c, b, u, Color.argb(215, 58, 42, 85))
-            text.textAlign = Paint.Align.LEFT
-            val room = (b.right - b.left) - 2 * pad
             val m = key.event.missions[i]
             val progress = events.progress(key, i)
-            missionHeader(c, b, "${key.event.title}: ${m.text(m.goal)}", "+${m.reward}", u)
-            text.textAlign = Paint.Align.RIGHT
             val barTop = b.bottom - 6 * u
             dst.set(b.left + pad, barTop, b.right - pad, barTop + 3 * u)
             fill.color = Color.argb(200, 24, 20, 37)
@@ -5550,15 +5580,15 @@ class GameRenderer(images: ImageLoader) {
                 fill.color = Color.rgb(99, 199, 77)
                 c.drawRoundRect(dst, 1.5f * u, 1.5f * u, fill)
             }
-            fitText(c, "$progress / ${m.goal}", b.right - pad, barTop - 1.2f * u, 30 * u, 3.2f * u)
-            text.textAlign = Paint.Align.LEFT
             val hat = Cosmetics.hat(key.event.hat)?.name ?: key.event.hat
-            val note = when {
-                i == 2 && events.hasHat(key.event.hat) -> "adds up over runs  •  $hat: yours"
-                i == 2 -> "adds up over runs  •  all three earn the $hat"
-                else -> "adds up over runs"
+            // The third card's note also says what all three earn; on a narrow card, only that.
+            val notes = when {
+                i < 2 -> MANY_RUNS
+                events.hasHat(key.event.hat) -> listOf("${MANY_RUNS[0]}  •  $hat: yours", "$hat: yours")
+                else -> listOf("${MANY_RUNS[0]}  •  all three earn the $hat", "all three earn the $hat", "all three: $hat")
             }
-            fitText(c, note, b.left + pad, barTop - 1.2f * u, room * 0.7f, 3.0f * u)
+            val goal = m.text(m.goal)
+            missionText(c, b, "${key.event.title}: $goal", goal, "+${m.reward}", "$progress / ${m.goal}", notes, u)
         }
         text.textAlign = Paint.Align.CENTER
     }
@@ -6176,6 +6206,10 @@ class GameRenderer(images: ImageLoader) {
 
         /** The most lines in a column ([columnLine]): the daily's results, three and the wallet and two goals, and to spare. */
         const val COLUMN_LINES = 8
+
+        /** A mission card's note: its count starts again each run, or goes on from run to run. */
+        val ONE_RUN = listOf("in one run")
+        val MANY_RUNS = listOf("adds up over runs")
 
         /** The results' stars (#202): their size, pitch and top, and their captions' size and baseline (units). */
         const val STAR_SIZE = 10.5f

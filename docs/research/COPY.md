@@ -42,7 +42,7 @@ The shared words live in `androidApp/.../ui/Words.kt`; `CopyPassTest` checks the
 | Settings, assist note (#185, #200) | ASSISTED CLEARS: NO NO-DAMAGE STAR / ASSISTS OFF: ALL STARS POSSIBLE (a button-shaped row) | ASSISTS ON: NO 3RD STAR, IRON BADGE, / TIME STAR, BEST SCORES OR GHOSTS, or ASSISTS OFF: NOTHING IS HELD BACK (plain text; not "every star counts": a time star still needs the standard bird) |
 | Settings, replay tutorial once on | TUTORIAL: RUNS NEXT TIME YOU PLAY 0-1 (a dead button) | TUTORIAL ON: GO TO TRAINING (opens Training's map); from a paused run TUTORIAL ON: NEXT TIME IN TRAINING |
 | Settings, Full Flight not bought | FULL FLIGHT: NOT BOUGHT, SEE WHAT'S IN IT | FULL FLIGHT: SEE WHAT'S IN IT |
-| Remix screen | Short pieces of every world you have opened, stitched from a seed. | A new mix of short pieces from the worlds you have opened. |
+| Remix screen | Short pieces of every world you have opened, stitched from a seed. | A new mix of short pieces from worlds you have opened. (one row on the smallest screen, #142) |
 | Remix HUD | REMIX 10 • SEED 248525 | REMIX: 10 PIECES |
 | Shop, coin magnet | Reach 4, next 5 tiles | Pulls coins from 4 tiles (next: 5) |
 | Shop, Mega | Big and unhurtable | Big, and nothing can hurt you |
