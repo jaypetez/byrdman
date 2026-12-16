@@ -262,41 +262,50 @@ class TextLayoutTest {
 
     /**
      * The title with each event's hat earned (#116): the tick after its name never touches a line of text (it
-     * covered the last letter of the longer names) and stays inside the card's edge, the card's lines still
-     * fit it, and on screens 720 pixels tall or more the name is whole.
+     * covered the last letter of the longer names) and stays inside the card's edge, the card's lines still fit
+     * it, and a name that is whole before it is earned is whole after. Also with a status bar's inset, where the
+     * card is a little shorter than the sizes above and the longest names only just fit (#138 review).
      */
     @Test
     fun anEarnedHatsTickNeverCoversItsName() {
         val bad = ArrayList<String>()
         var ticks = 0
-        for (event in SeasonEvent.entries) for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) {
+        val screens = (sizes + (1280 to 720) + (2560 to 1600)).map { it to SafeArea.NONE } + listOf(63f, 130f, 200f).map { (2400 to 1080) to SafeArea(0f, it, 0f, 0f) }
+        for (event in SeasonEvent.entries) for ((screen, safe) in screens) for (t in TextSize.entries) {
+            val (w, h) = screen
             val day = LocalDate(2027, event.start.month, event.start.day)
-            val m = Menu(Content.default, Progress.decode("v=6;ev.hats=${event.hat}"), Settings(tutorialDone = true, textSize = t), { 0L }, { day })
-            m.setFullFlight(true, Entitlement.OWNED, "$4.99")
-            m.tick(30)
-            val name = m.eventCardLines(m.eventNow()!!)[3]
-            val card = rect(Menu.eventCard(w.toFloat(), h.toFloat()))
             val tick = RectF()
-            val s = shoot("title ${event.id} earned", t, w, h, listOf(card)) { r, c ->
-                r.drawMenu(c, m)
-                tick.set(r.hatTickDrawn)
+            // What the card shows, before the hat is earned and after.
+            val (before, after) = listOf("", event.hat).map { hats ->
+                val m = Menu(Content.default, Progress.decode("v=6;ev.hats=$hats"), Settings(tutorialDone = true, textSize = t), { 0L }, { day })
+                m.safe = safe
+                m.setFullFlight(true, Entitlement.OWNED, "$4.99")
+                m.tick(30)
+                val card = rect(safe.toScreen(Menu.eventCard(safe.width(w.toFloat()), safe.height(h.toFloat()))))
+                val s = shoot("title ${event.id} hats='$hats' top=${safe.top}", t, w, h, listOf(card), safe) { r, c ->
+                    r.drawMenu(c, m)
+                    tick.set(r.hatTickDrawn)
+                }
+                bad += problems(s)
+                if (hats.isEmpty()) {
+                    if (tick.right > tick.left) bad += "${s.name}: a tick, not earned"
+                } else if (tick.right <= tick.left) {
+                    bad += "${s.name}: no tick"
+                } else {
+                    ticks++
+                    val u = safe.height(h.toFloat()) / 100
+                    val edge = 0.3f * u
+                    if (tick.left < card.left + edge || tick.right > card.right - edge || tick.top < card.top + edge || tick.bottom > card.bottom - edge) bad += "${s.name}: the tick leaves the card"
+                    if (tick.width() < 1.9f * u) bad += "${s.name}: the tick is only ${tick.width()} across"
+                    for (b in lines(s.boxes)) if (overlap(b, Canvas.TextBox("tick", tick.left, tick.top, tick.right, tick.bottom, 0f)) > 0f) bad += "${s.name}: the tick covers '${b.text}'"
+                }
+                val name = m.eventCardLines(m.eventNow()!!)[3]
+                name in lines(s.boxes).filter { card.contains((it.left + it.right) / 2, (it.top + it.bottom) / 2) }.joinToString(" ") { it.text }
             }
-            bad += problems(s)
-            if (tick.right <= tick.left) {
-                bad += "${s.name}: no tick"
-                continue
-            }
-            ticks++
-            val edge = 0.3f * h / 100
-            if (tick.left < card.left + edge || tick.right > card.right - edge || tick.top < card.top + edge || tick.bottom > card.bottom - edge) bad += "${s.name}: the tick leaves the card"
-            for (b in lines(s.boxes)) if (overlap(b, Canvas.TextBox("tick", tick.left, tick.top, tick.right, tick.bottom, 0f)) > 0f) bad += "${s.name}: the tick covers '${b.text}'"
-            if (h >= 720) {
-                val drawn = lines(s.boxes).filter { card.contains((it.left + it.right) / 2, (it.top + it.bottom) / 2) }.joinToString(" ") { it.text }
-                if (name !in drawn) bad += "${s.name}: '$name' isn't whole in '$drawn'"
-            }
+            if (before && !after) bad += "${event.id} ${w}x$h top=${safe.top} $t: the hat's name is whole only until it is earned"
         }
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
-        assertEquals(SeasonEvent.entries.size * (sizes.size + 2) * TextSize.entries.size, ticks)
+        assertEquals(SeasonEvent.entries.size * screens.size * TextSize.entries.size, ticks)
     }
 
     /**

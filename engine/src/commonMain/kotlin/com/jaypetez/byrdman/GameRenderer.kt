@@ -1828,44 +1828,50 @@ class GameRenderer(images: ImageLoader) {
 
     /**
      * The earned hat's name with a tick after it, so it isn't told by green alone (#145). The two are centred on
-     * [x] together, [lineRoom] having kept the tick's width out of the name's room (#116). A name on two rows
-     * has the tick after its second, and makes way only as far as the tick needs.
+     * [x] together; a name on two rows has the tick after its second, and makes way only as far as the tick needs.
+     * The name is never cut shorter than without a tick: where the card has less room left, the tick is smaller (#116).
      */
     private fun drawEarnedHat(c: Canvas, name: String, x: Float, room: Float, u: Float) {
-        val own = lineRoom(CARD_HAT, cardSizes[CARD_HAT], room, u)
-        val rows = fitText(c, name, 0f, 0f, own, cardSizes[CARD_HAT], scaled = false, draw = false)
+        val rows = fitText(c, name, 0f, 0f, room, cardSizes[CARD_HAT], scaled = false, draw = false)
+        // The rows as they are drawn, wrapped or cut short ([fitText] leaves the text at their size, and them in [wrapped]).
+        val fit = if (text.measureText(name) <= room * 1.001f) null else wrapped[name]?.fit
+        val first = text.measureText(fit?.first ?: name)
+        val last = fit?.second?.let { text.measureText(it) } ?: first
         val scale = PixelFont.scaleOf(fitSize)
-        val after = ((HAT_TICK_GAP + HAT_TICK) * scale).toFloat()
-        // The last row as it is drawn, wrapped or cut short ([fitText] leaves the text at that size, and the rows in [wrapped]).
-        val last = if (text.measureText(name) <= own * 1.001f) name else wrapped[name]?.fit?.let { it.second ?: it.first } ?: name
-        val half = text.measureText(last) / 2
-        val shift = if (rows == 1) after / 2 else maxOf(0f, half + after - (room + CARD_TICK_ROOM * u) / 2)
+        val across = room + CARD_TICK_ROOM * u
+        val size = minOf((HAT_TICK * scale).toFloat(), across - maxOf(first, last) - HAT_TICK_GAP * scale)
+        val after = HAT_TICK_GAP * scale + size
+        val shift = if (rows == 1) after / 2 else maxOf(0f, last / 2 + after - across / 2)
         val base = cardCentres[CARD_HAT] + (rows - 1) * fitSize * TextFit.LINE_GAP / 2
-        fitText(c, name, x - shift, cardCentres[CARD_HAT], own, cardSizes[CARD_HAT], rimmed = true, scaled = false)
-        val size = (HAT_TICK * scale).toFloat()
-        val right = x - shift + half + after
+        fitText(c, name, x - shift, cardCentres[CARD_HAT], room, cardSizes[CARD_HAT], rimmed = true, scaled = false)
+        val right = x - shift + last / 2 + after
         // Centred on the capitals, inside the line's own height (its rim's).
-        val top = base - (PixelFont.CAP + HAT_TICK) * scale / 2f
+        val top = base - (PixelFont.CAP * scale + size) / 2
         tick(c, right, top, size)
         hatTickDrawn.set(right - size + safe.left, top + safe.top, right + safe.left, top + size + safe.top)
     }
 
     /**
-     * The room across for the event card's line [i] at [size] pixels: [room], or for an earned hat's name what its
-     * tick leaves of the card (#116), which is a little wider than [room] (the longest name and its tick need it).
+     * The size, up to [size], to draw an earned hat's [name] at (#116): the biggest that leaves its tick its full
+     * width, but no smaller than the text floor. A name too long for one row even there is sized as any other line.
      */
-    private fun lineRoom(i: Int, size: Float, room: Float, u: Float): Float =
-        if (i == CARD_HAT && cardTicked) minOf(room, room + CARD_TICK_ROOM * u - (HAT_TICK_GAP + HAT_TICK) * PixelFont.scaleOf(size)) else room
+    private fun hatSize(name: String, size: Float, room: Float, u: Float): Float {
+        val floor = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
+        if (measureAt(name, PixelFont.sizeOf(floor)) > room) return size
+        var scale = maxOf(floor, PixelFont.scaleOf(size))
+        while (scale > floor && measureAt(name, PixelFont.sizeOf(scale)) > minOf(room, room + CARD_TICK_ROOM * u - (HAT_TICK_GAP + HAT_TICK) * scale)) scale--
+        return PixelFont.sizeOf(scale)
+    }
 
     /** The event card's line with the hat's name. */
     private val CARD_HAT = 3
 
-    /** An earned hat's tick (#116): its width, and the space before it, in font pixels: about a capital tall. */
+    /** An earned hat's tick (#116): its full width, and the space before it, in font pixels: about a capital tall. */
     private val HAT_TICK = 10
     private val HAT_TICK_GAP = 1
 
-    /** How much wider (units) than the card's other lines a name and its tick may be, together: 0.6 from each side of the card. */
-    private val CARD_TICK_ROOM = 1.8f
+    /** How much wider (units) than the card's other lines a name and its tick may be, together: to just inside the card's edge. */
+    private val CARD_TICK_ROOM = 2.3f
 
     private val CARD_LINE_Y = floatArrayOf(5f, 9.8f, 15.5f, 21f, 26.2f)
     private val CARD_LINE_SIZE = floatArrayOf(3.4f, 3.2f, 3f, 3f, 2.6f)
@@ -1926,13 +1932,9 @@ class GameRenderer(images: ImageLoader) {
         var foot = first // where the line above ends: its descenders, when it has any, and its rim
         for (i in lines.indices) {
             if (cardSizes[i] == 0f) continue
-            var rows: Int
-            // Again at the size it came to, until it stays: a smaller name leaves its tick less to take ([lineRoom]).
-            do {
-                val asked = cardSizes[i]
-                rows = fitText(c, lines[i], 0f, 0f, lineRoom(i, asked, room, u), asked, scaled = false, draw = false)
-                cardSizes[i] = fitSize
-            } while (fitSize != asked)
+            if (i == CARD_HAT && cardTicked) cardSizes[i] = hatSize(lines[i], cardSizes[i], room, u)
+            val rows = fitText(c, lines[i], 0f, 0f, room, cardSizes[i], scaled = false, draw = false)
+            cardSizes[i] = fitSize
             val scale = PixelFont.scaleOf(fitSize)
             val half = (rows - 1) * fitSize * TextFit.LINE_GAP / 2
             val base = maxOf(floor(first - 0.3f * u + CARD_LINE_Y[i] * u - half + 0.5f), ceil(foot) + (PixelFont.CAP + 1) * scale)
@@ -1943,7 +1945,7 @@ class GameRenderer(images: ImageLoader) {
         var limit = last
         for (i in lines.indices.reversed()) {
             if (cardSizes[i] == 0f) continue
-            val rows = fitText(c, lines[i], 0f, 0f, lineRoom(i, cardSizes[i], room, u), cardSizes[i], scaled = false, draw = false)
+            val rows = fitText(c, lines[i], 0f, 0f, room, cardSizes[i], scaled = false, draw = false)
             val scale = PixelFont.scaleOf(cardSizes[i])
             val half = (rows - 1) * cardSizes[i] * TextFit.LINE_GAP / 2
             val base = minOf(cardCentres[i] - half, floor(limit - below(lines[i], rows) * scale - 2 * half - 0.5f))
