@@ -17,8 +17,7 @@ final class PlayThroughUITests: XCTestCase {
     }
 
     private func launch(_ extra: [String] = [], speed: Int = 3) {
-        app.launchArguments = ["-resetSaves", "-silent", "-autopilot", "-speed", String(speed)] + extra
-        app.launch()
+        launchSilent(app, ["-resetSaves", "-autopilot", "-speed", String(speed)] + extra)
     }
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
