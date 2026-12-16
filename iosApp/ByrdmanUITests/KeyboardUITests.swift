@@ -72,7 +72,7 @@ final class KeyboardUITests: XCTestCase {
     private func key(_ k: String) { app.typeKey(k, modifierFlags: []) }
 
     func testAStagePlayedWithTheKeyboard() {
-        app.launchArguments = ["-resetSaves", "-stage", "1-1", "-speed", "1"]
+        app.launchArguments = ["-resetSaves", "-silent", "-stage", "1-1", "-speed", "1"]
         app.launch()
         waitFor("screen=Playing stage=1-1 paused=0", timeout: 30)
         sleep(1)

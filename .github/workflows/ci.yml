@@ -49,6 +49,9 @@ jobs:
       # checks, on cheap Linux, that a real test failure is never classed as one.
       - name: iOS UI-test retry classifier
         run: bash iosApp/scripts/test-ui-infra-failures.sh
+      # What counts as a passed run there (#127): an expected late rotation, never a missing, skipped or failed test.
+      - name: iOS test-run pass check
+        run: bash iosApp/scripts/test-ui-run-passed.sh
       # The release variant is compiled too (#262): a release-only compile error, or a fake billing
       # store compiled into release, fails here instead of at upload time. No key, no APK: cheaper
       # than assembleRelease.
@@ -296,7 +299,7 @@ jobs:
             skipped=$(jq -r '.skippedTests // 0' "build/results/$d-summary.json" 2>/dev/null || echo 0)
             echo "$d: result=$result total=$total passed=$passed skipped=$skipped (expected $expected)"
             # 0 tests run is a failure, never a pass; so is a missing or skipped test.
-            if [ "$result" != "Passed" ] || [ "$total" -ne "$expected" ] || [ "$passed" -ne "$expected" ] || [ "$skipped" -ne 0 ]; then
+            if ! bash iosApp/scripts/ui-run-passed.sh "build/results/$d-summary.json" "$expected"; then
               if retry=$(bash iosApp/scripts/ui-infra-failures.sh "build/results/$d-summary.json" "$expected" "$ledger"); then
                 n=$(echo "$retry" | wc -l | tr -d ' ')
                 echo "::warning::$d: $n UI test(s) failed on a simulator launch or terminate error; running them once more: $(echo $retry)"
@@ -311,7 +314,7 @@ jobs:
                   rs=$(jq -r '.skippedTests // 0' "build/results/$d-retry-summary.json" 2>/dev/null || echo 0)
                 fi
                 echo "$d retry: result=$rr total=$rt passed=$rp skipped=$rs (expected $n)"
-                if [ "$rr" != "Passed" ] || [ "$rt" -ne "$n" ] || [ "$rp" -ne "$n" ] || [ "$rs" -ne 0 ]; then status=1; fi
+                if [ "$rr" = unknown ] || ! bash iosApp/scripts/ui-run-passed.sh "build/results/$d-retry-summary.json" "$n"; then status=1; fi
               else
                 status=1
               fi
