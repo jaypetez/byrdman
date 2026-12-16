@@ -4766,15 +4766,27 @@ class GameRenderer(images: ImageLoader) {
         }
     }
 
+    /**
+     * The daily's and the remix's results title, with [under] (the date; the course) below it: that line moves down
+     * only as far as the title needs, as a bigger TEXT SIZE grows it up into the title (#140, 960x540).
+     */
+    private fun resultsTitle(c: Canvas, title: String, under: String, w: Float, u: Float) {
+        val room = w - 8 * u
+        val titleRows = fitText(c, title, w / 2, 21 * u, room, 9 * u, rimmed = true)
+        val titleHalf = (titleRows - 1) * fitSize * TextFit.LINE_GAP / 2
+        val foot = floor(21 * u + titleHalf + 0.5f) + below(title, titleRows) * PixelFont.scaleOf(fitSize)
+        val rows = fitText(c, under, 0f, 0f, room, 3.6f * u, draw = false)
+        val half = (rows - 1) * fitSize * TextFit.LINE_GAP / 2
+        val base = maxOf(27 * u - half, foot + (PixelFont.CAP + 1) * PixelFont.scaleOf(fitSize))
+        fitText(c, under, w / 2, base + half, room, 3.6f * u, rimmed = true)
+    }
+
     /** The results of a daily run: score, the day's best, the streak and the reward. */
     private fun drawDailyResults(c: Canvas, menu: Menu, s: Screen.Results, w: Float, u: Float) {
         val d = s.daily!!
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
-        text.textSize = 9 * u
-        menuLine(c, "DAILY CHALLENGE", w / 2, 21 * u, w)
-        text.textSize = 3.6f * u
-        menuLine(c, DailyRecord.label(d.date), w / 2, 27 * u, w)
+        resultsTitle(c, "DAILY CHALLENGE", DailyRecord.label(d.date), w, u)
         text.textSize = 8 * u
         text.color = Color.rgb(254, 231, 97)
         menuLine(c, "SCORE ${d.score}", w / 2, 37 * u, w)
@@ -4835,10 +4847,7 @@ class GameRenderer(images: ImageLoader) {
         val o = s.remix!!
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
-        text.textSize = 9 * u
-        menuLine(c, "REMIX ${o.course.pieces}: CLEAR!", w / 2, 21 * u, w)
-        text.textSize = 3.6f * u
-        menuLine(c, "seed ${o.course.seed}  •  ${worldsLabel(o.course.worlds)}  •  par ${RemixRecord.format(o.par)}", w / 2, 27 * u, w)
+        resultsTitle(c, "REMIX ${o.course.pieces}: CLEAR!", "seed ${o.course.seed}  •  ${worldsLabel(o.course.worlds)}  •  par ${RemixRecord.format(o.par)}", w, u)
         text.textSize = 8 * u
         text.color = Color.rgb(254, 231, 97)
         menuLine(c, "TIME ${RemixRecord.format(o.ticks)}  (${RemixRecord.formatMargin(o.margin)})", w / 2, 37 * u, w)
