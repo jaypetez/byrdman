@@ -3567,8 +3567,9 @@ class GameRenderer(images: ImageLoader) {
             val top = dst.centerY() - (lines.size - 1) * 2.5f * u
             columnText.clear()
             for ((i, line) in lines.withIndex()) columnLine(line, top + i * 5f * u + size * 0.35f, size)
-            // Rows stand 2 units apart: half of that each side is this one's.
-            drawColumn(c, dst.centerX(), dst.top - u, dst.bottom + u, b.right - b.left)
+            // Rows stand 2 units apart: half of that each side is this one's. With no button shape to stay in, it may be
+            // as wide as the screen's other text (rows are centred on it): at 854 x 480 the note wrapped in a row's width.
+            drawColumn(c, dst.centerX(), dst.top - u, dst.bottom + u, 2 * dst.centerX() - 8 * u)
             infoRowsThisFrame++
             return
         }
@@ -4875,6 +4876,10 @@ class GameRenderer(images: ImageLoader) {
     @Volatile var finaleDrawn = false
         private set
 
+    /** How many of a run's [goalsOf] completed goals [drawRunGoals] last had room to show. */
+    private var goalsShown = 0
+    private var goalsOf = -1
+
     /**
      * The results screen's goal lines, coins banked and what was completed this run, under the lines already in the
      * column ([columnLine]): all of them are drawn together, between [first] and [last] (pixels), so none runs into
@@ -4886,15 +4891,26 @@ class GameRenderer(images: ImageLoader) {
         val room = w - 8 * u
         val above = columnText.size
         val header = run.header(goals.wallet)
-        var shown = minOf(2, run.completed.size)
+        val most = minOf(2, run.completed.size)
+        // Last frame's answer first: when it is still the placed column, nothing is worked out again.
+        var shown = if (run.completed.size == goalsOf) minOf(goalsShown, most) else most
+        var sure = shown == most
         while (true) {
             while (columnText.size > above) columnText.removeAt(columnText.lastIndex)
             val more = run.completed.size - shown
             columnLine(if (moreInHeader && more > 0) "$header  •  +$more more: see GOALS" else header, GoalsLayout.RUN_HEADER_Y * u, GoalsLayout.RUN_HEADER_SIZE * u)
             for (i in 0 until shown) columnLine(run.completed[i], (65.5f + i * 4.5f) * u, 3f * u)
+            if (!sure) {
+                sure = true
+                if (columnPlaced(first, last, room)) break
+                shown = most // something changed: from the top
+                continue
+            }
             if (placeColumn(c, first, last, room) || shown == 0) break
             shown--
         }
+        goalsOf = run.completed.size
+        goalsShown = shown
         drawColumn(c, w / 2, first, last, room)
         text.textSize = GoalsLayout.RESULTS_FOOTER_SIZE * u
         // Toasts keep clear of this line (GoalsLayout.resultsFooter, issue #94).
