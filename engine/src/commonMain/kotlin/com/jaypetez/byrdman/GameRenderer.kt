@@ -1794,6 +1794,9 @@ class GameRenderer(images: ImageLoader) {
         }
     }
 
+    /** Tests (#116): the tick after an earned hat's name on the title's event card, as last drawn, in screen pixels. */
+    val hatTickDrawn = RectF()
+
     /** The title's event banner: which event, how far its missions are, and its hat. Calm words only. */
     private fun drawEventCard(c: Canvas, menu: Menu, key: EventKey, w: Float, u: Float) {
         val card = Menu.eventCard(w, height)
@@ -1823,6 +1826,7 @@ class GameRenderer(images: ImageLoader) {
                 val size = text.textSize
                 val right = minOf(x + text.measureText(line) / 2 + 0.6f * u + size, dst.right - 0.3f * u)
                 tick(c, right, cardCentres[i] - size, size)
+                hatTickDrawn.set(right - size + safe.left, cardCentres[i] - size + safe.top, right + safe.left, cardCentres[i] + safe.top)
             }
         }
         text.color = Color.WHITE
