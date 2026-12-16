@@ -349,9 +349,9 @@ class EventsTest {
     }
 
     @Test
-    fun `the calendar lists all eight events in date order two a line`() {
+    fun `the calendar lists all eight events in date order one a line`() {
         val lines = Events.CALENDAR_LINES
-        assertEquals(4, lines.size)
+        assertEquals(8, lines.size)
         for (e in SeasonEvent.entries) assertEquals("${e.title} once", 1, lines.count { "${e.title} ${e.dates}" in it })
         assertEquals(SeasonEvent.entries.sortedBy { it.start }, SeasonEvent.CALENDAR)
         assertTrue(lines.first(), lines.first().startsWith(SeasonEvent.CALENDAR.first().title))

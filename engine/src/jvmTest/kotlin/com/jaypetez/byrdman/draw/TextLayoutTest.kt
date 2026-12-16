@@ -261,6 +261,41 @@ class TextLayoutTest {
     }
 
     /**
+     * The Goals EVENT tab between events (#117): the heading and every event of the calendar, in order, none cut
+     * short, no two lines overlapping (they ran into each other where they wrapped) and none outside the panel.
+     * On screens 720 pixels tall or more a bigger TEXT SIZE draws them bigger.
+     */
+    @Test
+    fun theEventCalendarsLinesFitItsPanel() {
+        val bad = ArrayList<String>()
+        var panels = 0
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) {
+            var normal = 0f
+            for (t in TextSize.entries) {
+                val m = Menu(Content.default, Progress(), Settings(tutorialDone = true, textSize = t), { 0L }, { LocalDate(2027, 5, 20) })
+                m.press("goals")
+                m.press("goals:event")
+                assertEquals(null, m.eventNow(), "no event on")
+                val cells = GoalsLayout.cells("event", w.toFloat(), h.toFloat())
+                val panel = RectF(cells.first().left, cells.first().top, cells.first().right, cells.last().bottom)
+                val s = shoot("calendar", t, w, h, listOf(panel)) { r, c ->
+                    r.drawMenu(c, m)
+                    if (r.eventCalendarDrawn) panels++
+                }
+                bad += problems(s)
+                val inPanel = lines(s.boxes).filter { panel.contains((it.left + it.right) / 2, (it.top + it.bottom) / 2) }.sortedBy { it.top }
+                val drawn = inPanel.joinToString(" ") { it.text }
+                val want = Words.eventCalendar(null)
+                if (drawn != want.joinToString(" ")) bad += "${s.name}: the panel shows '$drawn', not $want"
+                val size = inPanel.minOf { it.size }
+                if (t == TextSize.NORMAL) normal = size else if (h >= 720 && size <= normal) bad += "${s.name}: drawn at $size, no bigger than NORMAL's $normal"
+            }
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
+        assertEquals((sizes.size + 2) * TextSize.entries.size, panels)
+    }
+
+    /**
      * The title with each event's hat earned (#116): the tick after its name never touches a line of text (it
      * covered the last letter of the longer names) and stays inside the card's edge, the card's lines still fit
      * it, and a name that is whole before it is earned is whole after. Also with a status bar's inset, where the
