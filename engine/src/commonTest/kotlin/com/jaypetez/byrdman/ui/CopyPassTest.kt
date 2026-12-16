@@ -230,7 +230,7 @@ class CopyPassTest {
     fun `the EVENT tab's calendar reads right for every event - issues 193 and 200`() {
         for (e in SeasonEvent.entries) {
             val lines = Words.eventCalendar(e)
-            assertEquals("the heading, then the eight events two a line (#154)", 1 + Events.CALENDAR_LINES.size, lines.size)
+            assertEquals("the heading, then the eight events one a line (#154, #117)", 1 + SeasonEvent.entries.size, lines.size)
             assertFalse(lines[0], " is here" in lines[0])
             assertTrue(lines[0], lines[0].startsWith("${e.title}: on now!"))
         }

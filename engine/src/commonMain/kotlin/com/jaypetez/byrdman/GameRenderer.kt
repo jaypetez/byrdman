@@ -5291,6 +5291,43 @@ class GameRenderer(images: ImageLoader) {
         fitText(c, card.reward, b.left + card.rewardX, dy + card.rewardBaseline, room, card.rewardSize, rimmed = true, scaled = false)
     }
 
+    /** The event calendar's rows as [layoutCalendar] set them, the heading's one or two first, and the size all are drawn at. */
+    private var calendarRows: List<String> = emptyList()
+    private var calendarSize = 0f
+
+    // What they were worked out for: kept until one of these changes, so a frame allocates nothing.
+    private var calendarFor: SeasonEvent? = null
+    private var calendarRoom = 0f
+    private var calendarTall = 0f
+    private var calendarScale = 0f
+
+    /**
+     * Sets the event calendar (#117) in a panel [room] across and [tall] high: an event a row, the heading on one
+     * row or two, all at the biggest size where every row fits across and the rows fit under each other, from 4
+     * units (made bigger by the player's text size) down to the text floor.
+     */
+    private fun layoutCalendar(on: SeasonEvent?, room: Float, tall: Float, u: Float) {
+        if (calendarRows.isNotEmpty() && on == calendarFor && room == calendarRoom && tall == calendarTall && menuScale == calendarScale) return
+        calendarFor = on
+        calendarRoom = room
+        calendarTall = tall
+        calendarScale = menuScale
+        val lines = Words.eventCalendar(on)
+        val events = lines.drop(1)
+        val floor = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
+        var scale = maxOf(floor, PixelFont.scaleOf(menuSize(4f * u)))
+        while (true) {
+            val size = PixelFont.sizeOf(scale)
+            // Never smaller than [size]: it wraps instead.
+            val heading = TextFit.fit(lines[0], size, room, size, measureInked)
+            calendarRows = listOfNotNull(heading.first, heading.second) + events
+            calendarSize = size
+            val fits = !heading.cut && events.all { measureInked(it, size) <= room } && calendarRows.size * PixelFont.lineHeight(size) <= tall
+            if (fits || scale <= floor) return
+            scale--
+        }
+    }
+
     /** The Goals screen's event tab: the event's three missions, or, between events, when they come. */
     private fun drawEventMissions(c: Canvas, menu: Menu, cells: List<Button>, u: Float) {
         val key = menu.eventNow()
@@ -5305,10 +5342,14 @@ class GameRenderer(images: ImageLoader) {
             dst.set(first.left, first.top, first.right, last.bottom)
             fill.color = Color.argb(150, 24, 20, 37)
             c.drawRoundRect(dst, 2 * u, 2 * u, fill)
-            val lines = Words.eventCalendar(key?.event)
-            val step = (last.bottom - first.top) / (lines.size + 1)
-            for ((i, line) in lines.withIndex()) {
-                fitText(c, line, (first.left + first.right) / 2, first.top + step * (i + 1) + 1.5f * u, first.right - first.left - 2 * pad, 4f * u, rimmed = true)
+            val room = first.right - first.left - 2 * pad
+            val tall = last.bottom - first.top
+            layoutCalendar(key?.event, room, tall, u)
+            val step = tall / calendarRows.size
+            // Each row's ink (capitals, descenders and the rim) in the middle of its share of the panel.
+            val rise = (step - PixelFont.lineHeight(calendarSize)) / 2 + (PixelFont.CAP + 1) * PixelFont.scaleOf(calendarSize)
+            for ((i, row) in calendarRows.withIndex()) {
+                fitText(c, row, (first.left + first.right) / 2, first.top + step * i + rise, room, calendarSize, rimmed = true, scaled = false)
             }
             eventCalendarDrawn = true
             return

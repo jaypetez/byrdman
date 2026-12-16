@@ -186,10 +186,10 @@ object Events {
     val NEEDS_FULL_FLIGHT get() = FullFlightRules.Feature.SEASONAL_EVENT.needsFullFlight
 
     /**
-     * The Goals EVENT tab's calendar between events: every event in date order, two a line (four
-     * lines for eight events), under the heading of [Words.eventCalendar]'s panel.
+     * The Goals EVENT tab's calendar between events: every event in date order, one a line
+     * (two didn't fit across the panel, #117), under the heading of [Words.eventCalendar]'s panel.
      */
-    val CALENDAR_LINES: List<String> by lazy { SeasonEvent.CALENDAR.chunked(2).map { pair -> pair.joinToString("   •   ") { "${it.title} ${it.dates}" } } }
+    val CALENDAR_LINES: List<String> by lazy { SeasonEvent.CALENDAR.map { "${it.title} ${it.dates}" } }
 
     /** Whether event missions count (and so the hat can be earned) for a player with or without [fullFlight]: always. */
     fun missionsOpen(fullFlight: Boolean) = FullFlightRules.open(FullFlightRules.Feature.SEASONAL_EVENT, fullFlight)

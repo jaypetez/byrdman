@@ -167,9 +167,9 @@ object Words {
     /**
      * The Goals EVENT tab between events, or for a free player (#193, #200): one text panel, not
      * three mission-shaped cards. The first line says whether one is on, in correct grammar for
-     * every event's name; then the calendar, two events a line.
+     * every event's name; then the calendar, one event a line.
      */
     fun eventCalendar(on: SeasonEvent?): List<String> = listOf(
         if (on == null) "No event on today. Events come back every year:" else "${on.title}: on now! Events come every year:",
-    ) + Events.CALENDAR_LINES // in date order, two a line (#154: eight events)
+    ) + Events.CALENDAR_LINES // in date order, one a line (#117)
 }

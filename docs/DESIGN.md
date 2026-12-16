@@ -687,7 +687,7 @@ resolved before the admin merge (see the repo's `CLAUDE.md` and `/batch-pr`).
     shop). Every event mission is a counter that free play moves (`EventsTest` plays Training,
     Worlds 1 and 2, Endless, the daily and Zen without Full Flight to prove it). Decorations:
     snowmen and snowflakes; nests and songbirds; acorns and falling leaves; presents and balloons.
-    The Goals calendar lists all eight in date order, two a line.
+    The Goals calendar lists all eight in date order, one a line (#117).
   - **Clock rules:** as the daily's. Progress is keyed by event and year, so dates moved inside an
     event, or back to one already done, pay nothing again; no event before 2026 runs; a run counts
     for the event on when it started; a wrong clock never locks anyone out. As with the daily, an
