@@ -419,7 +419,8 @@ class TextLayoutTest {
 
     /**
      * Every menu screen but the results ([theResultsLinesNeverOverlap]) at every size and TEXT SIZE (#142): no two
-     * lines overlap or leave the screen. The REMIX menu's line under its title wrapped up into the title at 854x480.
+     * lines overlap or leave the screen. The REMIX menu's and the practice screen's line under the title, the
+     * missions' cards and the Supporter Pack's screen all did. On those screens no line touches a button either.
      */
     @Test
     fun noMenuScreensLinesOverlap() {
@@ -431,14 +432,15 @@ class TextLayoutTest {
             val s = shoot(e.name, t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
             if (s.boxes.isNotEmpty()) seen += e.name
             bad += problems(s)
+            if (listOf("practice", "remix", "support").any { e.name.startsWith(it) }) bad += intoButtons(s, m)
         }
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(80).joinToString("\n"))
         assertTrue(seen.size >= 100, "only ${seen.size} screens drew text")
     }
 
     /**
-     * The REMIX menu with a best (#142): its course's line, at its longest (a wide seed, every world open), wrapped up
-     * into the BEST line at 854x480. No two lines overlap, and none touches a button.
+     * The REMIX menu with a best (#142), its course's line at its longest (a wide seed, every world open): no two
+     * lines overlap, and none touches a button.
      */
     @Test
     fun theRemixMenusLinesNeverOverlapWithABest() {
@@ -447,17 +449,60 @@ class TextLayoutTest {
             val m = cleared(t, 10, true, "remix")
             val pieces = (m.screen as Screen.RemixMenu).pieces
             m.progress.remix.record(com.jaypetez.byrdman.core.Remix.Course.of(888_888, pieces, m.remixWorlds()), StageResult(com.jaypetez.byrdman.core.Remix.STAGE_ID, 5000, 40, 0, 0, 0, 0, 0))
-            val buttons = m.buttons(w.toFloat(), h.toFloat()).map(::rect)
-            val s = shoot("remix menu with a best", t, w, h, buttons) { r, c -> r.drawMenu(c, m) }
-            bad += problems(s)
+            val s = shoot("remix menu with a best", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
+            bad += problems(s) + intoButtons(s, m)
             val ls = lines(s.boxes)
             assertTrue(ls.any { "888888" in it.text }, "${s.name}: the best's course is shown: ${ls.map { it.text }}")
-            for (b in ls) for (k in buttons) {
-                if (k.contains((b.left + b.right) / 2, (b.top + b.bottom) / 2)) continue // its own label
-                if (overlap(b, Canvas.TextBox("", k.left, k.top, k.right, k.bottom, 0f)) > 0f) bad += "${s.name}: '${b.text}' runs into a button"
-            }
         }
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
+    }
+
+    /** The Supporter Pack's screen (#142) with its price known, and once it is owned: no line touches another or a button. */
+    @Test
+    fun theSupporterScreensLinesNeverOverlap() {
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (state in listOf(Entitlement.NONE, Entitlement.OWNED)) {
+            val m = com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t).first { it.name.startsWith("support") }.open()
+            m.setSupporter(state, "$2.99")
+            val s = shoot("support $state", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
+            assertTrue(lines(s.boxes).any { "SUPPORTER PACK" in it.text }, "${s.name}: the screen is drawn")
+            bad += problems(s) + intoButtons(s, m)
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
+    }
+
+    /** Every line of [s] that runs into a button of [m] it does not belong to. */
+    private fun intoButtons(s: Shot, m: Menu): List<String> {
+        val bad = ArrayList<String>()
+        for (b in lines(s.boxes)) for (k in m.buttons(s.w.toFloat(), s.h.toFloat()).map(::rect)) {
+            if (k.contains((b.left + b.right) / 2, (b.top + b.bottom) / 2)) continue // its own label
+            if (overlap(b, Canvas.TextBox("", k.left, k.top, k.right, k.bottom, 0f)) > 0f) bad += "${s.name}: '${b.text}' runs into a button"
+        }
+        return bad
+    }
+
+    /**
+     * Goals' event tab in every event (#142), its hat earned and not: no two lines overlap, each stays in its card and
+     * is whole, and what the three missions earn is always named. The third card's note wrapped at every size.
+     */
+    @Test
+    fun theEventMissionsLinesNeverOverlap() {
+        val bad = ArrayList<String>()
+        for (event in SeasonEvent.entries) for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (hats in listOf("", event.hat)) {
+            val day = LocalDate(2027, event.start.month, event.start.day)
+            val m = Menu(Content.default, Progress.decode("v=6;ev.hats=$hats"), Settings(tutorialDone = true, textSize = t), { 0L }, { day })
+            m.setFullFlight(true, Entitlement.OWNED, "$4.99")
+            m.press("goals")
+            m.press("goals:event")
+            assertTrue(m.eventMissionsShown, "${event.id}: the missions are shown")
+            val s = shoot("event ${event.id} hats='$hats'", t, w, h, GoalsLayout.cells("event", w.toFloat(), h.toFloat()).map(::rect)) { r, c -> r.drawMenu(c, m) }
+            bad += problems(s)
+            val ls = lines(s.boxes).map { it.text }
+            for (l in ls) if (l.endsWith(TextFit.ELLIPSIS)) bad += "${s.name}: '$l' cut short"
+            val hat = com.jaypetez.byrdman.art.Cosmetics.hat(event.hat)!!.name
+            if (ls.none { hat in it }) bad += "${s.name}: $hat is not named on one row: $ls"
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(60).joinToString("\n"))
     }
 
     /** Settings' ASSIST tab with assists on (#140): the note's two lines never overlap each other or the row above. */
