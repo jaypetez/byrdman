@@ -43,9 +43,6 @@ final class StoreKitStoreTests: XCTestCase {
 
     // MARK: - One test's purchases never reach the next (#74)
 
-    /// Thrown from setUp when StoreKit still holds an earlier test's transactions: the test would run on them.
-    private struct Leftovers: Error, CustomStringConvertible { let description: String }
-
     /// What StoreKit still holds that a check, a new store's `Transaction.updates` or the test itself would
     /// see, or nil when there is nothing. Unfinished transactions are finished on the way: StoreKit hands
     /// every unfinished one to each new `Transaction.updates` listener, so the next test's store would get it.
@@ -73,36 +70,13 @@ final class StoreKitStoreTests: XCTestCase {
     /// `currentEntitlements` (and its unfinished transaction in `Transaction.updates`) when the next test
     /// started, then vanished mid-test. Seen as: two checks answering PURCHASED and nothing, a new launch
     /// already OWNED so BUY opened no sheet, RESTORE finding nothing, a transaction never finished.
-    /// A purchase that lands after the clear (an Ask to Buy approved late) is cleared again here.
-    /// Empty must be read twice in a row, 0.5 s apart: one empty read can be a moment before a late
-    /// purchase (or the rest of a half-applied clear) shows up.
-    /// The 30 s budget is wall time, not a count of polls (#104): on a stalled simulator each poll ran long.
+    /// [Clearing] holds the wait itself: two empty reads in a row, and 30 s for a leftover to go.
     private func clearStoreKit() async throws {
         let start = Date()
-        let end = start.addingTimeInterval(30)
-        session.clearTransactions()
-        var last: String?
-        var emptyReads = 0
-        var polls = 0
-        while Date() < end {
-            defer { polls += 1 }
-            guard let left = await leftovers() else {
-                emptyReads += 1
-                if emptyReads >= 2 {
-                    let took = Int(Date().timeIntervalSince(start) * 1000)
-                    if let last { print("** StoreKit showed an earlier test's transactions (\(last)) for \(took) ms after clearTransactions() **") }
-                    else if took > 3000 { print("** setUp: clearing StoreKit took \(took) ms (#104) **") }
-                    return
-                }
-                try await Task.sleep(nanoseconds: 500_000_000)
-                continue
-            }
-            emptyReads = 0
-            last = left
-            if polls % 4 == 3 { session.clearTransactions() }
-            try await Task.sleep(nanoseconds: 500_000_000)
-        }
-        throw Leftovers(description: "StoreKit still holds an earlier test's transactions 30 s after clearTransactions(): \(last ?? "?")")
+        let last = try await Clearing(read: { await self.leftovers() }, clear: { self.session.clearTransactions() }).run()
+        let took = Int(Date().timeIntervalSince(start) * 1000)
+        if let last { print("** StoreKit showed an earlier test's transactions (\(last)) for \(took) ms after clearTransactions() **") }
+        else if took > 3000 { print("** setUp: clearing StoreKit took \(took) ms (#104) **") }
     }
 
     // MARK: - Helpers
