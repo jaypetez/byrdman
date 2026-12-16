@@ -417,6 +417,49 @@ class TextLayoutTest {
         assertEquals(setOf(0, 1), counts, "the second goal both shown and left out")
     }
 
+    /**
+     * Every menu screen but the results ([theResultsLinesNeverOverlap]) at every size and TEXT SIZE (#142): no two
+     * lines overlap or leave the screen. The REMIX menu's line under its title wrapped up into the title at 854x480.
+     */
+    @Test
+    fun noMenuScreensLinesOverlap() {
+        val bad = ArrayList<String>()
+        val seen = HashSet<String>()
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (e in com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t)) {
+            if (e.name.startsWith("results")) continue
+            val m = e.open()
+            val s = shoot(e.name, t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
+            if (s.boxes.isNotEmpty()) seen += e.name
+            bad += problems(s)
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(80).joinToString("\n"))
+        assertTrue(seen.size >= 100, "only ${seen.size} screens drew text")
+    }
+
+    /**
+     * The REMIX menu with a best (#142): its course's line, at its longest (a wide seed, every world open), wrapped up
+     * into the BEST line at 854x480. No two lines overlap, and none touches a button.
+     */
+    @Test
+    fun theRemixMenusLinesNeverOverlapWithABest() {
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) {
+            val m = cleared(t, 10, true, "remix")
+            val pieces = (m.screen as Screen.RemixMenu).pieces
+            m.progress.remix.record(com.jaypetez.byrdman.core.Remix.Course.of(888_888, pieces, m.remixWorlds()), StageResult(com.jaypetez.byrdman.core.Remix.STAGE_ID, 5000, 40, 0, 0, 0, 0, 0))
+            val buttons = m.buttons(w.toFloat(), h.toFloat()).map(::rect)
+            val s = shoot("remix menu with a best", t, w, h, buttons) { r, c -> r.drawMenu(c, m) }
+            bad += problems(s)
+            val ls = lines(s.boxes)
+            assertTrue(ls.any { "888888" in it.text }, "${s.name}: the best's course is shown: ${ls.map { it.text }}")
+            for (b in ls) for (k in buttons) {
+                if (k.contains((b.left + b.right) / 2, (b.top + b.bottom) / 2)) continue // its own label
+                if (overlap(b, Canvas.TextBox("", k.left, k.top, k.right, k.bottom, 0f)) > 0f) bad += "${s.name}: '${b.text}' runs into a button"
+            }
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
+    }
+
     /** Settings' ASSIST tab with assists on (#140): the note's two lines never overlap each other or the row above. */
     @Test
     fun theAssistNotesLinesNeverOverlap() {
