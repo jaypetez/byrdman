@@ -110,31 +110,37 @@ final class StoreKitStoreTests: XCTestCase {
 
     private struct TimedOut: Error {}
 
-    /// Waits (up to 10 s of wall time) until [condition] holds, or fails naming [what] and ends the test.
+    /// How long StoreKit has to answer (#136). No test here is about its speed: on a slow CI simulator a
+    /// purchase hadn't shown after 30 s, and waits of 10 s failed two tests.
+    private static let answerSeconds = 60
+
+    /// Waits (up to [answerSeconds] of wall time) until [condition] holds, or fails naming [what] and ends the
+    /// test. Prints how long a slow one took.
     /// Going on would start purchases from a state the test never reached, and one of those can land in the
     /// next test (seen on CI: a failed refund test, then the next one owned what it never bought).
     private func eventually(_ what: String, _ condition: () async -> Bool) async throws {
-        if try await poll(seconds: 10, condition) { return }
+        let start = Date()
+        let held = try await poll(seconds: StoreKitStoreTests.answerSeconds, condition)
+        let took = Int(Date().timeIntervalSince(start))
+        if took > 5 { print("** \(what): waited \(took) s (slow StoreKitTest, #136) **") }
+        if held { return }
         XCTFail("timed out waiting for \(what)")
         throw TimedOut()
     }
 
-    /// How long a setup step waits before its fallback, and again after it (#104).
-    private static let setupSeconds = 30
-
     /// A wait for a setup step, or for a StoreKit round trip whose speed isn't what the test checks (#104).
     /// On a slow CI simulator StoreKitTest's purchase took well over 10 s, and refund tests failed in
-    /// their setup. This waits [setupSeconds] and prints how long a slow step took. With [ff], when the
+    /// their setup. This waits [answerSeconds] and prints how long a slow step took. With [ff], when the
     /// purchase still hasn't landed it checks as a resume does (`refresh`, so `check()` finds the
     /// entitlement: a late `purchase()` answer is dropped once the store has ended) and waits again.
     private func setUpUntil(_ what: String, refreshing ff: FullFlight? = nil, _ condition: () async -> Bool) async throws {
         let start = Date()
-        var held = try await poll(seconds: StoreKitStoreTests.setupSeconds, condition)
+        var held = try await poll(seconds: StoreKitStoreTests.answerSeconds, condition)
         if !held, let ff {
             let unfinished = await unfinishedCount()
-            print("** setup: \(what) not seen after \(StoreKitStoreTests.setupSeconds) s (\(session.allTransactions().count) in the session, \(unfinished) unfinished); checking as a resume does (#104) **")
+            print("** setup: \(what) not seen after \(StoreKitStoreTests.answerSeconds) s (\(session.allTransactions().count) in the session, \(unfinished) unfinished); checking as a resume does (#104) **")
             ff.refresh()
-            held = try await poll(seconds: StoreKitStoreTests.setupSeconds, condition)
+            held = try await poll(seconds: StoreKitStoreTests.answerSeconds, condition)
         }
         let took = Int(Date().timeIntervalSince(start))
         if took > 5 { print("** setup: \(what) took \(took) s (slow StoreKitTest, #104) **") }
