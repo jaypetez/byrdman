@@ -1,4 +1,4 @@
-import Foundation
+import AVFoundation
 import QuartzCore
 
 /// What the game's frames asked for and the sound hasn't taken yet (#128). However long the sound is busy, it is
@@ -54,22 +54,31 @@ final class SoundQueue {
     /// The request waiting (under [lock]). Nil: none, so the next frame's has to be sent for.
     private var waiting: SoundRequest?
 
-    /// Called on the main thread when an interruption begins (a call): the game pauses its run.
+    private let clock: () -> Double
+    private let center: NotificationCenter
+    private var observer: NSObjectProtocol?
+
+    /// Called on the main thread when an interruption begins (a call): the game pauses its run. At once, not
+    /// after whatever the sound is busy with: the game runs on meanwhile.
     var onInterrupted: (() -> Void)?
 
-    /// [make] makes the sound, on [queue].
-    init(queue: DispatchQueue = SoundQueue.shared,
+    /// [make] makes the sound, on [queue]. [clock] (seconds) and [center] are the tests' to replace.
+    init(queue: DispatchQueue = SoundQueue.shared, clock: @escaping () -> Double = { CACurrentMediaTime() },
+         center: NotificationCenter = .default,
          make: @escaping (DispatchQueue) -> GameAudio = { GameAudio(home: $0) }) {
         self.queue = queue
+        self.clock = clock
+        self.center = center
         let player = self.player
-        queue.async { [weak self] in
-            let a = make(queue)
-            a.onInterrupted = { DispatchQueue.main.async { self?.onInterrupted?() } }
-            player.audio = a
+        queue.async { player.audio = make(queue) }
+        observer = center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] n in
+            guard GameAudio.interruptionBegins(n.userInfo ?? [:]) else { return }
+            DispatchQueue.main.async { self?.onInterrupted?() }
         }
     }
 
     deinit {
+        if let observer { center.removeObserver(observer) }
         // Let go where it was used, whichever thread lets go of this.
         let player = self.player
         queue.async { player.audio = nil }
@@ -80,7 +89,7 @@ final class SoundQueue {
         lock.lock()
         let send = waiting == nil
         var r = waiting ?? SoundRequest()
-        r.add(dt: dt, track: track, musicVolume: musicVolume, sfxVolume: sfxVolume, effects: effects, now: SoundQueue.now())
+        r.add(dt: dt, track: track, musicVolume: musicVolume, sfxVolume: sfxVolume, effects: effects, now: clock())
         waiting = r
         lock.unlock()
         if send { queue.async { [weak self] in self?.take() } }
@@ -95,13 +104,17 @@ final class SoundQueue {
         guard let r, let audio = player.audio else { return }
         audio.update(dt: r.dt, track: r.track, musicVolume: r.musicVolume, sfxVolume: r.sfxVolume)
         // Asked after the update, which may have waited for the engine to start.
-        for id in r.fresh(SoundQueue.now()) { audio.play(id) }
+        for id in r.fresh(clock()) { audio.play(id) }
     }
 
-    /// The app went to the background, or its scene closed.
-    func suspend() {
+    /// The app went to the background, or its scene closed. [done] is called on the main thread once the sound has
+    /// stopped, so the app can ask iOS for the time that takes.
+    func suspend(done: (@MainActor () -> Void)? = nil) {
         let player = self.player
-        queue.async { player.audio?.suspend() }
+        queue.async {
+            player.audio?.suspend()
+            if let done { DispatchQueue.main.async { done() } }
+        }
     }
 
     /// The app is back in front.
@@ -109,6 +122,4 @@ final class SoundQueue {
         let player = self.player
         queue.async { player.audio?.resume() }
     }
-
-    private static func now() -> Double { CACurrentMediaTime() }
 }

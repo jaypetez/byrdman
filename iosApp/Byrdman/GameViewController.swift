@@ -420,7 +420,11 @@ final class GameViewController: UIViewController {
     func enteredBackground() {
         game.enteredBackground()
         link?.isPaused = true
-        audio?.suspend()
+        if let audio {
+            // Not waited for (#128): iOS gives the app the time until the sound has stopped.
+            let time = BackgroundTime("sound")
+            audio.suspend { time.end() }
+        }
     }
 
     /// Back from the background: Full Flight is checked with the App Store again (#35), as Android checks on resume.
@@ -543,4 +547,20 @@ final class GameViewController: UIViewController {
         gameView.accessibilityElements = elements
     }
     #endif
+}
+
+/// Time to finish something after the app went to the background, until [end] or iOS says it is up.
+@MainActor
+private final class BackgroundTime {
+    private var task = UIBackgroundTaskIdentifier.invalid
+
+    init(_ name: String) {
+        task = UIApplication.shared.beginBackgroundTask(withName: name) { self.end() }
+    }
+
+    func end() {
+        if task == .invalid { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
+    }
 }

@@ -524,7 +524,7 @@ closed test.
   `AVAudioFile`/`ExtAudioFile` honour when decoding, and the player schedules the decoded PCM in
   chunks, wrapping to frame 0 at the end. Sources: Apple's Technical Note TN2258 (AAC audio,
   encoder delay and synchronization) and the Core Audio Format Specification (the `pakt` chunk).
-  *Decision (#128, 2026-12-16):* all of it runs on one queue of its own (`SoundQueue`), because starting
+  *Decision (#128, 2026-12-15):* all of it runs on one queue of its own (`SoundQueue`), because starting
   the engine waits on the audio server (about 17 s in CI run 49643870403, on a slow simulator) and every
   other call on the engine waits behind that. The main thread leaves requests and never waits. When the
   server never answers, Core Audio aborts the app ("RPC timeout. Apparently deadlocked."); an app can't

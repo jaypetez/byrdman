@@ -45,27 +45,24 @@ else
   echo "ok   turnDevice() has the only XCTExpectFailure"
 fi
 
-# The UI tests start no audio hardware (#128): each place that launches the app passes -silent.
-# Counted per file, comments left out: as many `.launch()` calls as `launchArguments = [... "-silent" ...]` lines.
+# The UI tests start no audio hardware (#128): launchSilent() (Launch.swift) has the only launch, and the only
+# arguments. Comments left out.
 silent() { # <dir of Swift files>
-  local f code launches args any=0
-  for f in "$1"/*.swift; do
-    code=$(sed 's,//.*,,' "$f")
-    launches=$(printf '%s\n' "$code" | grep -c '\.launch()' || true)
-    args=$(printf '%s\n' "$code" | grep -c 'launchArguments = .*"-silent"' || true)
-    if [ "$launches" != "$args" ]; then echo "$f: $launches launches, $args with -silent"; return 1; fi
-    any=$((any + launches))
-  done
-  [ "$any" -gt 0 ]
+  local code
+  code=$(for f in "$1"/*.swift; do sed 's,//.*,,' "$f"; done)
+  [ "$(printf '%s\n' "$code" | grep -oE '\.launch\(\)' | grep -c .)" = 1 ] &&
+    [ "$(printf '%s\n' "$code" | grep -o 'launchArguments' | grep -c .)" = 1 ] &&
+    printf '%s\n' "$code" | grep -q 'launchArguments = \["-silent"\] + arguments'
 }
-if silent "$here/../ByrdmanUITests"; then echo "ok   every UI test launch is -silent"
-else echo "FAIL a UI test launches the app without -silent"; fails=$((fails + 1)); fi
+if silent "$here/../ByrdmanUITests"; then echo "ok   launchSilent() has the UI tests' only launch"
+else echo "FAIL a UI test launches the app without launchSilent()"; fails=$((fails + 1)); fi
 mkdir "$tmp/ui"
-for bad in 'a.launch()' 'a.launchArguments += ["-silent"]; a.launch()' 'a.launchArguments = ["-x"] // "-silent"
-a.launch()'; do
-  printf '%s\n' "$bad" > "$tmp/ui/T.swift"
-  if silent "$tmp/ui" > /dev/null; then echo "FAIL the -silent guard misses: $bad"; fails=$((fails + 1)); else echo "ok   the -silent guard sees: $bad"; fi
+for bad in 'a.launch()' 'a.launch(); a.launch()' 'a.launchArguments += ["-x"]' 'a.launchArguments = []'; do
+  cp "$here/../ByrdmanUITests/Launch.swift" "$tmp/ui/"; printf '%s\n' "$bad" > "$tmp/ui/T.swift"
+  if silent "$tmp/ui"; then echo "FAIL the launch guard misses: $bad"; fails=$((fails + 1)); else echo "ok   the launch guard sees: $bad"; fi
 done
+printf '%s\n' 'a.launch() // "-silent"' > "$tmp/ui/Launch.swift"; rm "$tmp/ui/T.swift"
+if silent "$tmp/ui"; then echo "FAIL the launch guard takes a comment for an argument"; fails=$((fails + 1)); else echo "ok   the launch guard leaves comments out"; fi
 
 if [ "$fails" -ne 0 ]; then echo "$fails failed"; exit 1; fi
 echo "all passed"

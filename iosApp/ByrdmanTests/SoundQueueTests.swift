@@ -28,18 +28,20 @@ final class SoundQueueTests: XCTestCase {
         let engine = try offlineEngine()
         let answer = DispatchSemaphore(value: 0)
         let made = Made()
+        var now: Double = 100
         let start = Date()
-        let sound = SoundQueue(queue: queue) { home in
+        let sound = SoundQueue(queue: queue, clock: { now }, make: { home in
             made.onMain = Thread.isMainThread
             _ = answer.wait(timeout: .now() + 60) // the server, not answering
             let a = GameAudio(engine: engine, live: false, home: home)
             made.audio = a
             return a
-        }
-        // Ten seconds of a game, the app away and back in the middle.
+        })
+        // Ten seconds of a game, a jump in each second and one at the end. (No more is read of [now] until the
+        // semaphore lets the sound go on.)
         for i in 0..<600 {
-            if i == 300 { sound.suspend(); sound.resume() }
-            frame(sound, i < 599 ? "title" : "map", effects: ["jump"])
+            now += 1.0 / 60
+            frame(sound, i < 599 ? "title" : "map", effects: i % 60 == 0 || i == 599 ? ["jump"] : [])
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 20, "the main thread waited for the sound")
         answer.signal()
@@ -47,44 +49,76 @@ final class SoundQueueTests: XCTestCase {
             XCTAssertEqual(made.onMain, false, "the sound is made off the main thread")
             XCTAssertEqual(made.audio?.currentTrack, "map", "the sound takes up what is wanted now")
             XCTAssertEqual(made.audio?.openAttempts, 1, "600 frames waited as one request")
+            XCTAssertEqual(made.audio?.player("map")?.node.isPlaying, true)
+            XCTAssertEqual(made.audio?.effectsPlayed, 1, "only the last jump isn't too late")
         }
-        // The app came back after them: the next frame plays.
-        frame(sound, "map")
-        queue.sync { XCTAssertEqual(made.audio?.player("map")?.node.isPlaying, true) }
     }
 
-    func testAnInterruptionPausesTheGameOnTheMainThread() throws {
+    func testAnEffectTooLateOnceTheSoundIsFreeIsDropped() throws {
         let engine = try offlineEngine()
+        let answer = DispatchSemaphore(value: 0)
         let made = Made()
-        let sound = SoundQueue(queue: queue) { home in
+        var now: Double = 100
+        let sound = SoundQueue(queue: queue, clock: { now }, make: { home in
+            _ = answer.wait(timeout: .now() + 60)
             let a = GameAudio(engine: engine, live: false, home: home)
             made.audio = a
             return a
-        }
-        let told = expectation(description: "the game is told")
+        })
+        frame(sound, effects: ["jump"])
+        now += 1 // no frame since
+        answer.signal()
+        queue.sync { XCTAssertEqual(made.audio?.effectsPlayed, 0) }
+        frame(sound, effects: ["jump"])
+        queue.sync { XCTAssertEqual(made.audio?.effectsPlayed, 1) }
+    }
+
+    func testACallPausesTheGameWithoutWaitingForTheSound() throws {
+        let engine = try offlineEngine()
+        let answer = DispatchSemaphore(value: 0)
+        let center = NotificationCenter()
+        let sound = SoundQueue(queue: queue, center: center, make: { home in
+            _ = answer.wait(timeout: .now() + 120)
+            return GameAudio(engine: engine, live: false, home: home)
+        })
+        let told = expectation(description: "the game is told, once")
         sound.onInterrupted = {
             XCTAssertTrue(Thread.isMainThread)
             told.fulfill()
         }
-        queue.sync { made.audio?.interruptionBegan() }
-        wait(for: [told], timeout: 30)
+        func post(_ type: AVAudioSession.InterruptionType, _ reason: AVAudioSession.InterruptionReason? = nil) {
+            var info: [AnyHashable: Any] = [AVAudioSessionInterruptionTypeKey: type.rawValue]
+            if let reason { info[AVAudioSessionInterruptionReasonKey] = reason.rawValue }
+            center.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: info)
+        }
+        // Neither of these is a call beginning; a second fulfill would fail the test.
+        post(.began, .appWasSuspended)
+        post(.ended)
+        post(.began)
+        wait(for: [told], timeout: 30) // the sound is still stuck
+        answer.signal()
+        queue.sync {}
     }
 
     func testTheSoundStopsAndIsLetGoWithItsGame() throws {
         let engine = try offlineEngine()
         let made = Made()
-        var sound: SoundQueue? = SoundQueue(queue: queue) { home in
+        var sound: SoundQueue? = SoundQueue(queue: queue, make: { home in
             let a = GameAudio(engine: engine, live: false, home: home)
             made.audio = a
             return a
-        }
+        })
         if let sound { frame(sound) }
         queue.sync {
             XCTAssertNotNil(made.audio)
             XCTAssertTrue(engine.isRunning)
         }
-        sound?.suspend()
-        queue.sync { XCTAssertFalse(engine.isRunning, "stopped") }
+        let stopped = expectation(description: "it says when the sound has stopped")
+        sound?.suspend {
+            XCTAssertFalse(engine.isRunning, "stopped")
+            stopped.fulfill()
+        }
+        wait(for: [stopped], timeout: 30)
         sound = nil
         queue.sync { XCTAssertNil(made.audio, "let go") }
     }

@@ -168,9 +168,6 @@ final class GameAudio {
     /// Effects started (tests).
     private(set) var effectsPlayed = 0
 
-    /// Called on [home] when an interruption begins (a call): the game pauses its run.
-    var onInterrupted: (() -> Void)?
-
     /// One track's player: its file, read chunk after chunk onto its node, round and round.
     final class MusicPlayer {
         let node = AVAudioPlayerNode()
@@ -585,16 +582,22 @@ final class GameAudio {
         }
     }
 
-    /// An interruption notification's [info]. A `.began` only because the app was suspended (iOS 14.5+)
-    /// is no interruption of a playing game: it is ignored, and so never waits for an end that won't come.
+    /// Whether an interruption notification's [info] says one began. A `.began` only because the app was suspended
+    /// (iOS 14.5+) is no interruption of a playing game: it is ignored, and so never waits for an end that won't come.
+    static func interruptionBegins(_ info: [AnyHashable: Any]) -> Bool {
+        guard let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: raw) == .began else { return false }
+        guard let r = info[AVAudioSessionInterruptionReasonKey] as? UInt else { return true }
+        return AVAudioSession.InterruptionReason(rawValue: r) != .appWasSuspended
+    }
+
+    /// An interruption notification's [info], for the sound ([SoundQueue] tells the game).
     func interruption(_ info: [AnyHashable: Any]) {
         guard let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         switch type {
         case .began:
-            if let r = info[AVAudioSessionInterruptionReasonKey] as? UInt,
-               AVAudioSession.InterruptionReason(rawValue: r) == .appWasSuspended { return }
-            interruptionBegan()
+            if GameAudio.interruptionBegins(info) { interruptionBegan() }
         case .ended:
             interruptionEnded()
         @unknown default:
@@ -627,7 +630,6 @@ final class GameAudio {
     func interruptionBegan() {
         interrupted = true
         for p in music.values where p.node.isPlaying { p.node.pause() }
-        onInterrupted?()
     }
 
     func interruptionEnded() {
