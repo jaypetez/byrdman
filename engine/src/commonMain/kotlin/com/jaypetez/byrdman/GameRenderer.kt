@@ -1882,6 +1882,7 @@ class GameRenderer(images: ImageLoader) {
     /** Where [layoutEventCard] put each line: the y [fitText] centres it on, and its size in pixels (0: left out). */
     private val cardCentres = FloatArray(CARD_LINE_Y.size)
     private val cardSizes = FloatArray(CARD_LINE_Y.size)
+    private val cardWants = FloatArray(CARD_LINE_Y.size)
 
     // What the layout above was worked out for: it is kept until one of these changes, so a frame allocates nothing.
     private var cardFor: List<String>? = null
@@ -1904,19 +1905,18 @@ class GameRenderer(images: ImageLoader) {
         cardRoom = room
         cardScale = menuScale
         cardTicked = ticked
-        val floor = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
         // Inside the card's edge, which is drawn half in, half out.
         val first = top + 0.3f * u
         val last = bottom - 0.3f * u
-        for (i in lines.indices) cardSizes[i] = menuSize(CARD_LINE_SIZE[i] * u)
+        for (i in lines.indices) {
+            cardWants[i] = top + CARD_LINE_Y[i] * u
+            cardSizes[i] = menuSize(CARD_LINE_SIZE[i] * u)
+        }
         var spare = 0
         while (true) {
-            if (stackEventCard(c, lines, first, last, room, u)) return
-            var biggest = 0
-            for (i in lines.indices) if (cardSizes[i] > 0f) biggest = maxOf(biggest, PixelFont.scaleOf(cardSizes[i]))
-            if (biggest > floor) {
-                for (i in lines.indices) if (PixelFont.scaleOf(cardSizes[i]) == biggest && cardSizes[i] > 0f) cardSizes[i] = PixelFont.sizeOf(biggest - 1)
-            } else {
+            if (ticked) cardSizes[CARD_HAT] = hatSize(lines[CARD_HAT], cardSizes[CARD_HAT], room, u)
+            if (stackLines(c, lines, cardWants, cardSizes, cardCentres, first, last, room)) return
+            if (!shrinkBiggest(cardSizes, lines.size)) {
                 while (spare < CARD_SPARE.size && CARD_SPARE[spare] >= lines.size) spare++
                 if (spare == CARD_SPARE.size) return
                 cardSizes[CARD_SPARE[spare++]] = 0f
@@ -1925,34 +1925,118 @@ class GameRenderer(images: ImageLoader) {
     }
 
     /**
-     * [layoutEventCard]'s lines at [cardSizes] (set to the size each is drawn at), stacked between [first] and
-     * [last]: false when they are too tall. Baselines are whole pixels, as the pixel font draws them.
+     * [lines], each centred on its own baseline in [wants] at its size in [sizes] (set to the size it is drawn at; 0: left
+     * out), stacked between [first] and [last] by the first [centres]: each moves down only as far as the line above
+     * needs, then up only as far as [last] needs. False when they are too tall. Baselines are whole pixels, as the
+     * pixel font draws them. The event card (#115), the results and Settings' notes (#140).
      */
-    private fun stackEventCard(c: Canvas, lines: List<String>, first: Float, last: Float, room: Float, u: Float): Boolean {
+    private fun stackLines(c: Canvas, lines: List<String>, wants: FloatArray, sizes: FloatArray, centres: FloatArray, first: Float, last: Float, room: Float): Boolean {
         var foot = first // where the line above ends: its descenders, when it has any, and its rim
         for (i in lines.indices) {
-            if (cardSizes[i] == 0f) continue
-            if (i == CARD_HAT && cardTicked) cardSizes[i] = hatSize(lines[i], cardSizes[i], room, u)
-            val rows = fitText(c, lines[i], 0f, 0f, room, cardSizes[i], scaled = false, draw = false)
-            cardSizes[i] = fitSize
+            if (sizes[i] == 0f) continue
+            val rows = fitText(c, lines[i], 0f, 0f, room, sizes[i], scaled = false, draw = false)
+            sizes[i] = fitSize
             val scale = PixelFont.scaleOf(fitSize)
             val half = (rows - 1) * fitSize * TextFit.LINE_GAP / 2
-            val base = maxOf(floor(first - 0.3f * u + CARD_LINE_Y[i] * u - half + 0.5f), ceil(foot) + (PixelFont.CAP + 1) * scale)
-            cardCentres[i] = base + half
+            val base = maxOf(floor(wants[i] - half + 0.5f), ceil(foot) + (PixelFont.CAP + 1) * scale)
+            centres[i] = base + half
             foot = floor(base + 2 * half + 0.5f) + below(lines[i], rows) * scale
         }
-        // From the bottom up: what runs past the card's foot moves up, and what is above it makes way.
+        // From the bottom up: what runs past [last] moves up, and what is above it makes way.
         var limit = last
         for (i in lines.indices.reversed()) {
-            if (cardSizes[i] == 0f) continue
-            val rows = fitText(c, lines[i], 0f, 0f, room, cardSizes[i], scaled = false, draw = false)
-            val scale = PixelFont.scaleOf(cardSizes[i])
-            val half = (rows - 1) * cardSizes[i] * TextFit.LINE_GAP / 2
-            val base = minOf(cardCentres[i] - half, floor(limit - below(lines[i], rows) * scale - 2 * half - 0.5f))
-            cardCentres[i] = base + half
+            if (sizes[i] == 0f) continue
+            val rows = fitText(c, lines[i], 0f, 0f, room, sizes[i], scaled = false, draw = false)
+            val scale = PixelFont.scaleOf(sizes[i])
+            val half = (rows - 1) * sizes[i] * TextFit.LINE_GAP / 2
+            // The last row's baseline is rounded as in the first pass: lines that just fit are not a pixel too tall.
+            val base = minOf(centres[i] - half, floor(limit) - below(lines[i], rows) * scale - floor(2 * half + 0.5f))
+            centres[i] = base + half
             limit = base - (PixelFont.CAP + 1) * scale
         }
         return limit >= first
+    }
+
+    /** Takes the biggest of the first [n] of [sizes] down a step: false when all are at the text floor. */
+    private fun shrinkBiggest(sizes: FloatArray, n: Int): Boolean {
+        val floor = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
+        var biggest = 0
+        for (i in 0 until n) if (sizes[i] > 0f) biggest = maxOf(biggest, PixelFont.scaleOf(sizes[i]))
+        if (biggest <= floor) return false
+        for (i in 0 until n) if (sizes[i] > 0f && PixelFont.scaleOf(sizes[i]) == biggest) sizes[i] = PixelFont.sizeOf(biggest - 1)
+        return true
+    }
+
+    /**
+     * A column of centred lines (#140), filled with [columnLine] and drawn by [drawColumn]: the results' lines and
+     * Settings' notes. Each line's text, its baseline and asked size in pixels, and its colour.
+     */
+    private val columnText = ArrayList<String>()
+    private val columnWants = FloatArray(COLUMN_LINES)
+    private val columnAsked = FloatArray(COLUMN_LINES)
+    private val columnColors = IntArray(COLUMN_LINES)
+
+    /** Where [placeColumn] put each line, as [cardCentres] and [cardSizes]. */
+    private val columnCentres = FloatArray(COLUMN_LINES)
+    private val columnSizes = FloatArray(COLUMN_LINES)
+
+    // What the column was last placed for, so one that stays the same is worked out once.
+    private val placedText = ArrayList<String>()
+    private val placedWants = FloatArray(COLUMN_LINES)
+    private val placedAsked = FloatArray(COLUMN_LINES)
+    private var placedFirst = 0f
+    private var placedLast = 0f
+    private var placedRoom = 0f
+    private var placedScale = 0f
+    private var placedHeight = 0f
+    private var placedFits = false
+
+    /** Adds [line] to the column: its baseline [y] and its size [size], in pixels, before the menus' text size. */
+    private fun columnLine(line: String, y: Float, size: Float, color: Int = Color.WHITE) {
+        val i = columnText.size
+        columnText += line
+        columnWants[i] = y
+        columnAsked[i] = size
+        columnColors[i] = color
+    }
+
+    private fun columnPlaced(first: Float, last: Float, room: Float): Boolean {
+        if (first != placedFirst || last != placedLast || room != placedRoom || menuScale != placedScale || height != placedHeight) return false
+        if (columnText.size != placedText.size) return false
+        for (i in columnText.indices) if (columnText[i] != placedText[i] || columnWants[i] != placedWants[i] || columnAsked[i] != placedAsked[i]) return false
+        return true
+    }
+
+    /** Places the column between [first] and [last], shrinking the biggest lines first: false when it is too tall even at the text floor. */
+    private fun placeColumn(c: Canvas, first: Float, last: Float, room: Float): Boolean {
+        if (columnPlaced(first, last, room)) return placedFits
+        placedText.clear()
+        placedText.addAll(columnText)
+        placedFirst = first
+        placedLast = last
+        placedRoom = room
+        placedScale = menuScale
+        placedHeight = height
+        for (i in columnText.indices) {
+            placedWants[i] = columnWants[i]
+            placedAsked[i] = columnAsked[i]
+            columnSizes[i] = menuSize(columnAsked[i])
+        }
+        while (true) {
+            placedFits = stackLines(c, columnText, columnWants, columnSizes, columnCentres, first, last, room)
+            if (placedFits || !shrinkBiggest(columnSizes, columnText.size)) return placedFits
+        }
+    }
+
+    /** Draws the column, centred on [x], as [placeColumn] placed it, and empties it. */
+    private fun drawColumn(c: Canvas, x: Float, first: Float, last: Float, room: Float) {
+        placeColumn(c, first, last, room)
+        for (i in columnText.indices) {
+            text.color = columnColors[i]
+            fitText(c, columnText[i], x, columnCentres[i], room, columnSizes[i], rimmed = true, scaled = false)
+        }
+        text.color = Color.WHITE
+        columnText.clear()
     }
 
     /** How far under its last row's baseline [line], drawn in [rows] rows, reaches, in font pixels: the rim, and descenders when it has any. */
@@ -3229,9 +3313,10 @@ class GameRenderer(images: ImageLoader) {
                 menuLine(c, "SETTINGS", w / 2, 14 * u, w)
                 // The store's last words under the rows (e.g. after RESTORE PURCHASE), one line per product.
                 if (s.tab == "data") {
-                    for ((i, note) in menu.settingsNotes.withIndex()) {
-                        fitText(c, note, w / 2, (Menu.NOTES_TOP + i * Menu.NOTE_PITCH) * u, w - 8 * u, 3.2f * u, rimmed = true)
-                    }
+                    columnText.clear()
+                    for ((i, note) in menu.settingsNotes.withIndex()) columnLine(note, (Menu.NOTES_TOP + i * Menu.NOTE_PITCH) * u, 3.2f * u)
+                    // Between the last row's foot (the fifth's, at most) and the screen's.
+                    drawColumn(c, w / 2, (Menu.ROWS_TOP + 4 * Menu.ROW_PITCH + 10f) * u, 99.8f * u, w - 8 * u)
                 }
             }
             is Screen.Licences -> drawLicences(c, menu, s, w, u)
@@ -3290,9 +3375,10 @@ class GameRenderer(images: ImageLoader) {
                     creditsThanksBuilt++
                 }
                 drawBird(c, creditsOutfit, "jump", w / 2, 50 * u, 12 * u)
-                text.textSize = 3.8f * u
-                fitText(c, creditsLine, w / 2, com.jaypetez.byrdman.ui.EndingRules.COINS_Y * u, w - 8 * u, com.jaypetez.byrdman.ui.EndingRules.COINS_SIZE * u, rimmed = true)
-                drawRunGoals(c, menu.progress.goals, w, u)
+                columnText.clear()
+                columnLine(creditsLine, com.jaypetez.byrdman.ui.EndingRules.COINS_Y * u, com.jaypetez.byrdman.ui.EndingRules.COINS_SIZE * u)
+                // The credits stand where "+N more" would.
+                drawRunGoals(c, menu.progress.goals, w, u, 50 * u, com.jaypetez.byrdman.ui.EndingRules.creditsButtonsBottom(u) - 14 * u, moreInHeader = true)
                 drawCreditsThanks(c, w, u)
             } else if (s.practice != null) {
                 // Practice: how it went, and nothing earned.
@@ -3300,11 +3386,10 @@ class GameRenderer(images: ImageLoader) {
                 text.textSize = 10 * u
                 menuLine(c, if (s.result.iron) "PRACTICE IRON ${s.result.stageId}: CLEAR" else "PRACTICE ${s.result.stageId}: CLEAR", w / 2, 26 * u, w)
                 drawBird(c, menu.progress.wardrobe.outfit, "jump", w / 2, 50 * u, 10 * u)
-                text.textSize = 4 * u
-                val r = s.result
-                menuLine(c, com.jaypetez.byrdman.ui.PracticeControl.resultsLine(r, s.practiceDeaths), w / 2, 58 * u, w)
-                text.textSize = 3.5f * u
-                menuLine(c, "Practice: nothing recorded", w / 2, 64 * u, w)
+                columnText.clear()
+                columnLine(com.jaypetez.byrdman.ui.PracticeControl.resultsLine(s.result, s.practiceDeaths), 58 * u, 4 * u)
+                columnLine("Practice: nothing recorded", 64 * u, 3.5f * u)
+                drawColumn(c, w / 2, 50 * u, RESULTS_BUTTONS * u, w - 8 * u)
             } else {
                 overlay(c, w)
                 text.textSize = 10 * u
@@ -3320,21 +3405,23 @@ class GameRenderer(images: ImageLoader) {
                 // unlit one explains itself.
                 val star = STAR_SIZE * u
                 val pitch = starPitch(u)
+                var foot = 44 * u // the bird's feet, or the captions' foot where that is lower
                 for (i in 0 until 3) {
                     val cx = w / 2 + (i - 1) * pitch
                     val lit = StarArt.earned(i, s.result)
                     starIcon(c, cx - star / 2, STAR_TOP * u, star, lit)
                     text.color = if (lit) Color.WHITE else STAR_CAPTION_DIM
                     // Rimmed (#16): plain, a caption over the sky was 2.1 to 3.2:1.
-                    fitText(c, Words.STAR_CAPTIONS[i], cx, STAR_CAPTION_BASELINE * u, pitch - 1f * u, STAR_CAPTION_SIZE * u, rimmed = true)
+                    val rows = fitText(c, Words.STAR_CAPTIONS[i], cx, STAR_CAPTION_BASELINE * u, pitch - 1f * u, STAR_CAPTION_SIZE * u, rimmed = true)
+                    foot = maxOf(foot, STAR_CAPTION_BASELINE * u + (rows - 1) * fitSize * TextFit.LINE_GAP / 2 + below(Words.STAR_CAPTIONS[i], rows) * PixelFont.scaleOf(fitSize))
                 }
                 text.color = Color.WHITE
                 text.textSize = 10 * u
                 // Byrdman, in what he wears, jumping for joy beside the stars.
                 drawBird(c, menu.progress.wardrobe.outfit, "jump", w / 2 - 1.5f * pitch - 9 * u, 44 * u, 10 * u)
-                text.textSize = 3.5f * u
                 val r = s.result
-                menuLine(c, Words.stageStats(r.coins, r.bigCoins, r.totalBigCoins, r.heartsLost, r.deaths), w / 2, 48 * u, w)
+                columnText.clear()
+                columnLine(Words.stageStats(r.coins, r.bigCoins, r.totalBigCoins, r.heartsLost, r.deaths), 48 * u, 3.5f * u)
                 val p = menu.progress
                 val notes = listOfNotNull(
                     // The target time shows once it counts (the stage has 3 stars); a resumed run's
@@ -3350,8 +3437,8 @@ class GameRenderer(images: ImageLoader) {
                     if (s.newTimeStar) "Time star!" else null,
                     com.jaypetez.byrdman.ui.FeatherRecord.resultNote(r),
                 )
-                if (notes.isNotEmpty()) fitText(c, notes.joinToString("  •  "), w / 2, 54 * u, w - 8 * u, 3.5f * u, rimmed = true)
-                drawRunGoals(c, menu.progress.goals, w, u)
+                if (notes.isNotEmpty()) columnLine(notes.joinToString("  •  "), 54 * u, 3.5f * u)
+                drawRunGoals(c, menu.progress.goals, w, u, foot)
             }
         }
         val shown = menu.layout(w, height)
@@ -3478,7 +3565,11 @@ class GameRenderer(images: ImageLoader) {
             val lines = if (b.id == "set:assistNote") Words.assistNote(menu.settings.assisted) else listOf(b.label ?: "")
             val size = 3.6f * u
             val top = dst.centerY() - (lines.size - 1) * 2.5f * u
-            for ((i, line) in lines.withIndex()) fitText(c, line, dst.centerX(), top + i * 5f * u + size * 0.35f, b.right - b.left, size, rimmed = true)
+            columnText.clear()
+            for ((i, line) in lines.withIndex()) columnLine(line, top + i * 5f * u + size * 0.35f, size)
+            // Rows stand 2 units apart: half of that each side is this one's. With no button shape to stay in, it may be
+            // as wide as the screen's other text (rows are centred on it): at 854 x 480 the note wrapped in a row's width.
+            drawColumn(c, dst.centerX(), dst.top - u, dst.bottom + u, 2 * dst.centerX() - 8 * u)
             infoRowsThisFrame++
             return
         }
@@ -3763,8 +3854,8 @@ class GameRenderer(images: ImageLoader) {
         hudIcon(c, TileArt.item(EntityKind.COIN), line[0], 31 * u, BonusRules.COIN_ICON * u)
         c.drawText(label, line[1] + line[2] / 2, 38.5f * u, text)
         drawBird(c, menu.progress.wardrobe.outfit, "jump", w / 2 - 34 * u, 44 * u, 10 * u)
-        text.textSize = 3.5f * u
-        menuLine(c, Words.bonusStats(r.coins, r.heartsLost, r.deaths), w / 2, 48 * u, w)
+        columnText.clear()
+        columnLine(Words.bonusStats(r.coins, r.heartsLost, r.deaths), 48 * u, 3.5f * u)
         val notes = listOfNotNull(
             if (o.allCoins) "Every coin!" else null,
             when {
@@ -3775,8 +3866,8 @@ class GameRenderer(images: ImageLoader) {
             if (r.assisted) "Assisted" else null,
         )
         // Rimmed (#16) like the other results lines: plain over the sky it was 4.0:1.
-        fitText(c, notes.joinToString("  •  "), w / 2, 54 * u, w - 8 * u, 3.5f * u, rimmed = true)
-        drawRunGoals(c, menu.progress.goals, w, u)
+        columnLine(notes.joinToString("  •  "), 54 * u, 3.5f * u)
+        drawRunGoals(c, menu.progress.goals, w, u, 44 * u)
     }
 
     // ------------------------------------------------------------------ Full Flight
@@ -4675,35 +4766,48 @@ class GameRenderer(images: ImageLoader) {
         }
     }
 
+    /**
+     * The daily's and the remix's results title, with [under] (the date; the course) below it: that line moves down
+     * only as far as the title needs, as a bigger TEXT SIZE grows it up into the title (#140, 960x540).
+     */
+    private fun resultsTitle(c: Canvas, title: String, under: String, w: Float, u: Float) {
+        val room = w - 8 * u
+        val titleRows = fitText(c, title, w / 2, 21 * u, room, 9 * u, rimmed = true)
+        val titleHalf = (titleRows - 1) * fitSize * TextFit.LINE_GAP / 2
+        val foot = floor(21 * u + titleHalf + 0.5f) + below(title, titleRows) * PixelFont.scaleOf(fitSize)
+        val rows = fitText(c, under, 0f, 0f, room, 3.6f * u, draw = false)
+        val half = (rows - 1) * fitSize * TextFit.LINE_GAP / 2
+        val base = maxOf(27 * u - half, foot + (PixelFont.CAP + 1) * PixelFont.scaleOf(fitSize))
+        fitText(c, under, w / 2, base + half, room, 3.6f * u, rimmed = true)
+    }
+
     /** The results of a daily run: score, the day's best, the streak and the reward. */
     private fun drawDailyResults(c: Canvas, menu: Menu, s: Screen.Results, w: Float, u: Float) {
         val d = s.daily!!
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
-        text.textSize = 9 * u
-        menuLine(c, "DAILY CHALLENGE", w / 2, 21 * u, w)
-        text.textSize = 3.6f * u
-        menuLine(c, DailyRecord.label(d.date), w / 2, 27 * u, w)
+        resultsTitle(c, "DAILY CHALLENGE", DailyRecord.label(d.date), w, u)
         text.textSize = 8 * u
         text.color = Color.rgb(254, 231, 97)
         menuLine(c, "SCORE ${d.score}", w / 2, 37 * u, w)
         text.color = Color.WHITE
         // Byrdman, in what he wears, jumping for joy beside the score.
         drawBird(c, menu.progress.wardrobe.outfit, "jump", w / 2 - 40 * u, 40 * u, 10 * u)
-        text.textSize = 3.5f * u
         val bestLine = when {
             d.assisted -> "${Words.ASSISTED_NO_RECORD}  •  best today ${d.best}"
             d.newBest -> "New best today!"
             else -> "Best today ${d.best}"
         }
-        menuLine(c, bestLine, w / 2, 43 * u, w)
+        columnText.clear()
+        columnLine(bestLine, 43 * u, 3.5f * u)
         val r = s.result
-        menuLine(c, Words.dailyStats(r.coins, r.bigCoins, r.deaths), w / 2, 48 * u, w)
-        text.color = if (d.reward > 0) Color.rgb(254, 231, 97) else Color.rgb(200, 200, 210)
+        columnLine(Words.dailyStats(r.coins, r.bigCoins, r.deaths), 48 * u, 3.5f * u)
         val streak = "streak ${Counts.days(d.streak)}"
-        menuLine(c, if (d.reward > 0) "Daily reward ${Counts.plusCoins(d.reward)}  •  $streak" else "Today's reward already claimed  •  $streak", w / 2, 54 * u, w)
-        text.color = Color.WHITE
-        drawRunGoals(c, menu.progress.goals, w, u)
+        columnLine(
+            if (d.reward > 0) "Daily reward ${Counts.plusCoins(d.reward)}  •  $streak" else "Today's reward already claimed  •  $streak",
+            54 * u, 3.5f * u, if (d.reward > 0) Color.rgb(254, 231, 97) else Color.rgb(200, 200, 210),
+        )
+        drawRunGoals(c, menu.progress.goals, w, u, 40 * u)
     }
 
     // ------------------------------------------------------------------ remix
@@ -4743,26 +4847,23 @@ class GameRenderer(images: ImageLoader) {
         val o = s.remix!!
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
-        text.textSize = 9 * u
-        menuLine(c, "REMIX ${o.course.pieces}: CLEAR!", w / 2, 21 * u, w)
-        text.textSize = 3.6f * u
-        menuLine(c, "seed ${o.course.seed}  •  ${worldsLabel(o.course.worlds)}  •  par ${RemixRecord.format(o.par)}", w / 2, 27 * u, w)
+        resultsTitle(c, "REMIX ${o.course.pieces}: CLEAR!", "seed ${o.course.seed}  •  ${worldsLabel(o.course.worlds)}  •  par ${RemixRecord.format(o.par)}", w, u)
         text.textSize = 8 * u
         text.color = Color.rgb(254, 231, 97)
         menuLine(c, "TIME ${RemixRecord.format(o.ticks)}  (${RemixRecord.formatMargin(o.margin)})", w / 2, 37 * u, w)
         text.color = Color.WHITE
         drawBird(c, menu.progress.wardrobe.outfit, "jump", w / 2 - 40 * u, 40 * u, 10 * u)
-        text.textSize = 3.5f * u
         val bestLine = when {
             o.assisted -> Words.ASSISTED_NO_RECORD + (o.best?.let { "  •  best ${RemixRecord.formatMargin(it.margin)} over par" } ?: "")
             o.newBest -> "New best for ${o.course.pieces} pieces!"
             o.best != null -> "Best ${RemixRecord.formatMargin(o.best!!.margin)} over par (${RemixRecord.format(o.best!!.ticks)})"
             else -> "No best yet"
         }
-        menuLine(c, bestLine, w / 2, 43 * u, w)
+        columnText.clear()
+        columnLine(bestLine, 43 * u, 3.5f * u)
         val r = s.result
-        menuLine(c, Words.remixStats(r.score, r.coins, r.heartsLost, r.deaths), w / 2, 48 * u, w)
-        drawRunGoals(c, menu.progress.goals, w, u)
+        columnLine(Words.remixStats(r.score, r.coins, r.heartsLost, r.deaths), 48 * u, 3.5f * u)
+        drawRunGoals(c, menu.progress.goals, w, u, 40 * u)
     }
 
     // ------------------------------------------------------------------ goals (coins, missions, achievements, stats)
@@ -4784,17 +4885,45 @@ class GameRenderer(images: ImageLoader) {
     @Volatile var finaleDrawn = false
         private set
 
-    /** The results screen's goal lines: coins banked and what was completed this run. */
-    private fun drawRunGoals(c: Canvas, goals: Goals, w: Float, u: Float) {
+    /** How many of a run's [goalsOf] completed goals [drawRunGoals] last had room to show. */
+    private var goalsShown = 0
+    private var goalsOf = -1
+
+    /**
+     * The results screen's goal lines, coins banked and what was completed this run, under the lines already in the
+     * column ([columnLine]): all of them are drawn together, between [first] and [last] (pixels), so none runs into
+     * another or a button at any TEXT SIZE (#140). Goals with no room even at the text floor are counted in
+     * "+N more", as those past the second are. [moreInHeader]: that count goes on the wallet line, not at the foot.
+     */
+    private fun drawRunGoals(c: Canvas, goals: Goals, w: Float, u: Float, first: Float, last: Float = RESULTS_BUTTONS * u, moreInHeader: Boolean = false) {
         val run = goals.lastRun
-        text.textSize = 3.5f * u
-        fitText(c, run.header(goals.wallet), w / 2, GoalsLayout.RUN_HEADER_Y * u, w - 8 * u, GoalsLayout.RUN_HEADER_SIZE * u, rimmed = true)
-        text.textSize = 3f * u
-        val shown = run.completed.take(2)
-        shown.forEachIndexed { i, line -> menuLine(c, line, w / 2, (65.5f + i * 4.5f) * u, w) }
+        val room = w - 8 * u
+        val above = columnText.size
+        val header = run.header(goals.wallet)
+        val most = minOf(2, run.completed.size)
+        // Last frame's answer first: when it is still the placed column, nothing is worked out again.
+        var shown = if (run.completed.size == goalsOf) minOf(goalsShown, most) else most
+        var sure = shown == most
+        while (true) {
+            while (columnText.size > above) columnText.removeAt(columnText.lastIndex)
+            val more = run.completed.size - shown
+            columnLine(if (moreInHeader && more > 0) "$header  •  +$more more: see GOALS" else header, GoalsLayout.RUN_HEADER_Y * u, GoalsLayout.RUN_HEADER_SIZE * u)
+            for (i in 0 until shown) columnLine(run.completed[i], (65.5f + i * 4.5f) * u, 3f * u)
+            if (!sure) {
+                sure = true
+                if (columnPlaced(first, last, room)) break
+                shown = most // something changed: from the top
+                continue
+            }
+            if (placeColumn(c, first, last, room) || shown == 0) break
+            shown--
+        }
+        goalsOf = run.completed.size
+        goalsShown = shown
+        drawColumn(c, w / 2, first, last, room)
         text.textSize = GoalsLayout.RESULTS_FOOTER_SIZE * u
         // Toasts keep clear of this line (GoalsLayout.resultsFooter, issue #94).
-        if (run.completed.size > shown.size) menuLine(c, "+${run.completed.size - shown.size} more: see GOALS", w / 2, GoalsLayout.RESULTS_FOOTER_Y * u, w)
+        if (!moreInHeader && run.completed.size > shown) menuLine(c, "+${run.completed.size - shown} more: see GOALS", w / 2, GoalsLayout.RESULTS_FOOTER_Y * u, w)
     }
 
     /**
@@ -6041,6 +6170,12 @@ class GameRenderer(images: ImageLoader) {
 
         /** A settings value row's < and > each take this much of its width (units), kept clear of the label. */
         const val STEPPER_INSET = ButtonText.STEPPER_INSET
+
+        /** The results' buttons' top (units): their lines end over it ([Menu.buttons]). */
+        const val RESULTS_BUTTONS = 72f
+
+        /** The most lines in a column ([columnLine]): the daily's results, three and the wallet and two goals, and to spare. */
+        const val COLUMN_LINES = 8
 
         /** The results' stars (#202): their size, pitch and top, and their captions' size and baseline (units). */
         const val STAR_SIZE = 10.5f
