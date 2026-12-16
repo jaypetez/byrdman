@@ -4,7 +4,8 @@ import XCTest
 extension XCTestCase {
     /// Turns the device to [o] only if it isn't already. The setter itself records a failure when the simulator
     /// doesn't confirm the turn in time (#63), even when the turn then happens; that one is expected (non-strict),
-    /// so the caller must then wait for the window's shape in the status line, which is the real check.
+    /// so the caller must then wait for the window's shape in the status line, which is the real check (on iPad:
+    /// the iPhone app is landscape whichever way the device is held, so there the turn doesn't matter).
     /// The only expected failure in the suite: CI counts a test that has one as passed (#127).
     func turnDevice(_ o: UIDeviceOrientation) {
         if XCUIDevice.shared.orientation == o { return }

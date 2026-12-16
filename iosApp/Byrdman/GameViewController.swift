@@ -85,7 +85,7 @@ final class GameViewController: UIViewController {
     private var frames = 0
     let stats = FrameStats()
     /// Sound and haptics (#36): what the engine's cues ask for, played after each step.
-    private(set) var audio: GameAudio?
+    private(set) var audio: SoundQueue?
     private var haptics: GameHaptics?
     private let trackNames = IosSounds.shared.tracks
 
@@ -170,7 +170,7 @@ final class GameViewController: UIViewController {
         layer.isOpaque = true
 
         if GameViewController.wantsAudio(ProcessInfo.processInfo.arguments) {
-            let a = GameAudio()
+            let a = SoundQueue()
             // A call or an alarm: the run waits on its pause menu, as when the app loses focus.
             a.onInterrupted = { [weak self] in self?.game.resignedActive() }
             audio = a
@@ -265,10 +265,9 @@ final class GameViewController: UIViewController {
     private func playCues(dt: Double) {
         if let audio {
             let t = Int(game.musicTrack)
-            audio.update(dt: dt, track: t >= 0 && t < trackNames.count ? trackNames[t] : nil,
-                         musicVolume: game.musicVolume, sfxVolume: game.sfxVolume)
-            let n = Int(game.soundCount)
-            for i in 0..<n { audio.play(game.sound(i: Int32(i))) }
+            audio.frame(dt: dt, track: t >= 0 && t < trackNames.count ? trackNames[t] : nil,
+                        musicVolume: game.musicVolume, sfxVolume: game.sfxVolume,
+                        effects: (0..<Int(game.soundCount)).map { game.sound(i: Int32($0)) })
         }
         let buzz = game.buzz
         if buzz != 0 { haptics?.play(buzz) }

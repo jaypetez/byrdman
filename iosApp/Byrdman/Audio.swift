@@ -125,7 +125,7 @@ struct PlayCount {
 ///
 /// The audio session is `.ambient`: the silent switch mutes the game, and other apps' audio keeps playing.
 /// An interruption (a call, an alarm) pauses the game and the sound; the sound comes back after it. Called
-/// from the main thread only.
+/// from one queue only, [home]: the app's is [SoundQueue]'s, off the main thread (#128); the tests' is the main one.
 final class GameAudio {
     /// Replaced by [rebuild] after the media services reset (the old one is dead).
     private(set) var engine: AVAudioEngine
@@ -133,7 +133,9 @@ final class GameAudio {
     /// The app: the shared audio session, its notifications, and the engine started on demand. Tests render
     /// offline instead (manual rendering), with no session.
     private let live: Bool
-    /// Activates the audio session, then calls back on the main thread ([activateSession]). Nil: no session.
+    /// The queue this is used from: what the system reports comes back to it.
+    private let home: DispatchQueue
+    /// Activates the audio session, then calls back on [home] ([activateSession]). Nil: no session.
     private let activate: ((@escaping () -> Void) -> Void)?
 
     private var effects: [String: AVAudioPCMBuffer] = [:]
@@ -166,7 +168,7 @@ final class GameAudio {
     /// Effects started (tests).
     private(set) var effectsPlayed = 0
 
-    /// Called when an interruption begins (a call): the game pauses its run.
+    /// Called on [home] when an interruption begins (a call): the game pauses its run.
     var onInterrupted: (() -> Void)?
 
     /// One track's player: its file, read chunk after chunk onto its node, round and round.
@@ -180,8 +182,8 @@ final class GameAudio {
         var scheduled: Int64 = 0
         /// Times the reading went round to the file's start (loop points scheduled).
         var passes = 0
-        /// Bumped when the node's queue is thrown away, so callbacks from before are ignored. Written on the
-        /// main thread only (under [lock], which the callbacks read it under).
+        /// Bumped when the node's queue is thrown away, so callbacks from before are ignored. Written on
+        /// [GameAudio.home] only (under [lock], which the callbacks read it under).
         private(set) var generation = 0
         /// Frames the node has used up since it was last stopped, as its callbacks report them (they come on
         /// the audio engine's own thread, so only this and [generation] are shared, under [lock]).
@@ -252,8 +254,8 @@ final class GameAudio {
     }
 
     /// The wait before the engine is tried again, after a start that [started] or failed with [wait] before
-    /// it: back to a second on success; doubled on failure, up to [maxStartWait] (a start can block the main
-    /// thread, so a device with no audio route isn't asked every second for good).
+    /// it: back to a second on success; doubled on failure, up to [maxStartWait] (a start can block for
+    /// seconds, so a device with no audio route isn't asked every second for good).
     static func nextStartWait(after wait: CFTimeInterval, started: Bool) -> CFTimeInterval {
         started ? 1 : min(maxStartWait, wait * 2)
     }
@@ -265,12 +267,17 @@ final class GameAudio {
     var onScheduled: ((AVAudioPCMBuffer, AVAudioFramePosition) -> Void)?
 
     /// [activate] is the tests' way to say when an activation finishes; the app's is the real one.
-    init(bundle: Bundle = .main, engine: AVAudioEngine = AVAudioEngine(), live: Bool = true,
+    init(bundle: Bundle = .main, engine: AVAudioEngine = AVAudioEngine(), live: Bool = true, home: DispatchQueue = .main,
          activate: ((@escaping () -> Void) -> Void)? = nil) {
         self.bundle = bundle
         self.engine = engine
         self.live = live
-        self.activate = activate ?? (live ? GameAudio.activateOnSessionQueue : nil)
+        self.home = home
+        if activate == nil && live {
+            self.activate = { done in GameAudio.activateOnSessionQueue(home, done) }
+        } else {
+            self.activate = activate
+        }
         effectFormat = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
         if live { setUpSession() }
         loadEffects()
@@ -469,20 +476,19 @@ final class GameAudio {
         engine.detach(p.node)
     }
 
-    /// Activation of the audio session, off the main thread: it is synchronous and can take seconds (coming
-    /// back from the background, on a busy simulator), and the game's frames wait for nothing. In order, on one
-    /// queue. The category is set at launch, on the main thread, before the engine first starts. While an
-    /// activation is pending the engine isn't started (that would wait on the session, on the main thread);
-    /// the last one to finish starts it, on the main thread, the session up.
+    /// Activation of the audio session, on a queue of its own: it is synchronous and can take seconds (coming
+    /// back from the background, on a busy simulator). In order. The category is set when this is made, before
+    /// the engine first starts. While an activation is pending the engine isn't started (that would wait on the
+    /// session); the last one to finish starts it, on [home], the session up.
     private static let sessionQueue = DispatchQueue(label: "byrdman.audio-session", qos: .userInitiated)
 
-    /// Activations queued and not finished (main thread only).
+    /// Activations queued and not finished ([home] only).
     private var activationsPending = 0
 
-    private static func activateOnSessionQueue(_ done: @escaping () -> Void) {
+    private static func activateOnSessionQueue(_ home: DispatchQueue, _ done: @escaping () -> Void) {
         sessionQueue.async {
             try? AVAudioSession.sharedInstance().setActive(true)
-            DispatchQueue.main.async(execute: done)
+            home.async(execute: done)
         }
     }
 
@@ -551,25 +557,31 @@ final class GameAudio {
         } catch {
             // The default session then: the game still plays, it just isn't ambient.
         }
+        // Each is handed to [home] and not waited for: whoever posts one may hold what [home] is waiting on.
         let nc = NotificationCenter.default
-        observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] n in
-            self?.interruption(n.userInfo ?? [:])
+        let home = self.home
+        observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: nil) { [weak self] n in
+            let info = n.userInfo ?? [:]
+            home.async { self?.interruption(info) }
         })
         // The media services restarted: every audio object from before is dead. A new engine, new players.
-        observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
-            guard let self else { return }
-            let s = AVAudioSession.sharedInstance()
-            try? s.setCategory(.ambient, mode: .default, options: [])
-            try? s.setActive(true)
-            self.rebuild()
+        observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: nil) { [weak self] _ in
+            home.async {
+                guard let self else { return }
+                let s = AVAudioSession.sharedInstance()
+                try? s.setCategory(.ambient, mode: .default, options: [])
+                try? s.setActive(true)
+                self.rebuild()
+            }
         })
     }
 
     /// The route or the hardware's format changed (headphones, a Bluetooth speaker): the engine stopped.
     private func observeEngine() {
         if let o = engineObserver { NotificationCenter.default.removeObserver(o) }
-        engineObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            self?.restartAfterStop()
+        let home = self.home
+        engineObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            home.async { self?.restartAfterStop() }
         }
     }
 
