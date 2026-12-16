@@ -14,6 +14,8 @@ final class StoreKitStoreTests: XCTestCase {
     private static let id = "full_flight"
     private var session: SKTestSession!
     private var stores: [StoreKitStore] = []
+    /// The last Full Flight made, for a timeout's message.
+    private var latest: FullFlight?
     /// The wall clock the stores and the engine see: it stands still unless a test moves it.
     private var clock = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -29,6 +31,7 @@ final class StoreKitStoreTests: XCTestCase {
     override func tearDown() async throws {
         for s in stores { s.end() }
         stores = []
+        latest = nil
         if let session {
             try? await session.setSimulatedError(nil, forAPI: StoreKitPurchaseAPI())
             let start = Date()
@@ -93,6 +96,7 @@ final class StoreKitStoreTests: XCTestCase {
                             now: { [weak self] in KotlinLong(value: Int64((self?.clock ?? Date()).timeIntervalSince1970 * 1000)) },
                             onChange: { _ in })
         ff.start()
+        latest = ff
         return ff
     }
 
@@ -110,9 +114,20 @@ final class StoreKitStoreTests: XCTestCase {
 
     private struct TimedOut: Error {}
 
-    /// How long StoreKit has to answer (#136). No test here is about its speed: on a slow CI simulator a
-    /// purchase hadn't shown after 30 s, and waits of 10 s failed two tests.
+    /// How long StoreKit has to answer (#136). No test here is about its speed: on a slow CI simulator
+    /// `purchase()` hadn't answered after 30 s, though StoreKit listed the transaction, and waits of 10 s failed
+    /// two tests.
     private static let answerSeconds = 60
+
+    /// How long a wait that can check again, as a resume does, gives `purchase()` before it does (#104).
+    private static let fallbackSeconds = 30
+
+    /// For a wait that timed out: whether the answer was slow, lost or another one.
+    private func stateNow() async -> String {
+        let unfinished = await unfinishedCount()
+        let app = latest.map { "Full Flight \($0.state.name), note \(String(describing: $0.note))" } ?? "no Full Flight"
+        return "\(app); \(session.allTransactions().count) in the session, \(unfinished) unfinished"
+    }
 
     /// Waits (up to [answerSeconds] of wall time) until [condition] holds, or fails naming [what] and ends the
     /// test. Prints how long a slow one took.
@@ -124,28 +139,31 @@ final class StoreKitStoreTests: XCTestCase {
         let took = Int(Date().timeIntervalSince(start))
         if took > 5 { print("** \(what): waited \(took) s (slow StoreKitTest, #136) **") }
         if held { return }
-        XCTFail("timed out waiting for \(what)")
+        let state = await stateNow()
+        XCTFail("timed out waiting for \(what) (\(state))")
         throw TimedOut()
     }
 
     /// A wait for a setup step, or for a StoreKit round trip whose speed isn't what the test checks (#104).
     /// On a slow CI simulator StoreKitTest's purchase took well over 10 s, and refund tests failed in
-    /// their setup. This waits [answerSeconds] and prints how long a slow step took. With [ff], when the
-    /// purchase still hasn't landed it checks as a resume does (`refresh`, so `check()` finds the
-    /// entitlement: a late `purchase()` answer is dropped once the store has ended) and waits again.
+    /// their setup. This waits [answerSeconds] and prints how long a slow step took. With [ff], when
+    /// the purchase hasn't landed after [fallbackSeconds] it checks as a resume does (`refresh`, so `check()`
+    /// finds the entitlement: a late `purchase()` answer is dropped once the store has ended) and waits again.
     private func setUpUntil(_ what: String, refreshing ff: FullFlight? = nil, _ condition: () async -> Bool) async throws {
         let start = Date()
-        var held = try await poll(seconds: StoreKitStoreTests.answerSeconds, condition)
+        let first = ff == nil ? StoreKitStoreTests.answerSeconds : StoreKitStoreTests.fallbackSeconds
+        var held = try await poll(seconds: first, condition)
         if !held, let ff {
             let unfinished = await unfinishedCount()
-            print("** setup: \(what) not seen after \(StoreKitStoreTests.answerSeconds) s (\(session.allTransactions().count) in the session, \(unfinished) unfinished); checking as a resume does (#104) **")
+            print("** setup: \(what) not seen after \(first) s (\(session.allTransactions().count) in the session, \(unfinished) unfinished); checking as a resume does (#104) **")
             ff.refresh()
             held = try await poll(seconds: StoreKitStoreTests.answerSeconds, condition)
         }
         let took = Int(Date().timeIntervalSince(start))
         if took > 5 { print("** setup: \(what) took \(took) s (slow StoreKitTest, #104) **") }
         if !held {
-            XCTFail("timed out waiting for \(what) in setup (\(took) s)")
+            let state = await stateNow()
+            XCTFail("timed out waiting for \(what) in setup (\(took) s; \(state))")
             throw TimedOut()
         }
     }
@@ -299,10 +317,14 @@ final class StoreKitStoreTests: XCTestCase {
         try session.approveAskToBuyTransaction(identifier: t.identifier)
         _ = try await poll(seconds: 10) { ff.state.name == "OWNED" }
         if ff.state.name != "OWNED" {
-            XCTAssertFalse(seen.approval, "StoreKit sent the approval, but Full Flight stayed pending")
-            print("** StoreKitTest sent no Transaction.updates for the approval (approval seen: \(seen.approval)); checking as a resume does **")
-            ff.refresh()
-            try await eventually("owned once approved, on resume") { ff.state.name == "OWNED" }
+            if seen.approval {
+                // StoreKit sent it: the app gets there by itself, with no resume to help.
+                try await eventually("Full Flight to take the approval StoreKit sent") { ff.state.name == "OWNED" }
+            } else {
+                print("** StoreKitTest sent no Transaction.updates for the approval (approval seen: \(seen.approval)); checking as a resume does **")
+                ff.refresh()
+                try await eventually("owned once approved, on resume") { ff.state.name == "OWNED" }
+            }
         }
         XCTAssertTrue(ff.unlocked)
         XCTAssertNil(marks.getString(key: "pendingSince:" + StoreKitStoreTests.id), "the pending mark is gone")
@@ -350,10 +372,14 @@ final class StoreKitStoreTests: XCTestCase {
         try session.refundTransaction(identifier: t.identifier)
         _ = try await poll(seconds: 10) { ff.state.name == "NONE" }
         if ff.state.name != "NONE" {
-            XCTAssertFalse(seen.revocation, "StoreKit sent the revocation, but Full Flight stayed unlocked")
-            print("** StoreKitTest sent no Transaction.updates for the refund (revocation seen: \(seen.revocation)); checking as a resume does **")
-            ff.refresh()
-            try await eventually("locked again on resume") { ff.state.name == "NONE" }
+            if seen.revocation {
+                // StoreKit sent it: the app gets there by itself, with no resume to help.
+                try await eventually("Full Flight to take the revocation StoreKit sent") { ff.state.name == "NONE" }
+            } else {
+                print("** StoreKitTest sent no Transaction.updates for the refund (revocation seen: \(seen.revocation)); checking as a resume does **")
+                ff.refresh()
+                try await eventually("locked again on resume") { ff.state.name == "NONE" }
+            }
         }
         XCTAssertFalse(ff.unlocked)
         XCTAssertTrue(ff.lapsed, "RESTORE is pointed to")
