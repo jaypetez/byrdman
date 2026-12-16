@@ -517,6 +517,20 @@ object GoalsLayout {
     }
 
     /**
+     * A mission's [text] in two parts, for a card too narrow for it on one row (#142): what to do, and the rest for the
+     * note over the bar: "Finish a stage without damage" and "one run, no assists"; "Finish 3 stages" and "in Buttercup
+     * Meadows". [once]: all in one run, which the note always says.
+     */
+    fun missionParts(text: String, once: Boolean): Pair<String, String> {
+        val paren = text.indexOf(" (")
+        if (paren > 0) return text.substring(0, paren) to text.substring(paren + 2).removeSuffix(")")
+        val place = text.lastIndexOf(" in ")
+        if (place <= 0) return text to if (once) "in one run" else "adds up over runs"
+        val rest = text.substring(place + 1)
+        return text.substring(0, place) to if (once && "one run" !in rest) "$rest, one run" else rest
+    }
+
+    /**
      * The cards on [tab], in order: mission i, achievement i, or stat i. They are labels, not
      * buttons ([Button.enabled] is false), and their ids say what they show ("mission:0"). The
      * achievements tab shows the badges of [page] ([ACHIEVEMENT_PAGES]), each id naming its index
