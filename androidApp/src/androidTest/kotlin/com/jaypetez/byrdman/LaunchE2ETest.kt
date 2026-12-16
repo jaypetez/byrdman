@@ -30,9 +30,9 @@ class LaunchE2ETest {
     fun close() {
         scenario?.close()
         MainActivity.keepAwakeIdleMs = 5 * 60 * 1000L
-        // Anything a launcher-style start left behind.
-        if (sheetShown()) closeSheet()
-        instrumentation.runOnMainSync { games().forEach { it.finish() } }
+        // Anything a launcher-style start left behind, a sheet in the game's task with it. Not with Back: a key that
+        // no window takes opens the system's "not responding" dialog, over every test after this one (#143).
+        instrumentation.runOnMainSync { games().forEach { it.finishAndRemoveTask() } }
         waitFor("no game left", 20_000) { onMain { games().isEmpty() } }
     }
 
@@ -75,15 +75,26 @@ class LaunchE2ETest {
     /**
      * A see-through activity on top of [game], in its task, as Play Billing's purchase sheet is
      * (androidx.test's own floating activity, from the test APK; it runs in that APK's process, so
-     * it is watched through `dumpsys`). The game stays visible, paused.
+     * it is watched through `dumpsys`). The game stays visible, paused. Opened once the screen has turned
+     * for the game: a sheet open while it turns is made again, and its new window may never get the focus (#143).
      */
     private fun sheetOver(game: Activity) {
+        waitFor("the screen turned, and the game in front with the focus", 10_000) { screenIsWide() && onMain { game.hasWindowFocus() } }
         val sheet = Intent().setClassName(instrumentation.context.packageName, "androidx.test.core.app.InstrumentationActivityInvoker\$EmptyFloatingActivity")
         instrumentation.runOnMainSync { game.startActivity(sheet) }
         waitFor("the sheet shown and the game paused under it", 10_000) {
             sheetShown() && onMain { ActivityLifecycleMonitorRegistry.getInstance().getLifecycleStageOf(game) } == Stage.PAUSED
         }
         waitFor("the sheet to have the focus", 10_000) { "EmptyFloatingActivity" in focusedWindow() }
+    }
+
+    /** The display itself is wider than tall (the game's own configuration says so before the screen has turned). */
+    private fun screenIsWide(): Boolean {
+        val size = android.graphics.Point()
+        @Suppress("DEPRECATION")
+        context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            .getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(size)
+        return size.x > size.y
     }
 
     /** The window that gets keys now, as the input system names it (its id, then its activity); empty for none. */
@@ -99,6 +110,7 @@ class LaunchE2ETest {
 
     /** Back closes the sheet, as a parent backing out of the purchase would. */
     private fun closeSheet() {
+        waitFor("the sheet to have the focus, to take Back", 10_000) { "EmptyFloatingActivity" in focusedWindow() }
         shell("input keyevent KEYCODE_BACK")
         try {
             waitFor("the sheet closed", 10_000) { !sheetShown() }
