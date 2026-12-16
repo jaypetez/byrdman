@@ -135,6 +135,16 @@ final class GameViewController: UIViewController {
                              marks: IosFiles.shared.open(name: IosFiles.shared.STORE_PENDING))
     }
 
+    /// Whether the game makes its sound: always, but for a UI test's "-silent" (#128). On a slow simulator the
+    /// audio server may not answer in time, and Core Audio then ends the app; AudioTests check the sound.
+    static func wantsAudio(_ arguments: [String]) -> Bool {
+        #if TEST_HOOKS
+        return !arguments.contains("-silent")
+        #else
+        return true
+        #endif
+    }
+
     required init?(coder: NSCoder) { fatalError("not from a storyboard") }
 
     override var prefersStatusBarHidden: Bool { true }
@@ -159,10 +169,12 @@ final class GameViewController: UIViewController {
         layer.framebufferOnly = true
         layer.isOpaque = true
 
-        let a = GameAudio()
-        // A call or an alarm: the run waits on its pause menu, as when the app loses focus.
-        a.onInterrupted = { [weak self] in self?.game.resignedActive() }
-        audio = a
+        if GameViewController.wantsAudio(ProcessInfo.processInfo.arguments) {
+            let a = GameAudio()
+            // A call or an alarm: the run waits on its pause menu, as when the app loses focus.
+            a.onInterrupted = { [weak self] in self?.game.resignedActive() }
+            audio = a
+        }
         haptics = GameHaptics(view: gameView)
 
         #if DEBUG || TEST_HOOKS

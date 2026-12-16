@@ -19,6 +19,8 @@
 # (ByrdmanTests) failure, one test with a simulator error and another failure, or a background
 # assertion failure with no launch or terminate failure beside it.
 #
+# A test with an expected failure (a late rotation, see ui-run-passed.sh, #127) counts as run and not failed.
+#
 # [ledger] is a file shared by the devices of one CI run: one `test<TAB>kind` line per retried failure.
 # If a test fails with the same kind of simulator error as on an earlier device, the run is not retried:
 # a test that keeps failing to launch is more likely an app that hangs at startup than a slow simulator.
@@ -45,10 +47,9 @@ if ! out=$(jq -er --argjson expected "$expected" --arg seen "$seen" '
   | if .result == "Failed"
        and (.totalTestCount // 0) == $expected
        and (.skippedTests // 0) == 0
-       and (.expectedFailures // 0) == 0
        and ($f | length) > 0
        and (.failedTests // 0) == ($tests | length)
-       and ((.passedTests // 0) + (.failedTests // 0)) == $expected
+       and ((.passedTests // 0) + (.failedTests // 0) + (.expectedFailures // 0)) == $expected
        and all($f[]; .targetName == "ByrdmanUITests"
                      and (.testIdentifierString | test("^[A-Za-z0-9_]+/test[A-Za-z0-9_]+\\(\\)$")))
        and all($kinds[]; . != "other")

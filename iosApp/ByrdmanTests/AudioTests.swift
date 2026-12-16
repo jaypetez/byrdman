@@ -675,6 +675,13 @@ final class AudioTests: XCTestCase {
         XCTAssertEqual(audio.effectsPlayed, 1 + sounds.effects.count)
     }
 
+    /// Only a UI test's "-silent" leaves the sound out (#128); the app, and every other launch, makes it.
+    func testOnlyASilentLaunchHasNoSound() {
+        XCTAssertTrue(GameViewController.wantsAudio(["Byrdman"]))
+        XCTAssertTrue(GameViewController.wantsAudio(["Byrdman", "-resetSaves", "-autopilot", "-speed", "3"]))
+        XCTAssertFalse(GameViewController.wantsAudio(["Byrdman", "-resetSaves", "-silent", "-autopilot"]))
+    }
+
     // MARK: - Haptics
 
     func testBuzzesAreImpactsOfTheirStrength() {
