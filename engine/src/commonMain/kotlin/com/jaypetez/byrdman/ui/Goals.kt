@@ -69,8 +69,8 @@ enum class MissionKind(val stat: Stat? = null, val singleRun: Boolean = false, v
     ALL_BIG_COINS_STAGE(singleRun = true),
     /** Find hidden feathers (batch 27; new ones, in finished runs). */
     FEATHERS(Stat.FEATHERS),
-    /** Finish a run that completes a tier of a stage's feathers. */
-    FEATHER_SET(singleRun = true),
+    /** Finish a run that completes a tier of a stage's feathers. Those found in earlier runs count, so it adds up over runs. */
+    FEATHER_SET,
     ;
 
     /** A yes-or-no mission: its goal stays 1 on every lap of the pool. */

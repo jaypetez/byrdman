@@ -27,10 +27,18 @@ class MissionPartsTest {
         }
     }
 
+    /** Feathers found in earlier runs count (FeathersTest), so neither note may say "in one run" (#148 review). */
+    @Test
+    fun theFeatherMissionNeverAsksForOneRun() {
+        val d = Goals.POOL.single { it.kind == MissionKind.FEATHER_SET }
+        assertTrue("the note beside its full text says it adds up over runs", !d.kind.singleRun)
+        assertTrue(parts(d).second, "one run" !in parts(d).second)
+    }
+
     @Test
     fun theLongMissionsReadAsTheyShould() {
         assertEquals("Finish a stage, no damage" to "one run, no assists", partsOf("Finish a stage without damage (one run, no assists)"))
-        assertEquals("Find every feather in a stage" to "of one colour, in one run", partsOf("Find every feather of one colour in a stage"))
+        assertEquals("Find one colour's feathers" to "all in a stage, over any runs", partsOf("Find every feather of one colour in a stage"))
         assertEquals("Get every big coin in a stage" to "one run", partsOf("Get every big coin in a stage (one run)"))
         assertEquals("Finish 3 stages" to "in ${Words.badgeWorld(1)}", partsOf("Finish 3 stages in ${Words.badgeWorld(1)}"))
         assertEquals("Jump 100 times" to "adds up over runs", partsOf("Jump 100 times"))

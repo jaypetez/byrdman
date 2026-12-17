@@ -519,7 +519,7 @@ object GoalsLayout {
     /** Missions whose first part is too long on the smallest card (854x480 less a status bar, #147): their two parts. */
     private val SHORT_MISSIONS = mapOf(
         "Finish a stage without damage (one run, no assists)" to ("Finish a stage, no damage" to "one run, no assists"),
-        "Find every feather of one colour in a stage" to ("Find every feather in a stage" to "of one colour, in one run"),
+        "Find every feather of one colour in a stage" to ("Find one colour's feathers" to "all in a stage, over any runs"),
     )
 
     /**
