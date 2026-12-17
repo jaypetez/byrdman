@@ -99,8 +99,9 @@ class EraseEndlessBestTest {
         return g
     }
 
+    /** #152. */
     @Test
-    fun `leaving the app from Settings over a paused Endless run banks its record (#152)`() {
+    fun `leaving the app from Settings over a paused Endless run banks its record`() {
         val p = worldOneCleared()
         val m = Menu(Content.default, p, Settings(tutorialDone = true))
         val game = liveRunOnSettings(p, m)
@@ -109,8 +110,9 @@ class EraseEndlessBestTest {
         assertEquals("the record set before the pause", game.recordScore, Progress.decode(p.encode()).endlessPowerBest)
     }
 
+    /** #152: an erase there still wins. */
     @Test
-    fun `leaving the app from Settings after erasing there keeps the Endless best erased (#152)`() {
+    fun `leaving the app from Settings after erasing there keeps the Endless best erased`() {
         val p = worldOneCleared()
         val m = Menu(Content.default, p, Settings(tutorialDone = true))
         val game = liveRunOnSettings(p, m)
