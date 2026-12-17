@@ -242,8 +242,9 @@ class MainActivity : Activity() {
         gameView.bankRunSoFar()
         // A stage run on hold is kept to play on from its last checkpoint (#246), saved just below.
         gameView.keepRunOnHold()
-        // A run on hold (not one left behind on a menu): a power-up record goes into the progress saved just below, a classic one to the old key.
-        gameView.withGame { g -> EndlessBests.onPause(gameView.menu?.takeIf { it.screen is com.jaypetez.byrdman.ui.Screen.Playing }?.progress, g) }?.let(::saveBest)
+        // A run on hold (not one left behind on a menu; Settings from its pause menu counts, #152): a power-up
+        // record goes into the progress saved just below, a classic one to the old key.
+        gameView.withGame { g -> EndlessBests.onLeave(gameView.menu, g) }?.let(::saveBest)
         // The Endless record, lifetime stats and mission progress made since the last save (under the game's lock).
         gameView.withGame { gameView.onProgress?.invoke() }
     }
