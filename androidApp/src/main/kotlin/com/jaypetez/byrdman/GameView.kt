@@ -53,9 +53,11 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     /**
      * Tests: when true the clock no longer moves the game; only [step] does. The screen still
      * draws and touches still go through [TouchInput], so a test can play with real gestures
-     * one tick at a time without racing the clock.
+     * one tick at a time without racing the clock. Set under the lock a frame's ticks are played
+     * under, so a frame being played is finished first and none of its ticks come after (#119).
      */
     @Volatile var manualTicks = false
+        set(value) = synchronized(lock) { field = value }
 
     /**
      * Tests: the seed for Endless and Zen games started from the menus, in place of the clock's.

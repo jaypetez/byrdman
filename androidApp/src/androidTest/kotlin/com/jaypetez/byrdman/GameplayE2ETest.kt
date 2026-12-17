@@ -162,6 +162,29 @@ class GameplayE2ETest {
         assertEquals(1, view.withGame { it.runIndex })
     }
 
+    /**
+     * #119: a test that takes over the clock waits for the frame being played to finish its ticks, so none of them
+     * is counted as the test's own. [GameView.withGame] holds the lock a frame's ticks are played under.
+     */
+    @Test
+    fun takingOverTheClockWaitsForTheFrameBeingPlayed() {
+        launch()
+        val taken = java.util.concurrent.CountDownLatch(1)
+        val test = Thread {
+            view.manualTicks = true
+            taken.countDown()
+        }
+        val during = view.withGame {
+            test.start()
+            taken.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        assertTrue("taken over once the frame is done", taken.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue("the clock was taken over in the middle of a frame", !during)
+        val ticks = view.inputsTaken
+        Thread.sleep(300)
+        assertEquals("no clock tick after that", ticks, view.inputsTaken)
+    }
+
     @Test
     fun holdingJumpsHigherThanTapping() {
         launch()

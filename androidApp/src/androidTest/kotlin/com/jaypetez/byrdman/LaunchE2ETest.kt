@@ -30,9 +30,9 @@ class LaunchE2ETest {
     fun close() {
         scenario?.close()
         MainActivity.keepAwakeIdleMs = 5 * 60 * 1000L
-        // Anything a launcher-style start left behind.
-        if (sheetShown()) closeSheet()
-        instrumentation.runOnMainSync { games().forEach { it.finish() } }
+        // Anything a launcher-style start left behind, a sheet in the game's task with it. Not with Back: a key that
+        // no window takes opens the system's "not responding" dialog, over every test after this one (#143).
+        instrumentation.runOnMainSync { games().forEach { it.finishAndRemoveTask() } }
         waitFor("no game left", 20_000) { onMain { games().isEmpty() } }
     }
 
@@ -75,15 +75,33 @@ class LaunchE2ETest {
     /**
      * A see-through activity on top of [game], in its task, as Play Billing's purchase sheet is
      * (androidx.test's own floating activity, from the test APK; it runs in that APK's process, so
-     * it is watched through `dumpsys`). The game stays visible, paused.
+     * it is watched through `dumpsys`). The game stays visible, paused. Opened once the screen has turned
+     * for the game: a sheet open while it turns is made again, and its new window may never get the focus (#143).
      */
     private fun sheetOver(game: Activity) {
+        waitFor("the screen turned, and the game in front with the focus", 10_000) { screenIsWide() && onMain { game.hasWindowFocus() } }
         val sheet = Intent().setClassName(instrumentation.context.packageName, "androidx.test.core.app.InstrumentationActivityInvoker\$EmptyFloatingActivity")
         instrumentation.runOnMainSync { game.startActivity(sheet) }
         waitFor("the sheet shown and the game paused under it", 10_000) {
             sheetShown() && onMain { ActivityLifecycleMonitorRegistry.getInstance().getLifecycleStageOf(game) } == Stage.PAUSED
         }
+        waitFor("the sheet to have the focus", 10_000) { "EmptyFloatingActivity" in focusedWindow() }
     }
+
+    /**
+     * The display itself is wider than tall, as the input system has it. Not asked through a context: the app's
+     * configuration, and any Display it is given, say landscape before the screen has turned for it (#144 review).
+     */
+    private fun screenIsWide(): Boolean {
+        val frame = Regex("""Viewport \w+: displayId=0,.*?logicalFrame=\[(-?\d+), (-?\d+), (-?\d+), (-?\d+)]""").find(shell("dumpsys input")) ?: return false
+        val (left, top, right, bottom) = frame.destructured
+        return right.toInt() - left.toInt() > bottom.toInt() - top.toInt()
+    }
+
+    /** The window that gets keys now, as the input system names it (its id, then its activity); empty for none. */
+    private fun focusedWindow(): String = shell("dumpsys input").lines()
+        .dropWhile { !it.trimStart().startsWith("FocusedWindows:") }.drop(1)
+        .takeWhile { it.trimStart().startsWith("displayId=") }.joinToString(" ") { it.trim() }
 
     /** The sheet is in the activity stack (the system's own list). */
     private fun sheetShown(): Boolean = sheetLines().isNotEmpty()
@@ -93,6 +111,7 @@ class LaunchE2ETest {
 
     /** Back closes the sheet, as a parent backing out of the purchase would. */
     private fun closeSheet() {
+        waitFor("the sheet to have the focus, to take Back", 10_000) { "EmptyFloatingActivity" in focusedWindow() }
         shell("input keyevent KEYCODE_BACK")
         try {
             waitFor("the sheet closed", 10_000) { !sheetShown() }
@@ -167,9 +186,13 @@ class LaunchE2ETest {
         waitFor("the game", 10_000) { onMain { games().any { it.isResumedNow() } } }
         val game = onMain { games().single() }
         sheetOver(game)
+        val sheet = focusedWindow()
         // The parent goes Home, then taps the icon again.
         context.startActivity(launcherIntent())
         Thread.sleep(2_000)
+        // #143: opened while the screen was still turning, the sheet was made again, and once its new window never
+        // got the focus.
+        assertEquals("the sheet's window is the one that was opened", sheet, focusedWindow())
         assertTrue("the sheet above the game survives a launcher start", sheetShown())
         val stage = onMain { ActivityLifecycleMonitorRegistry.getInstance().getLifecycleStageOf(game) }
         assertEquals("the game is still under the sheet", Stage.PAUSED, stage)
