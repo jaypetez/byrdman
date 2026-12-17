@@ -516,12 +516,19 @@ object GoalsLayout {
         return out
     }
 
+    /** Missions whose first part is too long on the smallest card (854x480 less a status bar, #147): their two parts. */
+    private val SHORT_MISSIONS = mapOf(
+        "Finish a stage without damage (one run, no assists)" to ("Finish a stage, no damage" to "one run, no assists"),
+        "Find every feather of one colour in a stage" to ("Find one colour's feathers" to "all in a stage, over any runs"),
+    )
+
     /**
      * A mission's [text] in two parts, for a card too narrow for it on one row (#142): what to do, and the rest for the
-     * note over the bar: "Finish a stage without damage" and "one run, no assists"; "Finish 3 stages" and "in Buttercup
+     * note over the bar: "Get every big coin in a stage" and "one run"; "Finish 3 stages" and "in Buttercup
      * Meadows". [once]: all in one run, which the note always says.
      */
     fun missionParts(text: String, once: Boolean): Pair<String, String> {
+        SHORT_MISSIONS[text]?.let { return it }
         val paren = text.indexOf(" (")
         if (paren > 0) return text.substring(0, paren) to text.substring(paren + 2).removeSuffix(")")
         val place = text.lastIndexOf(" in ")

@@ -34,6 +34,9 @@ import kotlin.test.assertTrue
  * another, never leave the screen, and stay inside the card they sit on (the daily card, a badge).
  */
 class TextLayoutTest {
+    /** An 854 x 480 phone whose status bar counts as an inset (#147): what is left of its height. */
+    private val short = listOf(854 to 456, 854 to 444)
+
     private val sizes = listOf(854 to 480, 960 to 720, 960 to 540, 1920 to 1080, 2400 to 1080)
     private val today = LocalDate(2026, 3, 3)
 
@@ -445,7 +448,7 @@ class TextLayoutTest {
     @Test
     fun theRemixMenusLinesNeverOverlapWithABest() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (800 to 480) + (1616 to 786) + (2400 to 1017)) for (t in TextSize.entries) {
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (800 to 480) + short + (1616 to 786) + (2400 to 1017)) for (t in TextSize.entries) {
             val m = cleared(t, 10, true, "remix")
             val pieces = (m.screen as Screen.RemixMenu).pieces
             m.progress.remix.record(com.jaypetez.byrdman.core.Remix.Course.of(888_888, pieces, m.remixWorlds()), StageResult(com.jaypetez.byrdman.core.Remix.STAGE_ID, 5000, 40, 0, 0, 0, 0, 0))
@@ -461,7 +464,7 @@ class TextLayoutTest {
     @Test
     fun theSupporterScreensLinesNeverOverlap() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (state in listOf(Entitlement.NONE, Entitlement.OWNED)) {
+        for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (state in listOf(Entitlement.NONE, Entitlement.OWNED)) {
             val m = com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t).first { it.name.startsWith("support") }.open()
             m.setSupporter(state, "$2.99")
             val s = shoot("support $state", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
@@ -472,7 +475,7 @@ class TextLayoutTest {
     }
 
     /**
-     * Every mission in the pool, on its first lap and two later ones, one tick short of its goal (#142 review): on the
+     * Every mission in the pool, on its first lap and three later ones (by the fifth a reward can be "+100"), one tick short of its goal (#142 review): on the
      * missions tab no two lines overlap, each stays in its card, clear of the progress bar, and none is cut short. The
      * long ones wrapped out of the top of their card, a four-digit count into the bar, and "+100" was "+…".
      */
@@ -480,15 +483,16 @@ class TextLayoutTest {
     fun everyMissionFitsItsCard() {
         val bad = ArrayList<String>()
         val seen = HashSet<Int>()
+        val laps = listOf(0, 1, 2, 4)
         val pool = com.jaypetez.byrdman.ui.Goals.POOL
         val n = pool.size
-        for (lap in listOf(0, 1, 2)) for (first in 0 until n step 3) {
+        for (lap in laps) for (first in 0 until n step 3) {
             val ids = listOf(first, (first + 1) % n, (first + 2) % n)
             val save = ids.withIndex().joinToString(";") { (i, k) ->
                 val seq = lap * n + k
                 "m$i=$seq;mp$i=${com.jaypetez.byrdman.ui.ActiveMission(seq, 0).goal - 1}"
             }
-            for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) {
+            for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) {
                 val p = Progress.decode(cleared(t, 10, true).progress.encode().replace(Regex("(^|;)mp?[0-2]=\\d+"), "") + ";" + save)
                 val m = Menu(Content.default, p, Settings(tutorialDone = true, textSize = t), { 0L }, { today })
                 m.setFullFlight(true, Entitlement.OWNED, "$4.99")
@@ -507,14 +511,14 @@ class TextLayoutTest {
             }
         }
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(60).joinToString("\n"))
-        assertTrue(seen.size >= 3 * n - 3, "only ${seen.size} of ${3 * n} missions shown")
+        assertTrue(seen.size >= laps.size * (n - 1), "only ${seen.size} of ${laps.size * n} missions shown")
     }
 
     /** The practice screen for the longest stage names, Iron and not (#142 review): no line touches another or a button, BACK included. */
     @Test
     fun thePracticeScreensLinesNeverOverlap() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (2160 to 1620)) for (t in TextSize.entries) for (stage in listOf("1-1", "10-1")) {
+        for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600) + (2160 to 1620)) for (t in TextSize.entries) for (stage in listOf("1-1", "10-1")) {
             val m = cleared(t, 10, true, "play")
             while ((m.screen as Screen.WorldMap).world > Progress.worldOf(stage)) m.press("prevWorld")
             while ((m.screen as Screen.WorldMap).world < Progress.worldOf(stage)) m.press("nextWorld")
