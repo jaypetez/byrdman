@@ -171,10 +171,27 @@ class IosGame(private val clock: BootClock, store: Store?) {
     }
 
     // Touches, in drawable pixels; ids are the app's for each UITouch.
-    fun touchDown(id: Long, x: Float, y: Float, timeMs: Long) = host.touchDown(id, x, y, timeMs)
+    fun touchDown(id: Long, x: Float, y: Float, timeMs: Long) {
+        touchDowns++
+        host.touchDown(id, x, y, timeMs)
+    }
+
     fun touchMove(id: Long, x: Float, y: Float, timeMs: Long) = host.touchMove(id, x, y, timeMs)
-    fun touchUp(id: Long, x: Float, y: Float) = host.touchUp(id, x, y)
-    fun touchCancel(id: Long) = host.touchCancel(id)
+
+    fun touchUp(id: Long, x: Float, y: Float) {
+        touchUps++
+        host.touchUp(id, x, y)
+    }
+
+    fun touchCancel(id: Long) {
+        touchCancels++
+        host.touchCancel(id)
+    }
+
+    // Counted for [status] (#150): when a UI test's tap does nothing, they say whether UIKit passed it on.
+    private var touchDowns = 0
+    private var touchUps = 0
+    private var touchCancels = 0
 
     /** The scene lost focus: the run waits on its pause menu and everything is saved and flushed ([GameHost.resignedActive]). */
     fun resignedActive() {
@@ -347,7 +364,8 @@ class IosGame(private val clock: BootClock, store: Store?) {
             "window=${host.windowWidth}x${host.windowHeight} band=${host.bandLeft.toInt()},${host.bandTop.toInt()},${host.bandWidth.toInt()},${host.bandHeight.toInt()} scale=${host.bandScale} " +
             "jumps=${host.jumpsSeen} slides=${host.slidesSeen} throws=${host.throwsSeen} hidden=${if (host.touchButtonsHidden) 1 else 0} " +
             "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()} kb=${if (gcDelivered) "gc" else if (gcKeyboard) "gc-silent" else "ui"} gcKeys=$gcKeys uiKeys=$uiKeys escPresses=$escPresses escCommands=$escCommands " +
-            "padKeys=$padKeys padSticks=$padSticks padLost=$padLost"
+            "padKeys=$padKeys padSticks=$padSticks padLost=$padLost " +
+            "touchDowns=$touchDowns touchUps=$touchUps touchCancels=$touchCancels"
     }
 
     private var buttons: List<Button> = emptyList()
