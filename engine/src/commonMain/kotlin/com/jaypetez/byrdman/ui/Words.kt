@@ -153,7 +153,10 @@ object Words {
     const val TUTORIAL_HINT = "Tutorial"
 
     /** The remix screen's line: what a remix is, without "seed" (#153). */
-    const val REMIX_BLURB = "A new mix of short pieces from the worlds you have opened."
+    const val REMIX_BLURB = "A new mix of short pieces from worlds you have opened."
+
+    /** The same, where that has no room on one row: a screen narrower than 854x480 (#142). */
+    const val REMIX_BLURB_SHORT = "Short pieces from worlds you have opened."
 
     /** The remix HUD's first line: its length only (the seed is no word for a child, #153). */
     fun remixHud(pieces: Int) = "REMIX: $pieces PIECES"
