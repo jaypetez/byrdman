@@ -458,4 +458,40 @@ final class StoreKitStoreTests: XCTestCase {
         XCTAssertTrue(store.waitingForApproval(StoreKitStoreTests.id), "the revocation left the pending mark alone")
         XCTAssertNotNil(marks.getString(key: "pendingSince:" + StoreKitStoreTests.id))
     }
+
+    /// Which Full Flight transactions `Transaction.updates` sent, in order, for a test's log.
+    @MainActor private final class Order { var seen: [String] = [] }
+
+    /// #153: refunded, then bought again. If the old purchase's revocation reaches the app after the new
+    /// purchase (the app was closed through both, as on a second device that catches up), it must not take
+    /// Full Flight away: the new purchase still holds it. As in the test above, the revoked transaction is
+    /// also handed to `storePurchases(from:)` directly, since StoreKitTest's `Transaction.updates` delivery is
+    /// unreliable on CI. The test logs the order StoreKitTest sent the updates in.
+    func testALateRevocationOfAnOlderPurchaseLeavesTheNewerOneOwned() async throws {
+        _ = try await bought()
+        // The app is closed, then the purchase is refunded.
+        for s in stores { s.end() }
+        try await refund()
+        guard let refunded = await StoreKit.Transaction.latest(for: StoreKitStoreTests.id),
+              case .verified(let old) = refunded, old.revocationDate != nil else {
+            return XCTFail("StoreKit never showed the refund")
+        }
+        let order = Order()
+        let watcher = Task { @MainActor in
+            for await result in StoreKit.Transaction.updates {
+                guard case .verified(let t) = result, t.productID == StoreKitStoreTests.id else { continue }
+                order.seen.append((t.id == old.id ? "old" : "new") + (t.revocationDate != nil ? " revoked" : ""))
+            }
+        }
+        defer { watcher.cancel() }
+        // Bought again, on a launch whose store hears every update from here on.
+        let (ff, _) = try await bought()
+        try await Task.sleep(nanoseconds: 3_000_000_000)
+        print("** #153: Transaction.updates sent, in order: \(order.seen) **")
+        XCTAssertEqual(ff.state.name, "OWNED", "after the updates StoreKitTest sent: \(order.seen)")
+        let store = try XCTUnwrap(stores.last)
+        // The late revocation itself.
+        let answer = await store.storePurchases(from: refunded)
+        XCTAssertEqual(answer.map { $0.state.name }, [], "the newer purchase still holds Full Flight: nothing to say")
+    }
 }
