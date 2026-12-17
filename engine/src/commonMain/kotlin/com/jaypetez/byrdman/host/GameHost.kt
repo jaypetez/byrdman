@@ -873,7 +873,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         bankRunSoFar()
         keepRunOnHold()
         val m = menu
-        val classic = if (autopilotEnabled) null else EndlessBests.onPause(m.progress.takeIf { m.screen is Screen.Playing }, game)
+        val classic = if (autopilotEnabled) null else EndlessBests.onLeave(m, game)
         classic?.let { m.progress.keepClassicBest(it) }
         onProgress()
         return classic

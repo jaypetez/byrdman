@@ -79,9 +79,63 @@ class EraseEndlessBestTest {
         m.tapButton("endless")
         val game = overRun(p)
         eraseFromGameOver(m, game)
-        // MainActivity.onPause (MainActivity.kt:246): the screen is Playing, so the progress is passed.
-        EndlessBests.onPause(m.progress.takeIf { m.screen is Screen.Playing }, game)
+        // MainActivity.onPause: what the app calls on leaving.
+        EndlessBests.onLeave(m, game)
         assertEquals("the erased Endless best stays 0", 0, Progress.decode(p.encode()).endlessPowerBest)
+    }
+
+    /** An Endless run from the menus, still going, past a best of 3; paused, then Settings over it. */
+    private fun liveRunOnSettings(p: Progress, m: Menu): Game {
+        p.recordEndless(3)
+        m.tapButton("endless")
+        val g = Game.endless(42, powerUps = p.upgrades.powerUps()).also { it.best = p.endlessPowerBest }
+        g.step(Input.JUMP)
+        var t = 0
+        while (g.recordScore <= 3 && t++ < 20_000) g.step(Input.NONE)
+        check(g.phase == Phase.RUNNING && g.recordScore > 3)
+        m.tapButton("pause")
+        m.tapButton("settings")
+        check(m.screen is Screen.Settings && m.inRun(m.screen))
+        return g
+    }
+
+    @Test
+    fun `leaving the app from Settings over a paused Endless run banks its record (#152)`() {
+        val p = worldOneCleared()
+        val m = Menu(Content.default, p, Settings(tutorialDone = true))
+        val game = liveRunOnSettings(p, m)
+        // MainActivity.onPause and GameHost.savedOnLeave both call this.
+        EndlessBests.onLeave(m, game)
+        assertEquals("the record set before the pause", game.recordScore, Progress.decode(p.encode()).endlessPowerBest)
+    }
+
+    @Test
+    fun `leaving the app from Settings after erasing there keeps the Endless best erased (#152)`() {
+        val p = worldOneCleared()
+        val m = Menu(Content.default, p, Settings(tutorialDone = true))
+        val game = liveRunOnSettings(p, m)
+        m.tapButton("tab:data")
+        m.tapButton("set:reset")
+        m.answerGate()
+        assertTrue(m.takeErased())
+        game.voidRecord() // GameHost.menuTap on takeErased
+        check(m.screen is Screen.Settings && m.inRun(m.screen))
+        EndlessBests.onLeave(m, game)
+        assertEquals("the erased Endless best stays 0", 0, Progress.decode(p.encode()).endlessPowerBest)
+    }
+
+    @Test
+    fun `leaving the app from the title records nothing into the progress`() {
+        val p = worldOneCleared()
+        p.recordEndless(3)
+        val m = Menu(Content.default, p, Settings(tutorialDone = true))
+        val g = Game.endless(42, powerUps = p.upgrades.powerUps()).also { it.best = 3 }
+        g.step(Input.JUMP)
+        var t = 0
+        while (g.recordScore <= 3 && t++ < 20_000) g.step(Input.NONE)
+        check(!m.inRun(m.screen))
+        EndlessBests.onLeave(m, g)
+        assertEquals("a run left behind on a menu isn't banked", 3, Progress.decode(p.encode()).endlessPowerBest)
     }
 
     @Test

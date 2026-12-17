@@ -28,6 +28,13 @@ object EndlessBests {
     }
 
     /**
+     * The app is leaving ([GameHost.savedOnLeave] on iOS, `MainActivity.onPause` on Android): [onPause],
+     * with [menu]'s progress while a run is on hold ([Menu.inRun]): the run screen, and Settings, a grown-up
+     * check or the licences opened from its pause menu (#152). Elsewhere, only a classic score is returned.
+     */
+    fun onLeave(menu: Menu?, game: Game): Int? = onPause(menu?.takeIf { it.inRun(it.screen) }?.progress, game)
+
+    /**
      * One-time repair of a save damaged by issue #82: before the fix every power-up run also wrote
      * the old key ([keyBest]), and each launch folded it into the classic best, so the classic best
      * came to equal the power-up best. When it does (from either place), that classic best was a
