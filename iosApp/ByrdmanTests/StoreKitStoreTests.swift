@@ -453,7 +453,7 @@ final class StoreKitStoreTests: XCTestCase {
         store.purchased(StoreKitStoreTests.id, .success(.pending))
         XCTAssertTrue(store.waitingForApproval(StoreKitStoreTests.id))
         // Then the late revocation update.
-        let answer = store.storePurchases(from: update)
+        let answer = await store.storePurchases(from: update)
         XCTAssertEqual(answer.map { $0.state.name }, ["REVOKED", "PENDING"], "the revocation, and the request still waiting")
         XCTAssertTrue(store.waitingForApproval(StoreKitStoreTests.id), "the revocation left the pending mark alone")
         XCTAssertNotNil(marks.getString(key: "pendingSince:" + StoreKitStoreTests.id))

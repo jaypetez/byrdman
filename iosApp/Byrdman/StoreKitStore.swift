@@ -63,7 +63,9 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
         updates = Task { @MainActor [weak self] in
             for await result in StoreKit.Transaction.updates {
                 guard let self else { return }
-                self.deliver(.ok, self.storePurchases(from: result))
+                let purchases = await self.storePurchases(from: result)
+                // Nothing to say (an old revocation, #153): no update, so a check in flight isn't overtaken.
+                if !purchases.isEmpty { self.deliver(.ok, purchases) }
             }
         }
     }
@@ -143,7 +145,8 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
     @MainActor func purchased(_ productId: String, _ result: Result<StoreKit.Product.PurchaseResult, Error>) {
         switch result {
         case .success(.success(let verification)):
-            deliver(.ok, storePurchases(from: verification))
+            // The sheet's own purchase: never a revocation, so [purchases] needs no look at what else is held.
+            deliver(.ok, purchases(from: verification))
         case .success(.pending):
             // Ask to Buy, or a payment step still to come: nothing unlocks until it is approved.
             setMark(productId)
@@ -162,12 +165,32 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
         }
     }
 
+    /// One update from `Transaction.updates` as the engine sees it, or nothing.
+    /// A revocation of an older purchase while a newer one still holds the product (refunded, then bought
+    /// again; the old refund reaches this device late) says nothing (#153): reported, it would lock what the
+    /// player owns, and the engine clears an owned product on a revocation at once. It is still finished.
+    /// Not private: the tests call it directly, since StoreKitTest's `Transaction.updates` delivery is
+    /// unreliable on CI (#66, #74).
+    @MainActor func storePurchases(from result: VerificationResult<StoreKit.Transaction>) async -> [StorePurchase] {
+        if case .verified(let t) = result, t.revocationDate != nil, await heldByAnother(t) {
+            Task { await t.finish() }
+            return []
+        }
+        return purchases(from: result)
+    }
+
+    /// Whether a verified, unrevoked transaction other than [old] holds [old]'s product now.
+    @MainActor private func heldByAnother(_ old: StoreKit.Transaction) async -> Bool {
+        for await result in StoreKit.Transaction.currentEntitlements {
+            if case .verified(let t) = result, t.productID == old.productID, t.id != old.id, t.revocationDate == nil { return true }
+        }
+        return false
+    }
+
     /// One transaction as the engine sees it. Unverified ones grant nothing (Android: a bad signature).
     /// A revocation is of an earlier purchase, so it doesn't end a request still waiting for a grown-up
     /// (#94): that one is reported with it, and the engine ranks PENDING above REVOKED.
-    /// Not private: the tests call it directly, since StoreKitTest's `Transaction.updates` delivery is
-    /// unreliable on CI (#66, #74).
-    @MainActor func storePurchases(from result: VerificationResult<StoreKit.Transaction>) -> [StorePurchase] {
+    @MainActor private func purchases(from result: VerificationResult<StoreKit.Transaction>) -> [StorePurchase] {
         switch result {
         case .verified(let t):
             let token = String(t.id)
