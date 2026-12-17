@@ -83,6 +83,23 @@ class IosBackgroundEndlessBestTest {
     }
 
     @Test
+    fun anEndlessRecordSurvivesAKillWhileOnSettingsFromThePausedRun() {
+        // BH-2026-12-16-1: Settings opened from the pause menu is still the run on hold (Menu.inRun), and its
+        // coins so far are banked, so its record must be banked too before a background kill.
+        val main = Mem()
+        val h = host(main)
+        val record = endlessPastTheBest(h)
+        h.pressId("pause")
+        h.pressId("settings")
+        assertTrue(h.menu.screen is Screen.Settings && h.menu.inRun(h.menu.screen), "Settings over the run: ${h.menu.screen}")
+
+        h.enteredBackground() // IosGame.enteredBackground (Android's onPause gates the same way)
+
+        assertEquals(record, saved(main).endlessPowerBest, "Endless best after a background kill from Settings")
+        assertEquals(record, host(main).menu.progress.endlessPowerBest, "Endless best on relaunch")
+    }
+
+    @Test
     fun anEndlessRecordSurvivesAKillAfterOnlyFocusLoss() {
         // A swipe away from the app switcher may end the app while it is only inactive (BH-5).
         val main = Mem()
