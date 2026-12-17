@@ -14,6 +14,18 @@ final class ControllerTests: XCTestCase {
         game = IosGame(clock: MachClock(), store: nil)
     }
 
+    /// The UI tests read these in a failure (#150): whether a tap that did nothing reached the game.
+    func testTheStatusLineCountsTouches() {
+        XCTAssertTrue(game.status().contains("touchDowns=0 touchUps=0 touchCancels=0"), game.status())
+        game.touchDown(id: 1, x: 5, y: 5, timeMs: 0)
+        game.touchDown(id: 2, x: 9, y: 9, timeMs: 10)
+        game.touchMove(id: 1, x: 6, y: 5, timeMs: 20)
+        game.touchUp(id: 1, x: 6, y: 5)
+        XCTAssertTrue(game.status().contains("touchDowns=2 touchUps=1 touchCancels=0"), game.status())
+        game.touchCancel(id: 2)
+        XCTAssertTrue(game.status().contains("touchDowns=2 touchUps=1 touchCancels=1"), game.status())
+    }
+
     /// [n] display refreshes at 60 Hz in an iPhone-sized landscape window. It doesn't run the main queue: a pad
     /// input is delivered by [pad] before the frames that play it (#88).
     private func frames(_ n: Int) {

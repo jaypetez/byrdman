@@ -165,6 +165,9 @@ final class PlayThroughUITests: XCTestCase {
         turn(.landscapeLeft)
         tap("play")
         waitFor("screen=WorldMap", timeout: 10)
+        // The tap came through UIKit as one touch (#150): if PLAY ever does nothing here, the status line in the
+        // failure says whether the app saw the touch at all. Don't tap again on a failure: it would hide a lost tap.
+        expect("touchDowns=1 touchUps=1 touchCancels=0")
         shot("map-fill")
         if isPad {
             turn(.portrait)
