@@ -27,6 +27,13 @@ object SupporterRules {
     val SKINS get() = Cosmetics.SUPPORTER_SKINS
     val HATS get() = Cosmetics.SUPPORTER_HATS
 
+    /**
+     * What it costs, over the price line (#149): coins aren't money, it is bought once, and a grown-up is asked.
+     * "Real money" is in the price line under it, with the price or without it ([priceLine]), so this line leaves it
+     * out and stays on one row on a short screen, clear of the looks' names. The same words as Full Flight's.
+     */
+    const val COST_LINE = "Not coins: a one-time purchase. Ask a grown-up first."
+
     /** The line the credits gain for an owner. */
     const val CREDITS_THANKS = "Supporter: YOU. Thank you for backing Byrdman!"
 
