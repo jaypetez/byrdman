@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import kotlinx.datetime.LocalDate
 
 /**
@@ -26,7 +27,6 @@ object Launch {
  */
 enum class SeasonEvent(
     val id: String,
-    val title: String,
     val start: MonthDay,
     val end: MonthDay,
     /** The hat its three missions earn ([com.jaypetez.byrdman.art.Cosmetics.EVENT_HATS]). */
@@ -34,7 +34,7 @@ enum class SeasonEvent(
     val missions: List<MissionDef>,
 ) {
     HALLOWEEN(
-        "halloween", "Halloween", MonthDay.of(10, 15), MonthDay.of(11, 2), "witch",
+        "halloween", MonthDay.of(10, 15), MonthDay.of(11, 2), "witch",
         listOf(
             MissionDef(MissionKind.COINS, 150, 30, "Collect %d coins"),
             MissionDef(MissionKind.DEFEATS, 15, 30, "Defeat %d critters"),
@@ -42,7 +42,7 @@ enum class SeasonEvent(
         ),
     ),
     WINTER(
-        "winter", "Winter holidays", MonthDay.of(12, 15), MonthDay.of(1, 5), "santa",
+        "winter", MonthDay.of(12, 15), MonthDay.of(1, 5), "santa",
         listOf(
             MissionDef(MissionKind.DISTANCE, 2000, 30, "Run %d m"),
             MissionDef(MissionKind.BIG_COINS, 10, 30, "Collect %d big coins"),
@@ -50,7 +50,7 @@ enum class SeasonEvent(
         ),
     ),
     SPRING(
-        "spring", "Spring", MonthDay.of(3, 20), MonthDay.of(4, 10), "bunny",
+        "spring", MonthDay.of(3, 20), MonthDay.of(4, 10), "bunny",
         listOf(
             MissionDef(MissionKind.JUMPS, 150, 30, "Jump %d times"),
             MissionDef(MissionKind.COINS, 150, 30, "Collect %d coins"),
@@ -58,7 +58,7 @@ enum class SeasonEvent(
         ),
     ),
     SUMMER(
-        "summer", "Summer", MonthDay.of(6, 21), MonthDay.of(7, 15), "shades",
+        "summer", MonthDay.of(6, 21), MonthDay.of(7, 15), "shades",
         listOf(
             MissionDef(MissionKind.SLIDES, 30, 30, "Slide %d times"),
             MissionDef(MissionKind.THROWS, 40, 30, "Throw %d seeds"),
@@ -67,7 +67,7 @@ enum class SeasonEvent(
     ),
     // Launch batch 13 (#154): four more, so events cover about 45% of the year (24% before).
     SNOW_DAY(
-        "snowday", "Snow Day", MonthDay.of(2, 1), MonthDay.of(2, 21), "earmuffs",
+        "snowday", MonthDay.of(2, 1), MonthDay.of(2, 21), "earmuffs",
         listOf(
             MissionDef(MissionKind.THROWS, 40, 30, "Throw %d seeds"),
             MissionDef(MissionKind.SLIDES, 30, 30, "Slide %d times"),
@@ -75,7 +75,7 @@ enum class SeasonEvent(
         ),
     ),
     BIRDWATCH(
-        "birdwatch", "Birdwatch", MonthDay.of(4, 22), MonthDay.of(5, 12), "binoculars",
+        "birdwatch", MonthDay.of(4, 22), MonthDay.of(5, 12), "binoculars",
         listOf(
             MissionDef(MissionKind.CHECKPOINTS, 8, 30, "Reach %d checkpoints"),
             MissionDef(MissionKind.DISTANCE, 2000, 30, "Run %d m"),
@@ -83,7 +83,7 @@ enum class SeasonEvent(
         ),
     ),
     AUTUMN(
-        "autumn", "Autumn Leaves", MonthDay.of(9, 15), MonthDay.of(10, 5), "leafcrown",
+        "autumn", MonthDay.of(9, 15), MonthDay.of(10, 5), "leafcrown",
         listOf(
             MissionDef(MissionKind.COINS, 150, 30, "Collect %d coins"),
             MissionDef(MissionKind.JUMPS, 150, 30, "Jump %d times"),
@@ -91,7 +91,7 @@ enum class SeasonEvent(
         ),
     ),
     BIRTHDAY(
-        "birthday", "Byrdman's Birthday", Launch.BIRTHDAY, Launch.BIRTHDAY_END, "cake",
+        "birthday", Launch.BIRTHDAY, Launch.BIRTHDAY_END, "cake",
         listOf(
             MissionDef(MissionKind.POWER_UPS, 5, 30, "Pick up %d power-ups"),
             MissionDef(MissionKind.DOUBLE_JUMPS, 40, 30, "Double jump %d times"),
@@ -104,14 +104,21 @@ enum class SeasonEvent(
     val wraps get() = end < start
 
     /** The title card's short name (#193): its first word, so it fits the small card at full size ("WINTER", not "WINTER HOLIDAYS"); the birthday's is "BIRTHDAY", not "BYRDMAN'S" (#154). */
-    val card: String get() = if (this == BIRTHDAY) "BIRTHDAY" else title.substringBefore(' ').uppercase()
+    val card: String get() = Text[cardKey]
+
+    /** Its name (#17): `event_title_<id>` in the string table. */
+    val title: String get() = Text[titleKey]
+
+    // The keys, made once: the title's event card reads them each frame.
+    private val titleKey = "event_title_$id"
+    private val cardKey = "event_card_$id"
 
     /** "Oct 15 - Nov 2": the same on every phone. */
-    val dates: String get() = "${short(start)} - ${short(end)}"
+    val dates: String get() = Text.format("event_dates", short(start), short(end))
 
     companion object {
         private fun short(d: MonthDay) =
-            Dates.monthShort(d.month) + " " + d.day
+            Text.format("event_day", Dates.monthShort(d.month), d.day)
 
         fun byId(id: String): SeasonEvent? = entries.firstOrNull { it.id == id }
 
@@ -189,7 +196,7 @@ object Events {
      * The Goals EVENT tab's calendar between events: every event in date order, one a line
      * (two didn't fit across the panel, #117), under the heading of [Words.eventCalendar]'s panel.
      */
-    val CALENDAR_LINES: List<String> by lazy { SeasonEvent.CALENDAR.map { "${it.title} ${it.dates}" } }
+    val CALENDAR_LINES: List<String> get() = SeasonEvent.CALENDAR.map { Text.format("event_calendar_line", it.title, it.dates) }
 
     /** Whether event missions count (and so the hat can be earned) for a player with or without [fullFlight]: always. */
     fun missionsOpen(fullFlight: Boolean) = FullFlightRules.open(FullFlightRules.Feature.SEASONAL_EVENT, fullFlight)
