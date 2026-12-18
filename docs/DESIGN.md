@@ -1001,7 +1001,7 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   World-tied achievements in a paid world show a lock and "LOCKED" ("FULL FLIGHT" until #32) on a strip of their own above the reward line (#133; #167 first put it on the reward line; `FullFlightRules.WORLD_ACHIEVEMENTS`: add a new world's
   badges there). Remix and seasonal events call `FullFlightRules.open(Feature.REMIX / SEASONAL_EVENT, ...)`;
   `SEASONAL_EVENT` is free since #155.
-- **Paywall:** "N more worlds" (counted from the content) with the world names over two lines, what stays free ("Worlds 1 and 2, ...", from the same constant), that worlds still open in order, the local price from Play (or "Real money. Google
+- **Paywall:** "N more worlds" (counted from the content) with the world names over two lines, what stays free ("Worlds 1 and 2, ...", from the same constant), that worlds open in order, boss by boss, the local price from Play (or "Real money. Google
   Play shows the price when you're online"), "real money" said once (on the price line), BUY / NOT NOW at equal size, and RESTORE ("Already bought?") at the top right (#209, #218).
   **All three fine-print lines show at every TEXT SIZE (owner, 2026-12-10, #31):** what you get, what stays
   free and that worlds open in order are never dropped to make room; the layout closes up and steps text down

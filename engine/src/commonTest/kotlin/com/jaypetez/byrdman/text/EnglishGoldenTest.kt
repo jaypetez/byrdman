@@ -249,7 +249,8 @@ class EnglishGoldenTest {
             "full_flight_what" to "Their stages, bosses, Iron runs and practice, plus the ending and remix.",
             "full_flight_free_line" to "%1\$s, %2\$s, Training, Endless, Zen, the daily and events stay free, and you keep everything you've earned.",
             "full_flight_free_taste" to "the first stage of %1\$s",
-            "full_flight_order" to "Worlds still open in order: beat each world's boss to open the next.",
+            // Shortened on purpose (#161, the owner's choice): it ran into the ASK line on short screens. Was "Worlds still open in order: beat each world's boss to open the next."
+            "full_flight_order" to "Worlds open in order: beat each boss to open the next.",
             "full_flight_ask" to "A one-time purchase. Ask a grown-up first. No ads, no subscription.",
             "full_flight_restore" to "RESTORE",
             "full_flight_restore_caption" to "Already bought?",

@@ -740,8 +740,8 @@ class TextLayoutTest {
      * #31 review, an owner decision: a parent sees everything before buying, so the paywall draws all three
      * fine-print lines (what Full Flight holds, what stays free, the order worlds open in) in full, never cut
      * short, at every size and TEXT SIZE (at the floor it used to drop the order line, then the first), with
-     * no two lines overlapping; and a bigger TEXT SIZE never draws the fine print smaller. On the short screens a
-     * status bar leaves too (#161).
+     * no two lines overlapping; and a bigger TEXT SIZE never draws the fine print smaller. Also on the short screens (#161):
+     * what an 854 x 480 phone leaves once its status bar counts as an inset. All three lines are drawn there too.
      */
     @Test
     fun thePaywallKeepsAllThreeFinePrintLines() {
