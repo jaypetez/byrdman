@@ -12,14 +12,17 @@ import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Input
 import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.core.Remix
+import com.jaypetez.byrdman.core.RideKind
 import com.jaypetez.byrdman.text.English
 import com.jaypetez.byrdman.text.Strings
 import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.ui.CreditsRoll
 import com.jaypetez.byrdman.ui.EveryScreen
 import com.jaypetez.byrdman.ui.Menu
+import com.jaypetez.byrdman.ui.RidePrompt
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.TextSize
+import com.jaypetez.byrdman.ui.Tutorial
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -129,6 +132,12 @@ class EveryWordFromTheTableTest {
                 out["$name demo ${w}x$h"] = shoot(w, h, 1f) { r, c -> r.draw(c, g, demo = true) }
             }
         }
+        // The tutorial's prompts, as the host draws them over a run (each step, both hands), and the rides'
+        // prompts, as the HUD shows them.
+        for (left in listOf(false, true)) for ((i, step) in Tutorial.TRAINING.withIndex()) {
+            out["tutorial ${i + 1}${if (left) " left-handed" else ""}"] = shoot(854, 480, 1f) { r, c -> r.drawTutorial(c, step, left) }
+        }
+        out["ride prompts"] = RideKind.entries.flatMap { RidePrompt.of(it).let { p -> listOf(p.title, p.hint) } }
         // The store's notes (no screen in EveryScreen has one): the lines the paywall, Settings and the
         // Supporter Pack's screen show as they are, checked as the shell would hand them over.
         out["store notes"] = listOf(
