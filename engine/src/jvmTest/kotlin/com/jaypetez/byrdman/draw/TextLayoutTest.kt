@@ -829,7 +829,8 @@ class TextLayoutTest {
         val fineText = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE).joinToString(" ")
         val ask = FullFlightRules.ASK_LINE
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+        // The short screens too (#149): offline, the Supporter screen's lines ran together there.
+        for ((w, h) in sizes + short + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
             val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
             bad += problems(s)
             val drawn = lines(s.boxes)
