@@ -5,9 +5,13 @@ package com.jaypetez.byrdman.text
  * to. The words are the ones the rules said before they moved here, letter for letter (the golden
  * frames and `EnglishTextTest` hold them).
  *
- * Stage 1 holds the UI rules' text: Settings, the menus' buttons and hints, Goals' badges, stats and
- * toasts, and the Full Flight rules. The renderer's own copy, `:core`'s content and the plurals
- * (missions' counts) come later.
+ * Stage 1 moved the UI rules' text: Settings, the menus' buttons and hints, Goals' badges, stats and
+ * toasts, and the Full Flight rules. Stage 2 moved every other word the game draws: the renderer's
+ * own copy, the HUD and banners, the catalogues (skins, hats, birds, power-ups, events, the
+ * tutorial and ride prompts), the missions, the store's notes, counts (`<noun>_one` and `_other`)
+ * and dates. Still to come: `:core`'s content (stage, bonus and credits-flight names) and the
+ * credits roll (stage 3), then the plural rules beyond one and other, the missions' counted
+ * forms, and the Android and iOS tables (stage 4).
  */
 object English : Strings {
     override fun lookup(key: String): String? = TABLE[key]
@@ -696,5 +700,66 @@ object English : Strings {
         "credits_finale" to "Thanks for playing!  Art: Kenney (CC0) and our own  •  Music: Juhani Junkala, HydroGene, Zane Little, MintoDog, Guy G. Gamerson, emanresU, nene (CC0)",
         // The Supporter Pack's cost line (SupporterRules, #149).
         "support_cost" to "Real money, not coins. One time. Ask a grown-up first.",
+        // The store's notes (OneTimeProduct, FullFlight, SupporterPack).
+        "store_restored" to "%1\$s restored.",
+        "store_kept_not_found" to "%1\$s %2\$s",
+        "store_still_pending" to "Your payment is still pending.",
+        "store_cancelled" to "Purchase cancelled. Nothing was charged.",
+        "store_unavailable" to "%1\$s isn't available right now.",
+        "store_confirming" to "Couldn't confirm with %1\$s. Checking again...",
+        "store_not_through" to "That didn't go through, so nothing was unlocked.",
+        "store_dropped" to "The payment didn't go through, so nothing was unlocked. %1\$s has the details.",
+        "store_offline" to "Couldn't reach %1\$s. Try again online.",
+        "store_checking" to "Checking %1\$s...",
+        "store_ff_name" to "Full Flight",
+        "store_ff_thanks" to "Thank you! Full Flight is unlocked.",
+        "store_ff_pending" to "Payment pending. Full Flight unlocks when it goes through.",
+        "store_ff_offline" to "Couldn't reach %1\$s. Your unlock is kept; try again online.",
+        "store_ff_not_found" to "The extra worlds weren't found on this %1\$s.",
+        "store_ff_kept" to "The extra worlds are kept for now.",
+        "store_sp_name" to "Supporter Pack",
+        "store_sp_thanks" to "Thank you for supporting Byrdman! Your new looks are in the shop.",
+        "store_sp_pending" to "Payment pending. The Supporter Pack arrives when it goes through.",
+        "store_sp_offline" to "Couldn't reach %1\$s. Your Supporter Pack is kept; try again online.",
+        "store_sp_not_found" to "The supporter looks weren't found on this %1\$s.",
+        "store_sp_kept" to "Your supporter looks are kept for now.",
+        // Missions (Goals, Events): %1$d is the goal, %2$s a world's name. Their counted forms come with the plurals (stage 4).
+        "mission_finish_stages" to "Finish %1\$d stages",
+        "mission_collect_coins" to "Collect %1\$d coins",
+        "mission_run" to "Run %1\$d m",
+        "mission_checkpoints" to "Reach %1\$d checkpoints",
+        "mission_defeat" to "Defeat %1\$d critters",
+        "mission_throw" to "Throw %1\$d seeds",
+        "mission_slide" to "Slide %1\$d times",
+        "mission_jump" to "Jump %1\$d times",
+        "mission_big_coins" to "Collect %1\$d big coins",
+        "mission_endless_score" to "Score %1\$d in Endless (one run, no assists)",
+        "mission_power_ups" to "Pick up %1\$d power-ups",
+        "mission_double_jump" to "Double jump %1\$d times",
+        "mission_zen_run" to "Run %1\$d m in Zen",
+        "mission_dailies" to "Finish %1\$d daily challenges",
+        "mission_feathers" to "Find %1\$d hidden feathers",
+        "mission_run_coins" to "Collect %1\$d coins in one run",
+        "mission_shields" to "Pick up %1\$d shields",
+        "mission_rockets" to "Pick up %1\$d rockets",
+        "mission_megas" to "Pick up %1\$d mega power-ups",
+        "mission_magnets" to "Pick up %1\$d magnets",
+        "mission_boss_hits" to "Hit bosses %1\$d times",
+        "mission_all_big_coins" to "Get every big coin in a stage (one run)",
+        "mission_flawless" to "Finish a stage without damage (one run, no assists)",
+        "mission_feather_set" to "Find every feather of one colour in a stage",
+        "mission_breaks" to "Break %1\$d blocks",
+        "mission_springs" to "Bounce on %1\$d springs",
+        "mission_bosses" to "Beat %1\$d bosses",
+        "mission_boss" to "Beat a boss",
+        "mission_world_stages" to "Finish %1\$d stages in %2\$s",
+
+        // Missions' two parts on a narrow card (GoalsLayout).
+        "mission_flawless_short" to "Finish a stage, no damage",
+        "mission_flawless_note" to "one run, no assists",
+        "mission_feather_set_short" to "Find one colour's feathers",
+        "mission_feather_set_note" to "all in a stage, over any runs",
+        "mission_one_run" to "one run",
+        "mission_note_one_run" to "%1\$s, one run",
     )
 }

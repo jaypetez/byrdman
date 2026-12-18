@@ -36,66 +36,66 @@ enum class SeasonEvent(
     HALLOWEEN(
         "halloween", MonthDay.of(10, 15), MonthDay.of(11, 2), "witch",
         listOf(
-            MissionDef(MissionKind.COINS, 150, 30, "Collect %d coins"),
-            MissionDef(MissionKind.DEFEATS, 15, 30, "Defeat %d critters"),
-            MissionDef(MissionKind.STAGES, 3, 40, "Finish %d stages"),
+            MissionDef(MissionKind.COINS, 150, 30, "mission_collect_coins"),
+            MissionDef(MissionKind.DEFEATS, 15, 30, "mission_defeat"),
+            MissionDef(MissionKind.STAGES, 3, 40, "mission_finish_stages"),
         ),
     ),
     WINTER(
         "winter", MonthDay.of(12, 15), MonthDay.of(1, 5), "santa",
         listOf(
-            MissionDef(MissionKind.DISTANCE, 2000, 30, "Run %d m"),
-            MissionDef(MissionKind.BIG_COINS, 10, 30, "Collect %d big coins"),
-            MissionDef(MissionKind.STAGES, 3, 40, "Finish %d stages"),
+            MissionDef(MissionKind.DISTANCE, 2000, 30, "mission_run"),
+            MissionDef(MissionKind.BIG_COINS, 10, 30, "mission_big_coins"),
+            MissionDef(MissionKind.STAGES, 3, 40, "mission_finish_stages"),
         ),
     ),
     SPRING(
         "spring", MonthDay.of(3, 20), MonthDay.of(4, 10), "bunny",
         listOf(
-            MissionDef(MissionKind.JUMPS, 150, 30, "Jump %d times"),
-            MissionDef(MissionKind.COINS, 150, 30, "Collect %d coins"),
-            MissionDef(MissionKind.CHECKPOINTS, 8, 40, "Reach %d checkpoints"),
+            MissionDef(MissionKind.JUMPS, 150, 30, "mission_jump"),
+            MissionDef(MissionKind.COINS, 150, 30, "mission_collect_coins"),
+            MissionDef(MissionKind.CHECKPOINTS, 8, 40, "mission_checkpoints"),
         ),
     ),
     SUMMER(
         "summer", MonthDay.of(6, 21), MonthDay.of(7, 15), "shades",
         listOf(
-            MissionDef(MissionKind.SLIDES, 30, 30, "Slide %d times"),
-            MissionDef(MissionKind.THROWS, 40, 30, "Throw %d seeds"),
-            MissionDef(MissionKind.DISTANCE, 2000, 40, "Run %d m"),
+            MissionDef(MissionKind.SLIDES, 30, 30, "mission_slide"),
+            MissionDef(MissionKind.THROWS, 40, 30, "mission_throw"),
+            MissionDef(MissionKind.DISTANCE, 2000, 40, "mission_run"),
         ),
     ),
     // Launch batch 13 (#154): four more, so events cover about 45% of the year (24% before).
     SNOW_DAY(
         "snowday", MonthDay.of(2, 1), MonthDay.of(2, 21), "earmuffs",
         listOf(
-            MissionDef(MissionKind.THROWS, 40, 30, "Throw %d seeds"),
-            MissionDef(MissionKind.SLIDES, 30, 30, "Slide %d times"),
-            MissionDef(MissionKind.STAGES, 3, 40, "Finish %d stages"),
+            MissionDef(MissionKind.THROWS, 40, 30, "mission_throw"),
+            MissionDef(MissionKind.SLIDES, 30, 30, "mission_slide"),
+            MissionDef(MissionKind.STAGES, 3, 40, "mission_finish_stages"),
         ),
     ),
     BIRDWATCH(
         "birdwatch", MonthDay.of(4, 22), MonthDay.of(5, 12), "binoculars",
         listOf(
-            MissionDef(MissionKind.CHECKPOINTS, 8, 30, "Reach %d checkpoints"),
-            MissionDef(MissionKind.DISTANCE, 2000, 30, "Run %d m"),
-            MissionDef(MissionKind.BIG_COINS, 10, 40, "Collect %d big coins"),
+            MissionDef(MissionKind.CHECKPOINTS, 8, 30, "mission_checkpoints"),
+            MissionDef(MissionKind.DISTANCE, 2000, 30, "mission_run"),
+            MissionDef(MissionKind.BIG_COINS, 10, 40, "mission_big_coins"),
         ),
     ),
     AUTUMN(
         "autumn", MonthDay.of(9, 15), MonthDay.of(10, 5), "leafcrown",
         listOf(
-            MissionDef(MissionKind.COINS, 150, 30, "Collect %d coins"),
-            MissionDef(MissionKind.JUMPS, 150, 30, "Jump %d times"),
-            MissionDef(MissionKind.DEFEATS, 15, 40, "Defeat %d critters"),
+            MissionDef(MissionKind.COINS, 150, 30, "mission_collect_coins"),
+            MissionDef(MissionKind.JUMPS, 150, 30, "mission_jump"),
+            MissionDef(MissionKind.DEFEATS, 15, 40, "mission_defeat"),
         ),
     ),
     BIRTHDAY(
         "birthday", Launch.BIRTHDAY, Launch.BIRTHDAY_END, "cake",
         listOf(
-            MissionDef(MissionKind.POWER_UPS, 5, 30, "Pick up %d power-ups"),
-            MissionDef(MissionKind.DOUBLE_JUMPS, 40, 30, "Double jump %d times"),
-            MissionDef(MissionKind.STAGES, 3, 40, "Finish %d stages"),
+            MissionDef(MissionKind.POWER_UPS, 5, 30, "mission_power_ups"),
+            MissionDef(MissionKind.DOUBLE_JUMPS, 40, 30, "mission_double_jump"),
+            MissionDef(MissionKind.STAGES, 3, 40, "mission_finish_stages"),
         ),
     ),
     ;

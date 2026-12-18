@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.billing
 
+import com.jaypetez.byrdman.text.Text
 import kotlin.time.Clock
 
 /** Whether the player owns a one-time product (Full Flight, the Supporter Pack). */
@@ -16,7 +17,8 @@ enum class Entitlement {
 
 /**
  * What tells one product apart: its Play Console id, the preferences file its entitlement lives
- * in, and the lines the player sees about it.
+ * in, and the lines the player sees about it, as keys in the string table (#17). The lines that
+ * name the store are templates: `%1$s` is the store, or its account.
  */
 class ProductInfo(
     /** The in-app product's id in Play Console (a one-time, non-consumable product). */
@@ -24,30 +26,34 @@ class ProductInfo(
     /** Its own preferences file: never `byrdman.xml`, and left out of backup (`res/xml`). */
     val prefs: String,
     /** "Full Flight", "Supporter Pack". */
-    val name: String,
+    private val nameKey: String,
     /** Shown when it is bought (or a pending payment goes through). */
-    val thanks: String,
+    private val thanksKey: String,
     /** Shown while its payment is pending. */
-    val pending: String,
+    private val pendingKey: String,
     /** Shown when a restore can't reach the store, for the store the app sells through ([StoreBrand]). */
-    private val offlineLine: (StoreBrand) -> String,
+    private val offlineKey: String,
     /**
      * Shown when the store's answer doesn't have it (a lapse, or a restore that found nothing), for
      * the store's account ([StoreBrand]). Neutral: an empty answer may only mean another account, or
      * the store signed out. It names what it unlocks, never the product: Settings shows it to a
      * lapsed player before any grown-up check (#32).
      */
-    private val notFoundLine: (StoreBrand) -> String,
+    private val notFoundKey: String,
     /** Opens a restore's answer while an owned unlock is kept despite an empty answer. Names no product (#32). */
-    val kept: String,
+    private val keptKey: String,
 ) {
-    val restored = "$name restored."
+    val name get() = Text[nameKey]
+    val thanks get() = Text[thanksKey]
+    val pending get() = Text[pendingKey]
+    val kept get() = Text[keptKey]
+    val restored get() = Text.format("store_restored", name)
 
-    /** [offlineLine] for the store this app sells through ([StoreBrand.current]). */
-    val offline get() = offlineLine(StoreBrand.current)
+    /** [offlineKey]'s line for the store this app sells through ([StoreBrand.current]). */
+    val offline get() = Text.format(offlineKey, StoreBrand.current.store)
 
-    /** [notFoundLine] for the store this app sells through ([StoreBrand.current]). */
-    val notFound get() = notFoundLine(StoreBrand.current)
+    /** [notFoundKey]'s line for the store's account ([StoreBrand.current]). */
+    val notFound get() = Text.format(notFoundKey, StoreBrand.current.account)
 }
 
 /**
@@ -203,8 +209,8 @@ open class OneTimeProduct(
                 verified = true
                 settle(purchases, fromCheck = true)
                 note = when (state) {
-                    Entitlement.OWNED -> if (misses > 0) "${info.kept} ${info.notFound}" else info.restored
-                    Entitlement.PENDING -> "Your payment is still pending."
+                    Entitlement.OWNED -> if (misses > 0) Text.format("store_kept_not_found", info.kept, info.notFound) else info.restored
+                    Entitlement.PENDING -> Text["store_still_pending"]
                     Entitlement.NONE -> info.notFound
                 }
                 changed()
@@ -382,28 +388,28 @@ open class OneTimeProduct(
         val DEFAULT_NOW: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 
         /** The purchase sheet was closed without buying. */
-        const val CANCELLED = "Purchase cancelled. Nothing was charged."
+        val CANCELLED get() = Text["store_cancelled"]
 
         // The lines below name the store the app sells through ([StoreBrand.current]): Google Play on
         // Android, the App Store on iOS (#35).
 
         /** The purchase sheet couldn't open. */
-        val UNAVAILABLE get() = "${StoreBrand.current.storeStart} isn't available right now."
+        val UNAVAILABLE get() = Text.format("store_unavailable", StoreBrand.current.storeStart)
 
         /** An error from the purchase flow: the purchases are checked again. */
-        val CONFIRMING get() = "Couldn't confirm with ${StoreBrand.current.store}. Checking again..."
+        val CONFIRMING get() = Text.format("store_confirming", StoreBrand.current.store)
 
         /**
          * A failed purchase whose check found nothing (#261): back to the buy button. It claims
          * only what the app knows: never "nothing was charged" (the check sees one account).
          */
-        const val NOT_THROUGH = "That didn't go through, so nothing was unlocked."
+        val NOT_THROUGH get() = Text["store_not_through"]
 
         /**
          * A pending payment that is gone (declined, or cancelled in Play): it granted nothing. It says
          * only what the app knows: the check sees only the signed-in account, never "nothing was charged".
          */
-        val DROPPED get() = "The payment didn't go through, so nothing was unlocked. ${StoreBrand.current.storeStart} has the details."
+        val DROPPED get() = Text.format("store_dropped", StoreBrand.current.storeStart)
 
         /**
          * Notes about one try at buying, that mean nothing once the purchase screen is left: the
@@ -414,9 +420,9 @@ open class OneTimeProduct(
         fun isTransient(note: String?) = note in TRANSIENT
 
         /** An offline restore for a product the player doesn't own: nothing claimed. */
-        val OFFLINE get() = "Couldn't reach ${StoreBrand.current.store}. Try again online."
+        val OFFLINE get() = Text.format("store_offline", StoreBrand.current.store)
 
         /** What a restore says while it waits for the store. */
-        val CHECKING get() = "Checking ${StoreBrand.current.store}..."
+        val CHECKING get() = Text.format("store_checking", StoreBrand.current.store)
     }
 }

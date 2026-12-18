@@ -518,10 +518,7 @@ object GoalsLayout {
     }
 
     /** Missions whose first part is too long on the smallest card (854x480 less a status bar, #147): their two parts. */
-    private val SHORT_MISSIONS = mapOf(
-        "Finish a stage without damage (one run, no assists)" to ("Finish a stage, no damage" to "one run, no assists"),
-        "Find every feather of one colour in a stage" to ("Find one colour's feathers" to "all in a stage, over any runs"),
-    )
+    private val SHORT_MISSIONS = listOf("mission_flawless", "mission_feather_set")
 
     /**
      * A mission's [text] in two parts, for a card too narrow for it on one row (#142): what to do, and the rest for the
@@ -529,13 +526,13 @@ object GoalsLayout {
      * Meadows". [once]: all in one run, which the note always says.
      */
     fun missionParts(text: String, once: Boolean): Pair<String, String> {
-        SHORT_MISSIONS[text]?.let { return it }
+        for (key in SHORT_MISSIONS) if (text == Text[key]) return Text["${key}_short"] to Text["${key}_note"]
         val paren = text.indexOf(" (")
         if (paren > 0) return text.substring(0, paren) to text.substring(paren + 2).removeSuffix(")")
         val place = text.lastIndexOf(" in ")
-        if (place <= 0) return text to if (once) "in one run" else "adds up over runs"
+        if (place <= 0) return text to Text[if (once) "goal_one_run" else "goal_many_runs"]
         val rest = text.substring(place + 1)
-        return text.substring(0, place) to if (once && "one run" !in rest) "$rest, one run" else rest
+        return text.substring(0, place) to if (once && Text["mission_one_run"] !in rest) Text.format("mission_note_one_run", rest) else rest
     }
 
     /**
