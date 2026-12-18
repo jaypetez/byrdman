@@ -45,12 +45,12 @@ class EveryWordFromTheTableTest {
     /** English with every letter turned to Q (placeholders kept, so templates still fill). */
     private object Pseudo : Strings {
         override fun lookup(key: String): String? = (English.lookup(key) ?: levelNames[key])?.let(::q)
-    }
 
-    /** `:core`'s names by their keys ("stage_name_1_5"), English from the level files. */
-    private val levelNames: Map<String, String> by lazy {
-        val c = Content.default
-        (c.stages + c.bonus + listOfNotNull(c.credits)).associate { "stage_name_" + it.id.lowercase().replace('-', '_') to it.name }
+        /** `:core`'s names by their keys ("stage_name_1_5"), English from the level files. */
+        private val levelNames: Map<String, String> by lazy {
+            val c = Content.default
+            (c.stages + c.bonus + listOfNotNull(c.credits)).associate { "stage_name_" + it.id.lowercase().replace('-', '_') to it.name }
+        }
     }
 
     /** The text drawn that no table holds (see the class comment), lower case, longest first. */
