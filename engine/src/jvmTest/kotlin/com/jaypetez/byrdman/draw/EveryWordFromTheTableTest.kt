@@ -14,6 +14,7 @@ import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.core.Remix
 import com.jaypetez.byrdman.core.RideKind
 import com.jaypetez.byrdman.text.English
+import com.jaypetez.byrdman.text.Names
 import com.jaypetez.byrdman.text.Strings
 import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.ui.BossBanner
@@ -47,15 +48,12 @@ class EveryWordFromTheTableTest {
         override fun lookup(key: String): String? = (English.lookup(key) ?: levelNames[key])?.let(::q)
 
         /** `:core`'s names by their keys ("stage_name_1_5"), English from the level files. */
-        private val levelNames: Map<String, String> by lazy {
-            val c = Content.default
-            (c.stages + c.bonus + listOfNotNull(c.credits)).associate { "stage_name_" + it.id.lowercase().replace('-', '_') to it.name }
-        }
+        private val levelNames: Map<String, String> by lazy { Names.english() }
     }
 
     /** The text drawn that no table holds (see the class comment), lower case, longest first. */
     private val names: List<String> by lazy {
-        (listOf("BYRDMAN", "II") + brandWords)
+        (CreditsRoll.CREDITED + "BYRDMAN" + "II" + brandWords)
             .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
     }
 

@@ -27,6 +27,12 @@ object Text {
     /** The text for [key]: from [strings], else [English], else the key itself (a test keeps that from shipping). */
     operator fun get(key: String): String = strings.lookup(key) ?: English.lookup(key) ?: key
 
+    /**
+     * [key]'s text in [strings] alone, or null: for words whose English is kept elsewhere, as `:core`'s
+     * names are in the level files ([Names]).
+     */
+    fun lookup(key: String): String? = strings.lookup(key)
+
     /** [key]'s text with `%1$s`, `%2$d`... filled by [args] in order, and `%%` said as `%`. */
     fun format(key: String, vararg args: Any?): String = fill(get(key), *args)
 

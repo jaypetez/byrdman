@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Strings
 import com.jaypetez.byrdman.text.Text
 
 /**
@@ -9,15 +10,50 @@ import com.jaypetez.byrdman.text.Text
  * it to `CREDITS.md`, so a track added there and not here (or here and not there) fails.
  */
 object CreditsRoll {
-    val LINES: List<String> = listOf(
+    /**
+     * The roll, top to bottom. Its headings and thanks come from the string table (#17 stage 3); the
+     * credited lines ([CREDITED]: people, works and packs by their own names) are never translated.
+     * Built once per table, so the flight draws the same list every frame.
+     */
+    val LINES: List<String>
+        get() {
+            val table = Text.strings
+            if (table !== linesFor) {
+                lines = build()
+                linesFor = table
+            }
+            return lines
+        }
+
+    private var linesFor: Strings? = null
+    private var lines: List<String> = emptyList()
+
+    private fun build(): List<String> = listOf(
         "BYRDMAN",
-        "Thanks for playing!",
+        Text["credits_roll_thanks"],
         "",
-        "ART",
+        Text["credits_roll_art"],
+        CREDITED[0],
+        Text["credits_roll_own_art"],
+        "",
+        Text["credits_roll_music"],
+    ) + CREDITED.subList(1, 8) + listOf(
+        "",
+        Text["credits_roll_sounds"],
+        Text.format("credits_roll_posted_by", CREDITED[8], CREDITED[9], CREDITED[10]),
+        CREDITED[11],
+        "",
+        PACKS_NOTE,
+        "",
+        Text["credits_roll_testers"],
+        Text.format("credits_roll_two_names", CREDITED[12], CREDITED[13]),
+        "",
+        Text["credits_roll_thank_you"],
+    )
+
+    /** The credited names, as they are everywhere: each author and their works, the packs, and the testers. */
+    val CREDITED: List<String> = listOf(
         "Kenney: Pixel Platformer (CC0)",
-        "Byrdman, his birds, every boss and the later worlds' own critters: our own pixel art",
-        "",
-        "MUSIC (all CC0)",
         "Juhani Junkala: 4 Chiptunes (Adventure), 5 Action Chiptunes",
         "Zane Little: Flowerbed Fields",
         "MintoDog: Forest Stage",
@@ -25,21 +61,16 @@ object CreditsRoll {
         "Guy G. Gamerson: Underwater chiptunes",
         "emanresU: 8-Bit Space Adventure Theme",
         "nene: Boss Battle #6, Boss Battle #8",
-        "",
-        "SOUND EFFECTS (all CC0)",
-        "Juhani Junkala (posted by SubspaceAudio): 512 retro sound effects",
+        "Juhani Junkala",
+        "SubspaceAudio",
+        "512 retro sound effects",
         "Kenney: Interface Sounds, Music Jingles, Digital Audio",
-        "",
-        PACKS_NOTE,
-        "",
-        "TESTERS",
-        "Jude and Otto",
-        "",
-        "Thank you all!",
+        "Jude",
+        "Otto",
     )
 
     /** The roll's CC0 note: the third-party packs only, never the game's own art (#182). */
-    const val PACKS_NOTE = "All the packs above are CC0."
+    val PACKS_NOTE get() = Text["credits_roll_packs"]
 
     /** The line under THE END (see CREDITS.md for every file and its licence): CC0 for Kenney's art and the music, none for our own art. */
     val FINALE_LINE get() = Text["credits_finale"]
