@@ -740,14 +740,15 @@ class TextLayoutTest {
      * #31 review, an owner decision: a parent sees everything before buying, so the paywall draws all three
      * fine-print lines (what Full Flight holds, what stays free, the order worlds open in) in full, never cut
      * short, at every size and TEXT SIZE (at the floor it used to drop the order line, then the first), with
-     * no two lines overlapping; and a bigger TEXT SIZE never draws the fine print smaller.
+     * no two lines overlapping; and a bigger TEXT SIZE never draws the fine print smaller. On the short screens a
+     * status bar leaves too (#161).
      */
     @Test
     fun thePaywallKeepsAllThreeFinePrintLines() {
         val parts = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE)
         val all3 = parts.joinToString(" ")
         val bad = ArrayList<String>()
-        for ((w, h) in sizes) {
+        for ((w, h) in sizes + short) {
             val fineStep = HashMap<TextSize, Int>()
             for (t in TextSize.entries) {
             val s = shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
@@ -826,7 +827,8 @@ class TextLayoutTest {
         val fineText = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE).joinToString(" ")
         val ask = FullFlightRules.ASK_LINE
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+        // The short screens too (#161): there the free line and the order line ran into the ASK and price lines.
+        for ((w, h) in sizes + short + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
             val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
             bad += problems(s)
             val drawn = lines(s.boxes)
