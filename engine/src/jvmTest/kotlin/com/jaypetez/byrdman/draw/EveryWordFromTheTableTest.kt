@@ -1,6 +1,7 @@
 package com.jaypetez.byrdman.draw
 
 import com.jaypetez.byrdman.GameRenderer
+import com.jaypetez.byrdman.billing.StoreBrand
 import com.jaypetez.byrdman.core.Autopilot
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.Game
@@ -28,8 +29,8 @@ import kotlin.test.assertTrue
  *
  * Left out until later stages move them: `:core`'s content (stage, bonus and credits-flight names) and the
  * credits roll, both mostly names (stage 3); the missions' words on the Goals screens and the results
- * (stage 4: they are counted, so they move with the plurals); the game's own name, and the pause
- * button's II.
+ * (stage 4: they are counted, so they move with the plurals); the game's own name, the pause
+ * button's II, and the store's name ([StoreBrand]: a brand the shell sets for its store).
  */
 class EveryWordFromTheTableTest {
     /** English with every letter turned to Q (placeholders kept, so templates still fill). */
@@ -40,7 +41,8 @@ class EveryWordFromTheTableTest {
     /** The text drawn that a table doesn't hold yet (see the class comment), lower case, longest first. */
     private val names: List<String> by lazy {
         val c = Content.default
-        (c.stages.map { it.name } + c.bonus.map { it.name } + listOfNotNull(c.credits?.name) + CreditsRoll.LINES + "BYRDMAN" + "II")
+        (c.stages.map { it.name } + c.bonus.map { it.name } + listOfNotNull(c.credits?.name) + CreditsRoll.LINES + "BYRDMAN" + "II" +
+            listOf(StoreBrand.PLAY, StoreBrand.APP_STORE).flatMap { listOf(it.store, it.storeStart, it.storeCaps, it.account) })
             .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
     }
 

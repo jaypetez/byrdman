@@ -11,6 +11,9 @@ import com.jaypetez.byrdman.text.Text
  * out like a shelf ([birdButtons]): the same preview, action button and grid, with no tabs.
  */
 object ShopLayout {
+    /** A shelf's tab name's key in the string table (#17): `shop_tab_<tab>`, a hyphen as `_` ("power-ups"). */
+    private fun tabKey(tab: String) = "shop_tab_" + tab.replace('-', '_')
+
     val TABS = ShopKind.entries.map { it.tab }
 
     /** Items per row of the grid. */
@@ -57,7 +60,7 @@ object ShopLayout {
         val tabsLeft = w / 2 - (shelves.size * tabW + (shelves.size - 1) * tabGap) / 2
         val tabs = shelves.mapIndexed { i, t ->
             val x = tabsLeft + i * (tabW + tabGap)
-            Button("shop:$t", x, 20 * u, x + tabW, 30 * u, label = Text["shop_tab_" + t.replace('-', '_')])
+            Button("shop:$t", x, 20 * u, x + tabW, 30 * u, label = Text[tabKey(t)])
         }
         val p = preview(w, h)
         val act = action?.let { Button("shopAction", p.left, 83 * u, p.right, 95 * u, enabled = actionEnabled, label = it) }
