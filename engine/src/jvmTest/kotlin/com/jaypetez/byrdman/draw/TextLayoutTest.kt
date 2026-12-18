@@ -18,6 +18,7 @@ import com.jaypetez.byrdman.ui.SafeArea
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.SeasonEvent
 import com.jaypetez.byrdman.ui.Settings
+import com.jaypetez.byrdman.ui.SupporterRules
 import com.jaypetez.byrdman.ui.TextFit
 import com.jaypetez.byrdman.ui.TextSize
 import com.jaypetez.byrdman.ui.Words
@@ -473,6 +474,11 @@ class TextLayoutTest {
             val s = shoot("support $state ${price ?: "no price"}", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
             assertTrue(lines(s.boxes).any { "SUPPORTER PACK" in it.text }, "${s.name}: the screen is drawn")
             bad += problems(s) + intoButtons(s, m)
+            // What it costs, as drawn (#149 review): real money, not coins, once, a grown-up first, and the price line whole.
+            if (state == Entitlement.NONE) {
+                val drawn = lines(s.boxes).joinToString(" ") { it.text }
+                for (need in listOf(SupporterRules.COST_LINE, SupporterRules.priceLine(price))) if (need !in drawn) bad += "${s.name}: '$need' not drawn whole: $drawn"
+            }
         }
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
     }
