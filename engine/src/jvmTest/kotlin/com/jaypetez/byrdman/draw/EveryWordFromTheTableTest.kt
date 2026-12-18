@@ -133,14 +133,6 @@ class EveryWordFromTheTableTest {
         assertTrue(bad.isEmpty(), "${bad.size} lines drawn in English, not from the table:\n" + bad.take(300).joinToString("\n"))
     }
 
-    /** Temporary (#17 stage 2 review): every screen's lines in English, compared before and after the move. Removed before merge. */
-    @Test
-    fun dumpEnglish() {
-        val sb = StringBuilder()
-        for ((screen, lines) in drawnLines()) for (line in lines) sb.append("DUMP|").append(screen).append('|').append(line).append('\n')
-        println(sb)
-    }
-
     private companion object {
         val WORD = Regex("""\p{L}+""")
         val PLACEHOLDER = Regex("""%%|%\d+\$[sd]""")
