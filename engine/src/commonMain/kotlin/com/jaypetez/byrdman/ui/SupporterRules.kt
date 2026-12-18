@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.art.Cosmetics
 import com.jaypetez.byrdman.billing.Entitlement
 
@@ -33,27 +34,27 @@ object SupporterRules {
      * is the longer one saying the store will show the price (#149); the kids' policy review chose these words. Close
      * to Full Flight's `full_flight_ask`, with the coins said here too.
      */
-    const val COST_LINE = "Real money, not coins. One time. Ask a grown-up first."
+    val COST_LINE get() = Text["support_cost"]
 
     /** The line the credits gain for an owner. */
-    const val CREDITS_THANKS = "Supporter: YOU. Thank you for backing Byrdman!"
+    val CREDITS_THANKS get() = Text["support_credits_thanks"]
 
     /** The credits under THE END: [base], plus [CREDITS_THANKS] when the pack is [owned]. */
-    fun credits(base: String, owned: Boolean) = if (owned) "$base  •  $CREDITS_THANKS" else base
+    fun credits(base: String, owned: Boolean) = if (owned) Text.format("support_credits_line", base, CREDITS_THANKS) else base
 
     /** The price line: the local price from the store and that it is real money, or a line saying Play will show it. */
     fun priceLine(price: String?) = FullFlightRules.priceLine(price)
 
     /** The Support screen's buy button: its label, and whether it can be tapped. */
     fun buyButton(price: String?, state: Entitlement): Pair<String, Boolean> = when (state) {
-        Entitlement.OWNED -> "OWNED: THANK YOU!" to false
+        Entitlement.OWNED -> Text["support_owned"] to false
         else -> FullFlightRules.buyButton(price, state)
     }
 
     /** Settings' row that opens the Support screen. It never shows a price. */
     fun settingsLine(state: Entitlement) = when (state) {
-        Entitlement.OWNED -> "SUPPORT BYRDMAN: THANK YOU!"
-        Entitlement.PENDING -> "SUPPORT BYRDMAN: PAYMENT PENDING"
-        Entitlement.NONE -> "SUPPORT BYRDMAN"
+        Entitlement.OWNED -> Text["support_settings_owned"]
+        Entitlement.PENDING -> Text["support_settings_pending"]
+        Entitlement.NONE -> Text["support_title"]
     }
 }

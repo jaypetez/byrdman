@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.draw.PixelFont
 
 /**
@@ -43,7 +44,7 @@ object EndingRules {
     // ------------------------------------------------------------------ layout (units of h/100)
 
     /** SKIP: top right, out of the panel's middle; small, so the story leads, not the button (#189). */
-    fun skipButton(w: Float, u: Float) = Button(Menu.ENDING_SKIP, w - 19 * u, 3 * u, w - 4 * u, 10.5f * u, label = "SKIP")
+    fun skipButton(w: Float, u: Float) = Button(Menu.ENDING_SKIP, w - 19 * u, 3 * u, w - 4 * u, 10.5f * u, label = Text["button_skip"])
 
     /** The tap cue's fingertip: the bottom right corner of a screen [w] x [h] (units [u]), clear of Byrdman in the middle. */
     fun cueX(w: Float, u: Float) = w - 12 * u
@@ -54,8 +55,8 @@ object EndingRules {
 
     /** The last world's map's ENDING and CREDITS buttons: top right, above the world's name, clear of every card. */
     fun mapButtons(w: Float, u: Float) = listOf(
-        Button(Menu.MAP_ENDING, w - 52 * u, 3 * u, w - 29 * u, 13 * u, label = "ENDING"),
-        Button(Menu.MAP_CREDITS, w - 27 * u, 3 * u, w - 4 * u, 13 * u, label = "CREDITS"),
+        Button(Menu.MAP_ENDING, w - 52 * u, 3 * u, w - 29 * u, 13 * u, label = Text["button_ending"]),
+        Button(Menu.MAP_CREDITS, w - 27 * u, 3 * u, w - 4 * u, 13 * u, label = Text["button_credits"]),
     )
 
     /**
@@ -94,8 +95,8 @@ data class CreditsOutcome(val paid: Int, val first: Boolean, val waiting: Boolea
      * "paid": the game also sells real-money items, and Families asks for a clear split.
      */
     fun coinsLine(coins: Int) = when {
-        first -> "Coins $coins: earned once, for your first flight"
-        waiting -> "Coins $coins: hold to fly up and catch them next time"
-        else -> "Coins $coins: just for fun this time"
+        first -> Text.format("credits_coins_first", coins)
+        waiting -> Text.format("credits_coins_waiting", coins)
+        else -> Text.format("credits_coins_again", coins)
     }
 }

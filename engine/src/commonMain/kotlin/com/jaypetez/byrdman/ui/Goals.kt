@@ -92,8 +92,9 @@ enum class MissionKind(val stat: Stat? = null, val singleRun: Boolean = false, v
  * One mission of the pool: [text] has `%d` for the goal. [world] ties it to one world (0: none):
  * such a mission is dealt only while that world can be played ([needsFullFlight]).
  */
-class MissionDef(val kind: MissionKind, val goal: Int, val reward: Int, private val text: String, val world: Int = 0) {
-    fun text(goal: Int) = text.replace("%d", goal.toString())
+class MissionDef(val kind: MissionKind, val goal: Int, val reward: Int, val textKey: String, val world: Int = 0) {
+    /** Its words for [goal], from the string table (#17): `%1$d` is the goal and `%2$s` its world's name. */
+    fun text(goal: Int) = Text.format(textKey, goal, if (world > 0) Words.badgeWorld(world) else "")
 
     /** Only a mission of a world that needs Full Flight does. Every event mission is free (#155). */
     val needsFullFlight get() = world > 0 && FullFlightRules.needsFullFlight(world)
@@ -189,7 +190,7 @@ class RunReport {
     /** The results' coins line: "+N coins (first clear bonus!)  •  wallet W". */
     fun header(wallet: Int): String {
         val note = if (notes.isEmpty()) "" else " (${notes.joinToString(", ")})"
-        return "${Counts.plusCoins(banked)}$note  •  wallet $wallet"
+        return Text.format("goals_wallet_line", Counts.plusCoins(banked), note, wallet)
     }
 }
 
@@ -553,7 +554,7 @@ class Goals(
         wallet = (wallet.toLong() + coins).coerceAtMost(MAX).toInt()
         lastRun.banked += coins
         lastRun.completed += outcome.payLine
-        toast("${Counts.plusCoins(coins)}: ${outcome.payLine}")
+        toast(Text.format("toast_pay", Counts.plusCoins(coins), outcome.payLine))
     }
 
     /**
@@ -1089,68 +1090,68 @@ class Goals(
          * append. The first [STARTERS] open a new player's first lap, in order.
          */
         val POOL = listOf(
-            MissionDef(MissionKind.COINS, 50, 20, "Collect %d coins"),
-            MissionDef(MissionKind.JUMPS, 100, 20, "Jump %d times"),
-            MissionDef(MissionKind.SLIDES, 20, 25, "Slide %d times"),
-            MissionDef(MissionKind.DEFEATS, 5, 30, "Defeat %d critters"),
-            MissionDef(MissionKind.STAGES, 3, 40, "Finish %d stages"),
-            MissionDef(MissionKind.THROWS, 30, 30, "Throw %d seeds"),
-            MissionDef(MissionKind.DOUBLE_JUMPS, 40, 30, "Double jump %d times"),
-            MissionDef(MissionKind.BIG_COINS, 5, 40, "Collect %d big coins"),
-            MissionDef(MissionKind.FLAWLESS_STAGE, 1, 60, "Finish a stage without damage (one run, no assists)"),
-            MissionDef(MissionKind.CHECKPOINTS, 10, 30, "Reach %d checkpoints"),
-            MissionDef(MissionKind.ALL_BIG_COINS_STAGE, 1, 60, "Get every big coin in a stage (one run)"),
-            MissionDef(MissionKind.COINS, 200, 50, "Collect %d coins"),
-            MissionDef(MissionKind.ENDLESS_SCORE, 500, 60, "Score %d in Endless (one run, no assists)"),
-            MissionDef(MissionKind.DEFEATS, 25, 60, "Defeat %d critters"),
-            MissionDef(MissionKind.BOSSES, 1, 80, "Beat a boss"),
-            MissionDef(MissionKind.POWER_UPS, 5, 40, "Pick up %d power-ups"),
-            MissionDef(MissionKind.RUN_COINS, 40, 50, "Collect %d coins in one run"),
-            MissionDef(MissionKind.DISTANCE, 3000, 50, "Run %d m"),
-            MissionDef(MissionKind.STAGES, 10, 80, "Finish %d stages"),
-            MissionDef(MissionKind.ENDLESS_SCORE, 1500, 100, "Score %d in Endless (one run, no assists)"),
+            MissionDef(MissionKind.COINS, 50, 20, "mission_collect_coins"),
+            MissionDef(MissionKind.JUMPS, 100, 20, "mission_jump"),
+            MissionDef(MissionKind.SLIDES, 20, 25, "mission_slide"),
+            MissionDef(MissionKind.DEFEATS, 5, 30, "mission_defeat"),
+            MissionDef(MissionKind.STAGES, 3, 40, "mission_finish_stages"),
+            MissionDef(MissionKind.THROWS, 30, 30, "mission_throw"),
+            MissionDef(MissionKind.DOUBLE_JUMPS, 40, 30, "mission_double_jump"),
+            MissionDef(MissionKind.BIG_COINS, 5, 40, "mission_big_coins"),
+            MissionDef(MissionKind.FLAWLESS_STAGE, 1, 60, "mission_flawless"),
+            MissionDef(MissionKind.CHECKPOINTS, 10, 30, "mission_checkpoints"),
+            MissionDef(MissionKind.ALL_BIG_COINS_STAGE, 1, 60, "mission_all_big_coins"),
+            MissionDef(MissionKind.COINS, 200, 50, "mission_collect_coins"),
+            MissionDef(MissionKind.ENDLESS_SCORE, 500, 60, "mission_endless_score"),
+            MissionDef(MissionKind.DEFEATS, 25, 60, "mission_defeat"),
+            MissionDef(MissionKind.BOSSES, 1, 80, "mission_boss"),
+            MissionDef(MissionKind.POWER_UPS, 5, 40, "mission_power_ups"),
+            MissionDef(MissionKind.RUN_COINS, 40, 50, "mission_run_coins"),
+            MissionDef(MissionKind.DISTANCE, 3000, 50, "mission_run"),
+            MissionDef(MissionKind.STAGES, 10, 80, "mission_finish_stages"),
+            MissionDef(MissionKind.ENDLESS_SCORE, 1500, 100, "mission_endless_score"),
             // Batch 27 (save version 9): appended, so every earlier mission keeps its place in a lap.
-            MissionDef(MissionKind.FEATHERS, 5, 40, "Find %d hidden feathers"),
-            MissionDef(MissionKind.FEATHER_SET, 1, 60, "Find every feather of one colour in a stage"),
+            MissionDef(MissionKind.FEATHERS, 5, 40, "mission_feathers"),
+            MissionDef(MissionKind.FEATHER_SET, 1, 60, "mission_feather_set"),
             // Launch batch 13 (#156, save version 14): appended, so every earlier mission keeps its number.
-            MissionDef(MissionKind.DAILIES, 2, 50, "Finish %d daily challenges"),
-            MissionDef(MissionKind.DAILIES, 5, 90, "Finish %d daily challenges"),
-            MissionDef(MissionKind.WORLD_STAGES, 3, 40, "Finish %d stages in ${Words.badgeWorld(1)}", world = 1),
-            MissionDef(MissionKind.WORLD_STAGES, 3, 50, "Finish %d stages in ${Words.badgeWorld(2)}", world = 2),
+            MissionDef(MissionKind.DAILIES, 2, 50, "mission_dailies"),
+            MissionDef(MissionKind.DAILIES, 5, 90, "mission_dailies"),
+            MissionDef(MissionKind.WORLD_STAGES, 3, 40, "mission_world_stages", world = 1),
+            MissionDef(MissionKind.WORLD_STAGES, 3, 50, "mission_world_stages", world = 2),
             // One for each world that needs Full Flight: dealt only while it can be played.
-            MissionDef(MissionKind.WORLD_STAGES, 2, 50, "Finish %d stages in ${Words.badgeWorld(3)}", world = 3),
-            MissionDef(MissionKind.WORLD_STAGES, 2, 55, "Finish %d stages in ${Words.badgeWorld(4)}", world = 4),
-            MissionDef(MissionKind.WORLD_STAGES, 2, 60, "Finish %d stages in ${Words.badgeWorld(5)}", world = 5),
-            MissionDef(MissionKind.WORLD_STAGES, 2, 65, "Finish %d stages in ${Words.badgeWorld(6)}", world = 6),
-            MissionDef(MissionKind.WORLD_STAGES, 2, 70, "Finish %d stages in ${Words.badgeWorld(7)}", world = 7),
-            MissionDef(MissionKind.WORLD_STAGES, 2, 75, "Finish %d stages in ${Words.badgeWorld(8)}", world = 8),
-            MissionDef(MissionKind.WORLD_STAGES, 2, 80, "Finish %d stages in ${Words.badgeWorld(9)}", world = 9),
-            MissionDef(MissionKind.WORLD_STAGES, 2, 85, "Finish %d stages in ${Words.badgeWorld(10)}", world = 10),
-            MissionDef(MissionKind.ZEN_DISTANCE, 500, 30, "Run %d m in Zen"),
-            MissionDef(MissionKind.ZEN_DISTANCE, 2000, 60, "Run %d m in Zen"),
-            MissionDef(MissionKind.SHIELDS, 3, 30, "Pick up %d shields"),
-            MissionDef(MissionKind.MAGNETS, 3, 30, "Pick up %d magnets"),
-            MissionDef(MissionKind.CHECKPOINTS, 50, 90, "Reach %d checkpoints"),
-            MissionDef(MissionKind.ROCKETS, 2, 40, "Pick up %d rockets"),
-            MissionDef(MissionKind.MEGAS, 2, 40, "Pick up %d mega power-ups"),
-            MissionDef(MissionKind.SPRINGS, 10, 30, "Bounce on %d springs"),
-            MissionDef(MissionKind.BREAKS, 5, 30, "Break %d blocks"),
-            MissionDef(MissionKind.BOSS_HITS, 10, 50, "Hit bosses %d times"),
-            MissionDef(MissionKind.BOSSES, 3, 100, "Beat %d bosses"),
-            MissionDef(MissionKind.THROWS, 100, 50, "Throw %d seeds"),
-            MissionDef(MissionKind.DEFEATS, 50, 80, "Defeat %d critters"),
-            MissionDef(MissionKind.JUMPS, 300, 40, "Jump %d times"),
-            MissionDef(MissionKind.DOUBLE_JUMPS, 100, 50, "Double jump %d times"),
-            MissionDef(MissionKind.SLIDES, 60, 40, "Slide %d times"),
-            MissionDef(MissionKind.CHECKPOINTS, 25, 60, "Reach %d checkpoints"),
-            MissionDef(MissionKind.BIG_COINS, 15, 70, "Collect %d big coins"),
-            MissionDef(MissionKind.COINS, 500, 80, "Collect %d coins"),
-            MissionDef(MissionKind.DISTANCE, 8000, 80, "Run %d m"),
-            MissionDef(MissionKind.STAGES, 5, 50, "Finish %d stages"),
-            MissionDef(MissionKind.RUN_COINS, 80, 70, "Collect %d coins in one run"),
-            MissionDef(MissionKind.ENDLESS_SCORE, 1000, 80, "Score %d in Endless (one run, no assists)"),
-            MissionDef(MissionKind.POWER_UPS, 15, 60, "Pick up %d power-ups"),
-            MissionDef(MissionKind.FEATHERS, 10, 70, "Find %d hidden feathers"),
+            MissionDef(MissionKind.WORLD_STAGES, 2, 50, "mission_world_stages", world = 3),
+            MissionDef(MissionKind.WORLD_STAGES, 2, 55, "mission_world_stages", world = 4),
+            MissionDef(MissionKind.WORLD_STAGES, 2, 60, "mission_world_stages", world = 5),
+            MissionDef(MissionKind.WORLD_STAGES, 2, 65, "mission_world_stages", world = 6),
+            MissionDef(MissionKind.WORLD_STAGES, 2, 70, "mission_world_stages", world = 7),
+            MissionDef(MissionKind.WORLD_STAGES, 2, 75, "mission_world_stages", world = 8),
+            MissionDef(MissionKind.WORLD_STAGES, 2, 80, "mission_world_stages", world = 9),
+            MissionDef(MissionKind.WORLD_STAGES, 2, 85, "mission_world_stages", world = 10),
+            MissionDef(MissionKind.ZEN_DISTANCE, 500, 30, "mission_zen_run"),
+            MissionDef(MissionKind.ZEN_DISTANCE, 2000, 60, "mission_zen_run"),
+            MissionDef(MissionKind.SHIELDS, 3, 30, "mission_shields"),
+            MissionDef(MissionKind.MAGNETS, 3, 30, "mission_magnets"),
+            MissionDef(MissionKind.CHECKPOINTS, 50, 90, "mission_checkpoints"),
+            MissionDef(MissionKind.ROCKETS, 2, 40, "mission_rockets"),
+            MissionDef(MissionKind.MEGAS, 2, 40, "mission_megas"),
+            MissionDef(MissionKind.SPRINGS, 10, 30, "mission_springs"),
+            MissionDef(MissionKind.BREAKS, 5, 30, "mission_breaks"),
+            MissionDef(MissionKind.BOSS_HITS, 10, 50, "mission_boss_hits"),
+            MissionDef(MissionKind.BOSSES, 3, 100, "mission_bosses"),
+            MissionDef(MissionKind.THROWS, 100, 50, "mission_throw"),
+            MissionDef(MissionKind.DEFEATS, 50, 80, "mission_defeat"),
+            MissionDef(MissionKind.JUMPS, 300, 40, "mission_jump"),
+            MissionDef(MissionKind.DOUBLE_JUMPS, 100, 50, "mission_double_jump"),
+            MissionDef(MissionKind.SLIDES, 60, 40, "mission_slide"),
+            MissionDef(MissionKind.CHECKPOINTS, 25, 60, "mission_checkpoints"),
+            MissionDef(MissionKind.BIG_COINS, 15, 70, "mission_big_coins"),
+            MissionDef(MissionKind.COINS, 500, 80, "mission_collect_coins"),
+            MissionDef(MissionKind.DISTANCE, 8000, 80, "mission_run"),
+            MissionDef(MissionKind.STAGES, 5, 50, "mission_finish_stages"),
+            MissionDef(MissionKind.RUN_COINS, 80, 70, "mission_run_coins"),
+            MissionDef(MissionKind.ENDLESS_SCORE, 1000, 80, "mission_endless_score"),
+            MissionDef(MissionKind.POWER_UPS, 15, 60, "mission_power_ups"),
+            MissionDef(MissionKind.FEATHERS, 10, 70, "mission_feathers"),
         )
 
         /** The first missions of a new player's first lap, dealt in order before the shuffle: coins, jumps, slides. */

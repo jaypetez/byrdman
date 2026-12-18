@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.art
 
+import com.jaypetez.byrdman.text.Text
 /**
  * Byrdman's looks for the shop: colour skins and hats. Looks only: nothing here reaches the game
  * in `:core`, so a skin or hat can never change how a run plays.
@@ -13,7 +14,11 @@ object Cosmetics {
      * A colour skin. [colors] replace the classic ones, by palette letter. A [supporter] skin comes
      * with the Supporter Pack (real money, sold only in Support Byrdman), never for coins.
      */
-    class Skin(val id: String, val name: String, val price: Int, val colors: Map<Char, Int> = emptyMap(), val supporter: Boolean = false)
+    class Skin(val id: String, val price: Int, val colors: Map<Char, Int> = emptyMap(), val supporter: Boolean = false) {
+        /** Its name's key in the string table (#17): `skin_<id>`. */
+        val nameKey = "skin_$id"
+        val name get() = Text[nameKey]
+    }
 
     /**
      * A hat. Every row is [width] wide. The bottom row is the hat's band: it sits on the row of the
@@ -21,13 +26,16 @@ object Cosmetics {
      */
     class Hat(
         val id: String,
-        val name: String,
         val price: Int,
         val rows: List<String> = emptyList(),
         val colors: Map<Char, Int> = emptyMap(),
         /** Comes with the Supporter Pack, never for coins (like [Skin.supporter]). */
         val supporter: Boolean = false,
     ) {
+        /** Its name's key in the string table (#17): `hat_<id>`. */
+        val nameKey = "hat_$id"
+        val name get() = Text[nameKey]
+
         val width get() = rows.firstOrNull()?.length ?: 0
         val none get() = rows.isEmpty()
     }
@@ -38,21 +46,21 @@ object Cosmetics {
     private fun argb(rgb: Int) = (0xFF000000.toInt() or rgb)
 
     val SKINS = listOf(
-        Skin("classic", "Classic", 0),
+        Skin("classic", 0),
         Skin(
-            "robin", "Robin", 250,
+            "robin", 250,
             mapOf('Y' to argb(0x9E7B65), 'y' to argb(0xF77622), 'R' to argb(0x63C74D), 'r' to argb(0x3E8948)),
         ),
         Skin(
-            "bluebird", "Bluebird", 400,
+            "bluebird", 400,
             mapOf('Y' to argb(0x4FA4E8), 'y' to argb(0xE8B796), 'R' to argb(0xFEE761), 'r' to argb(0xF0B541)),
         ),
         Skin(
-            "cardinal", "Cardinal", 600,
+            "cardinal", 600,
             mapOf('Y' to argb(0xE43B44), 'y' to argb(0xA22633), 'R' to argb(0x3A4466), 'r' to argb(0x262B44)),
         ),
         Skin(
-            "raven", "Raven", 900,
+            "raven", 900,
             mapOf(
                 'Y' to argb(0x3A4466), 'y' to argb(0x262B44), 'R' to argb(0xB55088), 'r' to argb(0x68386C),
                 'O' to argb(0x8B9BB4),
@@ -60,22 +68,22 @@ object Cosmetics {
         ),
         // Batch 37: a reef colour for the coral reef's world (a coin sink for the coins it pays: research/ECONOMY.md).
         Skin(
-            "coral", "Coral", 1250,
+            "coral", 1250,
             mapOf('Y' to argb(0xFF7F66), 'y' to argb(0xD9573F), 'R' to argb(0x2CB5A0), 'r' to argb(0x1C7F72)),
         ),
         // Batch 38: a moon-silver suit for the Moon's world (a coin sink for the coins it pays: research/ECONOMY.md).
         Skin(
-            "lunar", "Lunar", 1300,
+            "lunar", 1300,
             mapOf('Y' to argb(0xD8DCE8), 'y' to argb(0x9AA2B8), 'R' to argb(0x4F6FD8), 'r' to argb(0x2E3F8A)),
         ),
         // Batch 39: a polished-brass suit for the Clockwork Tower (a coin sink for the coins it pays: research/ECONOMY.md).
         Skin(
-            "brass", "Brass", 1350,
+            "brass", 1350,
             mapOf('Y' to argb(0xE0B45A), 'y' to argb(0xA8782E), 'R' to argb(0x6E3A1E), 'r' to argb(0x4A2412)),
         ),
         Skin(
             // Shown as "Sunbeam" (owner, PR #125): the id stays `golden` for saves, the name keeps it apart from the Gold Byrdman.
-            "golden", "Sunbeam", 1500,
+            "golden", 1500,
             mapOf(
                 'Y' to argb(0xFFE066), 'y' to argb(0xD99A1E), 'K' to argb(0x8A4B12),
                 'R' to argb(0xFFFFFF), 'r' to argb(0xC0CBDC),
@@ -84,9 +92,9 @@ object Cosmetics {
     )
 
     val HATS = listOf(
-        Hat("none", "No hat", 0),
+        Hat("none", 0),
         Hat(
-            "cap", "Cap", 100,
+            "cap", 100,
             listOf(
                 "...KKKKK....",
                 "..K11111K...",
@@ -97,7 +105,7 @@ object Cosmetics {
             mapOf('1' to argb(0x2C6FD1), '2' to argb(0x1F4E9A)),
         ),
         Hat(
-            "beanie", "Beanie", 200,
+            "beanie", 200,
             listOf(
                 "....KKK....",
                 "...K333K...",
@@ -110,7 +118,7 @@ object Cosmetics {
             mapOf('1' to argb(0x63C74D), '2' to argb(0x3E8948), '3' to argb(0xFFFFFF)),
         ),
         Hat(
-            "party", "Party hat", 350,
+            "party", 350,
             listOf(
                 ".....3.....",
                 "....K3K....",
@@ -125,7 +133,7 @@ object Cosmetics {
             mapOf('1' to argb(0xF04F78), '2' to argb(0xFEE761), '3' to argb(0xFFFFFF)),
         ),
         Hat(
-            "tophat", "Top hat", 600,
+            "tophat", 600,
             listOf(
                 "..KKKKKKK..",
                 "..K13111K..",
@@ -140,7 +148,7 @@ object Cosmetics {
         ),
         // Batch 37: a starfish from the coral reef (a coin sink for the coins it pays: research/ECONOMY.md).
         Hat(
-            "starfish", "Starfish", 850,
+            "starfish", 850,
             listOf(
                 ".....K.....",
                 "....K1K....",
@@ -155,7 +163,7 @@ object Cosmetics {
         ),
         // Batch 38: a pair of alien antennae from the Moon (a coin sink for the coins it pays: research/ECONOMY.md).
         Hat(
-            "antennae", "Antennae", 900,
+            "antennae", 900,
             listOf(
                 ".K.......K.",
                 "K1K.....K1K",
@@ -170,7 +178,7 @@ object Cosmetics {
         ),
         // Batch 39: a wind-up key from the Clockwork Tower, like a beetle's (a coin sink for the coins it pays: research/ECONOMY.md).
         Hat(
-            "windup", "Wind-up Key", 950,
+            "windup", 950,
             listOf(
                 ".KKK...KKK.",
                 "K111K.K111K",
@@ -185,7 +193,7 @@ object Cosmetics {
             mapOf('1' to argb(0xE0B45A), '2' to argb(0xA8782E)),
         ),
         Hat(
-            "crown", "Crown", 1000,
+            "crown", 1000,
             listOf(
                 ".K...K...K.",
                 "K1K.K1K.K1K",
@@ -204,7 +212,7 @@ object Cosmetics {
      */
     val EVENT_HATS = listOf(
         Hat(
-            "witch", "Witch hat", 0,
+            "witch", 0,
             listOf(
                 "......KK...",
                 ".....K1K...",
@@ -220,7 +228,7 @@ object Cosmetics {
             mapOf('1' to argb(0x3A2A55), '2' to argb(0xFEE761)),
         ),
         Hat(
-            "santa", "Santa hat", 0,
+            "santa", 0,
             listOf(
                 "........KK.",
                 ".......K33K",
@@ -236,7 +244,7 @@ object Cosmetics {
             mapOf('1' to argb(0xE43B44), '3' to argb(0xFFFFFF)),
         ),
         Hat(
-            "bunny", "Bunny ears", 0,
+            "bunny", 0,
             listOf(
                 "..KK...KK..",
                 ".K32K.K23K.",
@@ -250,7 +258,7 @@ object Cosmetics {
             mapOf('2' to argb(0xF2A6C8), '3' to argb(0xFFFFFF)),
         ),
         Hat(
-            "shades", "Sunglasses", 0,
+            "shades", 0,
             listOf(
                 ".K.......K.",
                 "KKKKKKKKKKK",
@@ -262,7 +270,7 @@ object Cosmetics {
         ),
         // Launch batch 13 (#154): the four new events' hats, drawn here (our own pixel art).
         Hat(
-            "earmuffs", "Earmuffs", 0,
+            "earmuffs", 0,
             listOf(
                 "...KKKKK...",
                 "..K11111K..",
@@ -275,7 +283,7 @@ object Cosmetics {
             mapOf('1' to argb(0x7A6AC8), '2' to argb(0xF2D6E8)),
         ),
         Hat(
-            "binoculars", "Binoculars", 0,
+            "binoculars", 0,
             listOf(
                 ".KKK...KKK.",
                 "K111K.K111K",
@@ -286,7 +294,7 @@ object Cosmetics {
             mapOf('1' to argb(0x4E6A4E), '2' to argb(0x8FD0F0)),
         ),
         Hat(
-            "leafcrown", "Leaf crown", 0,
+            "leafcrown", 0,
             listOf(
                 "1....2....3",
                 "11..222..33",
@@ -296,7 +304,7 @@ object Cosmetics {
             mapOf('1' to argb(0xC8582E), '2' to argb(0xE8A030), '3' to argb(0x9A3A2A)),
         ),
         Hat(
-            "cake", "Birthday cake", 0,
+            "cake", 0,
             listOf(
                 ".....3.....",
                 ".....4.....",
@@ -316,12 +324,12 @@ object Cosmetics {
      */
     val SUPPORTER_SKINS = listOf(
         Skin(
-            "aurora", "Aurora", 0,
+            "aurora", 0,
             mapOf('Y' to argb(0x2CE8F5), 'y' to argb(0x0099DB), 'R' to argb(0xB55088), 'r' to argb(0x68386C), 'O' to argb(0xFEE761)),
             supporter = true,
         ),
         Skin(
-            "starling", "Starling", 0,
+            "starling", 0,
             mapOf(
                 // A night-blue bird with a silver outline: the outline keeps him readable (at least 3:1) on dark cards.
                 'Y' to argb(0x3A4466), 'y' to argb(0x262B44), 'K' to argb(0xC0CBDC),
@@ -334,7 +342,7 @@ object Cosmetics {
     /** The Supporter Pack's hats (batch 36): like [SUPPORTER_SKINS], never for coins. */
     val SUPPORTER_HATS = listOf(
         Hat(
-            "halo", "Halo", 0,
+            "halo", 0,
             listOf(
                 "..KKKKKKK..",
                 ".K1111111K.",
@@ -347,7 +355,7 @@ object Cosmetics {
             supporter = true,
         ),
         Hat(
-            "propeller", "Propeller cap", 0,
+            "propeller", 0,
             listOf(
                 "KKKK.K.KKKK",
                 "K11KK3KK22K",
@@ -371,7 +379,7 @@ object Cosmetics {
      * #FFD23F, was the classic body's yellow to the eye. Looks only.
      */
     val GOLD_BYRDMAN = Skin(
-        "goldbyrd", "Gold Byrdman", 0,
+        "goldbyrd", 0,
         mapOf(
             'Y' to argb(0xF2B200), 'y' to argb(0xA86A00), 'K' to argb(0x5A3208),
             'R' to argb(0x8E44D8), 'r' to argb(0x5B2A9A), 'O' to argb(0xFF9A3C),
@@ -388,7 +396,7 @@ object Cosmetics {
      */
     val FEATHER_HATS = listOf(
         Hat(
-            "quill", "Sky Quill Cap", 0,
+            "quill", 0,
             listOf(
                 "........KK.",
                 ".......K1K.",
@@ -402,7 +410,7 @@ object Cosmetics {
             mapOf('1' to argb(0x7FE6FF), '2' to argb(0x2A93C9), '3' to argb(0x3A4466)),
         ),
         Hat(
-            "plume", "Rose Plume", 0,
+            "plume", 0,
             listOf(
                 ".....KK....",
                 "....K11K...",
@@ -417,7 +425,7 @@ object Cosmetics {
             mapOf('1' to argb(0xFF8FDD), '2' to argb(0xC2379C), '3' to argb(0xFEE761)),
         ),
         Hat(
-            "crest", "Violet Crest", 0,
+            "crest", 0,
             listOf(
                 ".K...K...K.",
                 "K1K.K1K.K1K",

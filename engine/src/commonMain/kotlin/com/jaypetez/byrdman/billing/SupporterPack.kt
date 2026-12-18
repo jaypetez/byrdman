@@ -38,12 +38,12 @@ class SupporterPack(
         val INFO = ProductInfo(
             id = PRODUCT_ID,
             prefs = PREFS,
-            name = "Supporter Pack",
-            thanks = "Thank you for supporting Byrdman! Your new looks are in the shop.",
-            pending = "Payment pending. The Supporter Pack arrives when it goes through.",
-            offlineLine = { b -> "Couldn't reach ${b.store}. Your Supporter Pack is kept; try again online." },
-            notFoundLine = { b -> "The supporter looks weren't found on this ${b.account}." },
-            kept = "Your supporter looks are kept for now.",
+            nameKey = "store_sp_name",
+            thanksKey = "store_sp_thanks",
+            pendingKey = "store_sp_pending",
+            offlineKey = "store_sp_offline",
+            notFoundKey = "store_sp_not_found",
+            keptKey = "store_sp_kept",
         )
     }
 }

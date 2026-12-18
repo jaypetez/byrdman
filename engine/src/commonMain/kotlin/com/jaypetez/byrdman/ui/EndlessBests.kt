@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Mode
 
@@ -56,9 +57,9 @@ object EndlessBests {
         val power = progress.endlessPowerBest
         val classic = progress.endlessBest
         return when {
-            power == 0 && classic > 0 -> "$stars  •  Classic Endless best $classic" to null
-            classic > 0 -> "$stars  •  Endless best $power" to "Classic best $classic"
-            else -> "$stars  •  Endless best $power" to null
+            power == 0 && classic > 0 -> Text.format("endless_best_classic", stars, classic) to null
+            classic > 0 -> Text.format("endless_best", stars, power) to Text.format("endless_classic_best", classic)
+            else -> Text.format("endless_best", stars, power) to null
         }
     }
 }

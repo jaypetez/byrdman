@@ -1,5 +1,7 @@
 package com.jaypetez.byrdman.billing
 
+import com.jaypetez.byrdman.text.Text
+
 /**
  * The Full Flight unlock (batch 35): World 3 and up (Worlds 1 and 2 are free, #130, and so is
  * World 3's first stage, #277), the ending
@@ -49,19 +51,17 @@ class FullFlight(
          * worlds, not the product: Settings shows it to a lapsed player before the grown-up check (#32).
          * The account is the store's ([StoreBrand]): Google on Android, Apple on iOS (#35).
          */
-        val NOT_FOUND get() = notFound(StoreBrand.current)
-
-        private fun notFound(b: StoreBrand) = "The extra worlds weren't found on this ${b.account}."
+        val NOT_FOUND get() = Text.format("store_ff_not_found", StoreBrand.current.account)
 
         val INFO = ProductInfo(
             id = PRODUCT_ID,
             prefs = PREFS,
-            name = "Full Flight",
-            thanks = "Thank you! Full Flight is unlocked.",
-            pending = "Payment pending. Full Flight unlocks when it goes through.",
-            offlineLine = { b -> "Couldn't reach ${b.store}. Your unlock is kept; try again online." },
-            notFoundLine = ::notFound,
-            kept = "The extra worlds are kept for now.",
+            nameKey = "store_ff_name",
+            thanksKey = "store_ff_thanks",
+            pendingKey = "store_ff_pending",
+            offlineKey = "store_ff_offline",
+            notFoundKey = "store_ff_not_found",
+            keptKey = "store_ff_kept",
         )
     }
 }

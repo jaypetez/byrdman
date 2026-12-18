@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.art.Cosmetics
 
 /** What Byrdman wears: a skin id and a hat id from [Cosmetics]. */
@@ -21,12 +22,12 @@ enum class ShopKind(val tab: String) {
         when (this) {
             // The Supporter Pack's skins and hats sit at the end of their shelves, shown only once owned.
             // The gold Byrdman (batch 40) last of all: shown only once earned, never sold.
-            SKIN -> (Cosmetics.SKINS + Cosmetics.SUPPORTER_SKINS).map { ShopItem(this, it.id, it.name, it.price, it.supporter) } +
-                ShopItem(this, Cosmetics.GOLD_BYRDMAN.id, Cosmetics.GOLD_BYRDMAN.name, 0, golden = true)
-            HAT -> (Cosmetics.HATS + Cosmetics.SUPPORTER_HATS).map { ShopItem(this, it.id, it.name, it.price, it.supporter) }
-            POWER -> Upgrade.entries.map { ShopItem(this, it.id, it.label, Upgrades.PRICES.first()) }
-            EVENT -> Cosmetics.EVENT_HATS.map { ShopItem(this, it.id, it.name, 0) }
-            FEATHER -> Cosmetics.FEATHER_HATS.map { ShopItem(this, it.id, it.name, 0, featherTier = Cosmetics.featherHatTier(it.id)) }
+            SKIN -> (Cosmetics.SKINS + Cosmetics.SUPPORTER_SKINS).map { ShopItem(this, it.id, it.nameKey, it.price, it.supporter) } +
+                ShopItem(this, Cosmetics.GOLD_BYRDMAN.id, Cosmetics.GOLD_BYRDMAN.nameKey, 0, golden = true)
+            HAT -> (Cosmetics.HATS + Cosmetics.SUPPORTER_HATS).map { ShopItem(this, it.id, it.nameKey, it.price, it.supporter) }
+            POWER -> Upgrade.entries.map { ShopItem(this, it.id, it.labelKey, Upgrades.PRICES.first()) }
+            EVENT -> Cosmetics.EVENT_HATS.map { ShopItem(this, it.id, it.nameKey, 0) }
+            FEATHER -> Cosmetics.FEATHER_HATS.map { ShopItem(this, it.id, it.nameKey, 0, featherTier = Cosmetics.featherHatTier(it.id)) }
         }
     }
 
@@ -46,13 +47,16 @@ enum class ShopKind(val tab: String) {
 data class ShopItem(
     val kind: ShopKind,
     val id: String,
-    val name: String,
+    /** Its name's key in the string table (#17). */
+    val nameKey: String,
     val price: Int,
     val supporter: Boolean = false,
     val featherTier: Int = 0,
     /** The gold Byrdman (batch 40): granted with the ending, the last boss beaten once (`Progress.goldEarned`), never sold. */
     val golden: Boolean = false,
 ) {
+    val name get() = Text[nameKey]
+
     val free get() = price == 0 && kind != ShopKind.EVENT && !supporter && featherTier == 0 && !golden
     val earned get() = kind == ShopKind.EVENT || featherTier > 0 || golden
 

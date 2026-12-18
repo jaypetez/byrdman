@@ -1,10 +1,17 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Bird
 
 /** A bird on the shop's BIRDS page: its [name], its [price] in coins (0: owned from the start) and what it does. */
-data class BirdCard(val bird: Bird, val name: String, val price: Int, val blurb: String) {
+data class BirdCard(val bird: Bird, val price: Int) {
     val id get() = bird.id
+
+    // Its name's and its line's keys in the string table (#17): `bird_<id>` and `bird_<id>_blurb`.
+    private val nameKey = "bird_${bird.id}"
+    private val blurbKey = "bird_${bird.id}_blurb"
+    val name get() = Text[nameKey]
+    val blurb get() = Text[blurbKey]
 }
 
 /**
@@ -76,11 +83,11 @@ class Birds {
     companion object {
         /** Every bird, in shop order. Prices are about a skin's (earned coins only). */
         val CARDS = listOf(
-            BirdCard(Bird.STANDARD, "Byrdman", 0, "The standard bird"),
-            BirdCard(Bird.HOPPER, "High Jumper", 600, "Held jumps go extra high"),
-            BirdCard(Bird.DASHER, "Quick Dasher", 800, "A slide is a dash"),
-            BirdCard(Bird.GLIDER, "Glider", 800, "Hold jump to glide down"),
-            BirdCard(Bird.TOUGH, "Tough Bird", 1000, "An extra heart, but slower"),
+            BirdCard(Bird.STANDARD, 0),
+            BirdCard(Bird.HOPPER, 600),
+            BirdCard(Bird.DASHER, 800),
+            BirdCard(Bird.GLIDER, 800),
+            BirdCard(Bird.TOUGH, 1000),
         )
 
         fun card(b: Bird): BirdCard = CARDS.first { it.bird == b }

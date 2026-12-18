@@ -1,10 +1,17 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
+
 /** How far a finger must move before a touch counts as a swipe. */
-enum class Sensitivity(val label: String, val slopFactor: Float) {
-    LOW("Low", 1.5f),
-    NORMAL("Normal", 1f),
-    HIGH("High", 0.65f),
+enum class Sensitivity(val slopFactor: Float) {
+    LOW(1.5f),
+    NORMAL(1f),
+    HIGH(0.65f),
+    ;
+
+    /** Its name as Settings says it (#17): `sensitivity_<name>` in the string table. */
+    private val labelKey = "sensitivity_${name.lowercase()}"
+    val label get() = Text[labelKey]
 }
 
 /**
@@ -12,10 +19,14 @@ enum class Sensitivity(val label: String, val slopFactor: Float) {
  * own size (it is sized for the thumb and the screen's density, #195). [TextFit] still shrinks a
  * line to its room, never below [TextFit.MIN_UNITS], and wraps it when even that won't fit.
  */
-enum class TextSize(val label: String, val scale: Float) {
-    NORMAL("Normal", 1f),
-    LARGE("Large", 1.15f),
-    LARGEST("Largest", 1.3f);
+enum class TextSize(val scale: Float) {
+    NORMAL(1f),
+    LARGE(1.15f),
+    LARGEST(1.3f);
+
+    /** Its name as Settings says it (#17): `text_size_<name>` in the string table. */
+    private val labelKey = "text_size_${name.lowercase()}"
+    val label get() = Text[labelKey]
 
     companion object {
         /** A first launch's text size from the phone's font size ([fontScale], 1 = default). */

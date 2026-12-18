@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 /**
  * Where the daily challenge goes on the title (pure Kotlin, so tests can check it fits on 16:9
  * and 4:3 screens): the DAILY button bottom left, across from SHOP, and the daily card above it
@@ -7,7 +8,7 @@ package com.jaypetez.byrdman.ui
  */
 object DailyLayout {
     /** The DAILY button on the title screen: bottom left, level with SHOP. */
-    fun titleButton(u: Float, enabled: Boolean) = Button("daily", 4 * u, 74 * u, 30 * u, 86 * u, enabled, label = "DAILY")
+    fun titleButton(u: Float, enabled: Boolean) = Button("daily", 4 * u, 74 * u, 30 * u, 86 * u, enabled, label = Text["daily_card_short"])
 
     /**
      * The space the daily card (a label, not a button) may take, between GOALS and DAILY on the left.

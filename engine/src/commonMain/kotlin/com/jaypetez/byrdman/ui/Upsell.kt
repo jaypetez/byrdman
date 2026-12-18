@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 /**
  * The Full Flight upsell's two moving pictures (#277), pure Kotlin so the JVM tests drive them
  * with [Menu]; the renderer only draws what they say. Draw-only: neither touches the sim, its
@@ -101,13 +102,13 @@ object Upsell {
     fun glimpseTitle(): String = Words.worldName(GLIMPSE_WORLD).uppercase()
 
     /** Its small line: what is there, plainly; no "buy", no hurry. */
-    fun glimpseLine(): String = "World $GLIMPSE_WORLD. Its first stage is free to play."
+    fun glimpseLine(): String = Text.format("glimpse_line", GLIMPSE_WORLD)
 
     /** SKIP: top right, small, like the ending's. */
-    fun skipButton(w: Float, u: Float) = Button(Menu.GLIMPSE_SKIP, w - 19 * u, 3 * u, w - 4 * u, 10.5f * u, label = "SKIP")
+    fun skipButton(w: Float, u: Float) = Button(Menu.GLIMPSE_SKIP, w - 19 * u, 3 * u, w - 4 * u, 10.5f * u, label = Text["button_skip"])
 
     /** Its button's words (#32): the way on to Full Flight is through a grown-up. */
-    const val ASK_LABEL = "ASK A GROWN-UP"
+    val ASK_LABEL get() = Text["full_flight_tag"]
 
     /** ASK A GROWN-UP (#32): under the words, centred; it opens the grown-up check, never a price. */
     fun askButton(w: Float, u: Float) = Button(Menu.GLIMPSE_ASK, w / 2 - 30 * u, 70 * u, w / 2 + 30 * u, 82 * u, label = ASK_LABEL)

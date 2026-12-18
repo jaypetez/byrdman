@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 /**
  * Where things go on the shop screen (pure Kotlin, so tests can check that everything fits on
  * 16:9 and 4:3 screens): BACK, the SKINS / HATS tabs, a preview panel on the left with the
@@ -10,13 +11,16 @@ package com.jaypetez.byrdman.ui
  * out like a shelf ([birdButtons]): the same preview, action button and grid, with no tabs.
  */
 object ShopLayout {
+    /** A shelf's tab name's key in the string table (#17): `shop_tab_<tab>`, a hyphen as `_` ("power-ups"). */
+    private fun tabKey(tab: String) = "shop_tab_" + tab.replace('-', '_')
+
     val TABS = ShopKind.entries.map { it.tab }
 
     /** Items per row of the grid. */
     const val COLUMNS = 3
 
     /** The SHOP button on the title screen: bottom right, just above the wallet. */
-    fun titleButton(w: Float, u: Float) = Button("shop", w - 30 * u, 74 * u, w - 4 * u, 86 * u, label = "SHOP")
+    fun titleButton(w: Float, u: Float) = Button("shop", w - 30 * u, 74 * u, w - 4 * u, 86 * u, label = Text["shop_title"])
 
     /** The left and right of everything below the tabs, centred, at most 170 units wide. */
     private fun content(w: Float, u: Float): Pair<Float, Float> {
@@ -56,7 +60,7 @@ object ShopLayout {
         val tabsLeft = w / 2 - (shelves.size * tabW + (shelves.size - 1) * tabGap) / 2
         val tabs = shelves.mapIndexed { i, t ->
             val x = tabsLeft + i * (tabW + tabGap)
-            Button("shop:$t", x, 20 * u, x + tabW, 30 * u, label = t.uppercase())
+            Button("shop:$t", x, 20 * u, x + tabW, 30 * u, label = Text[tabKey(t)])
         }
         val p = preview(w, h)
         val act = action?.let { Button("shopAction", p.left, 83 * u, p.right, 95 * u, enabled = actionEnabled, label = it) }
@@ -76,7 +80,7 @@ object ShopLayout {
     fun birdsButton(w: Float, h: Float): Button {
         val u = h / 100f
         // On a near-square foldable (#136) it narrows a little to stay clear of the title.
-        return Button("birds", 25 * u, 4 * u, minOf(47 * u, w / 2 - 14 * u), 16 * u, label = "BIRDS")
+        return Button("birds", 25 * u, 4 * u, minOf(47 * u, w / 2 - 14 * u), 16 * u, label = Text["birds_title"])
     }
 
     /** The birds page: back (to the shop), a card per bird ("bird:<id>"), and the action button ([action] its label). */

@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import kotlin.random.Random
 
 /**
@@ -51,9 +52,9 @@ object ParentGate {
     data class Question(val a: Int, val b: Int, val times: Boolean, val words: Boolean = false) {
         val answer get() = if (times) a * b else a + b
         val text get() = when {
-            words -> "What is ${inWords(a)} plus ${inWords(b)}?"
-            times -> "What is $a × $b?"
-            else -> "What is $a + $b?"
+            words -> Text.format("gate_question_words", inWords(a), inWords(b))
+            times -> Text.format("gate_question_times", a, b)
+            else -> Text.format("gate_question_plus", a, b)
         }
     }
 
@@ -113,10 +114,10 @@ object ParentGate {
      * product's name or "buy" (#32): a child who reaches it learns only that a grown-up is needed.
      */
     fun why(gateFor: For): String = when (gateFor) {
-        For.FULL_FLIGHT, For.SUPPORTER -> "The next part is for grown-ups: it is about purchases. A grown-up can type the answer to go on:"
-        For.RESTORE -> "This asks the store about past purchases. A grown-up can type the answer to go on:"
-        For.ERASE -> "This erases ALL progress: stars, coins, birds and outfits. A grown-up can type the answer to go on:"
-        For.PRIVACY -> "The privacy policy opens in a web browser, outside the game. A grown-up can type the answer to go on:"
+        For.FULL_FLIGHT, For.SUPPORTER -> Text["gate_why_purchase"]
+        For.RESTORE -> Text["gate_why_restore"]
+        For.ERASE -> Text["gate_why_erase"]
+        For.PRIVACY -> Text["gate_why_privacy"]
     }
 
     /** [q] as the activity keeps it ("a,b,x", "a,b,+" or "a,b,w"): an open question outlives the app being killed (#263). */

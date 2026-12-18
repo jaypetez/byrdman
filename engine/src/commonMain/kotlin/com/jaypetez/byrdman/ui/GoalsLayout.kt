@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.draw.PixelFont
 
 /**
@@ -183,7 +184,7 @@ object GoalsLayout {
     }
 
     /** The GOALS button on the title screen, top left (settings is top right). */
-    fun titleButton(u: Float) = Button("goals", 4 * u, 4 * u, 30 * u, 16 * u, label = "GOALS")
+    fun titleButton(u: Float) = Button("goals", 4 * u, 4 * u, 30 * u, 16 * u, label = Text["goals_title"])
 
     /**
      * BACK, the tabs, and on the achievements tab its pager (issue #133): "<" and ">" in the shop's
@@ -206,7 +207,7 @@ object GoalsLayout {
         }
         return listOf(Button("back", 4 * u, 4 * u, 22 * u, 16 * u)) + TABS.mapIndexed { i, t ->
             val x = left + i * (tabW + tabGap)
-            Button("goals:$t", x, 20 * u, x + tabW, 30 * u, label = t.uppercase())
+            Button("goals:$t", x, 20 * u, x + tabW, 30 * u, label = Text["goals_tab_$t"])
         } + pager + if (tab == "missions" && reroll) rerollButtons(w, h) else emptyList()
     }
 
@@ -214,7 +215,7 @@ object GoalsLayout {
     const val REROLL = "reroll:"
 
     /** The reroll button's label: short, a verb a child knows. */
-    const val REROLL_LABEL = "SWAP"
+    val REROLL_LABEL get() = Text["goals_swap"]
 
     /** The reroll button's width and its gap from its card, in units of h/100. */
     private const val SWAP_W = 15f
@@ -517,10 +518,7 @@ object GoalsLayout {
     }
 
     /** Missions whose first part is too long on the smallest card (854x480 less a status bar, #147): their two parts. */
-    private val SHORT_MISSIONS = mapOf(
-        "Finish a stage without damage (one run, no assists)" to ("Finish a stage, no damage" to "one run, no assists"),
-        "Find every feather of one colour in a stage" to ("Find one colour's feathers" to "all in a stage, over any runs"),
-    )
+    private val SHORT_MISSIONS = listOf("mission_flawless", "mission_feather_set")
 
     /**
      * A mission's [text] in two parts, for a card too narrow for it on one row (#142): what to do, and the rest for the
@@ -528,13 +526,13 @@ object GoalsLayout {
      * Meadows". [once]: all in one run, which the note always says.
      */
     fun missionParts(text: String, once: Boolean): Pair<String, String> {
-        SHORT_MISSIONS[text]?.let { return it }
+        for (key in SHORT_MISSIONS) if (text == Text[key]) return Text["${key}_short"] to Text["${key}_note"]
         val paren = text.indexOf(" (")
         if (paren > 0) return text.substring(0, paren) to text.substring(paren + 2).removeSuffix(")")
         val place = text.lastIndexOf(" in ")
-        if (place <= 0) return text to if (once) "in one run" else "adds up over runs"
+        if (place <= 0) return text to Text[if (once) "goal_one_run" else "goal_many_runs"]
         val rest = text.substring(place + 1)
-        return text.substring(0, place) to if (once && "one run" !in rest) "$rest, one run" else rest
+        return text.substring(0, place) to if (once && Text["mission_one_run"] !in rest) Text.format("mission_note_one_run", rest) else rest
     }
 
     /**

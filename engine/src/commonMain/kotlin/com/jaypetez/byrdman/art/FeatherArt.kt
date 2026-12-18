@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.art
 
+import com.jaypetez.byrdman.text.Text
 import kotlin.math.PI
 
 /**
@@ -67,11 +68,13 @@ object FeatherArt {
     fun colors(tier: Int): Colors = TIERS[(tier - 1).coerceIn(0, TIERS.size - 1)]
 
     /** Tier names, as the menus say them. */
-    fun name(tier: Int) = when (tier) {
-        1 -> "Sky"
-        2 -> "Rose"
-        else -> "Violet"
-    }
+    fun name(tier: Int) = Text[
+        when (tier) {
+            1 -> "feather_sky"
+            2 -> "feather_rose"
+            else -> "feather_violet"
+        },
+    ]
 
     fun palette(tier: Int): Map<Char, Int> {
         val c = colors(tier)

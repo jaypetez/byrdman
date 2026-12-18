@@ -1,14 +1,21 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Config
 import com.jaypetez.byrdman.core.EntityKind
 import com.jaypetez.byrdman.core.PowerUps
 
 /** A power-up the shop can upgrade: its save and shop [id], its shop [label], and its pickup [kind]. */
-enum class Upgrade(val id: String, val label: String, val kind: EntityKind, val blurb: String) {
-    MAGNET("magnet", "Coin magnet", EntityKind.MAGNET, "Pulls in coins"),
-    MEGA("mega", "Mega", EntityKind.MEGA, "Big, and nothing can hurt you"),
-    ROCKET("rocket", "Rocket burst", EntityKind.ROCKET, "Flies over gaps");
+enum class Upgrade(val id: String, val kind: EntityKind) {
+    MAGNET("magnet", EntityKind.MAGNET),
+    MEGA("mega", EntityKind.MEGA),
+    ROCKET("rocket", EntityKind.ROCKET);
+
+    /** Its name's and its line's keys in the string table (#17): `upgrade_<id>` and `upgrade_<id>_blurb`. */
+    val labelKey = "upgrade_$id"
+    private val blurbKey = "upgrade_${id}_blurb"
+    val label get() = Text[labelKey]
+    val blurb get() = Text[blurbKey]
 
     /** How long it lasts at upgrade [level], in ticks (the core's rule, from [PowerUps]). */
     fun ticksAt(level: Int): Int = at(level).let {

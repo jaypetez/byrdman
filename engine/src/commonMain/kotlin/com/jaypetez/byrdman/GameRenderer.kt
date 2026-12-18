@@ -10,6 +10,7 @@ import com.jaypetez.byrdman.draw.LinearGradient
 import com.jaypetez.byrdman.draw.Paint
 import com.jaypetez.byrdman.draw.PixelFont
 import com.jaypetez.byrdman.draw.Rect
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.draw.RectF
 import com.jaypetez.byrdman.draw.Shader
 import com.jaypetez.byrdman.art.BackdropArt
@@ -1006,10 +1007,10 @@ class GameRenderer(images: ImageLoader) {
         text.textAlign = Paint.Align.CENTER
         text.textSize = 4.2f * u
         val room = dst.width() - 3 * u
-        val wide = text.measureText(PRACTICE)
+        val wide = text.measureText(Text["button_practice"])
         text.textSize = PixelFont.fit(text.textSize, wide, room)
         text.color = practiceTeal
-        outlined(c, PRACTICE, dst.centerX(), dst.centerY() + text.textSize * 0.35f)
+        outlined(c, Text["button_practice"], dst.centerX(), dst.centerY() + text.textSize * 0.35f)
         text.color = Color.WHITE
         val note = practiceNote ?: return
         text.textSize = 4.2f * u
@@ -2876,7 +2877,7 @@ class GameRenderer(images: ImageLoader) {
 
         text.textAlign = Paint.Align.RIGHT
         if (g.zen) {
-            outlined(c, "ZEN", w - pad, pad + 9f * hud)
+            outlined(c, Text["hud_zen"], w - pad, pad + 9f * hud)
         } else if (g.mode == Mode.STAGE) {
             outlined(c, stageLabel(g), w - pad, pad + HudLayout.LABEL_BASELINE * hud)
             for (i in 0 until g.totalBigCoins) {
@@ -2898,23 +2899,23 @@ class GameRenderer(images: ImageLoader) {
             val course = g.course!!
             outlined(c, remixHud(course.pieces), w - pad, pad + 9f * hud)
             // "TIME 0:23.4" (RemixRecord.format), written into a reused buffer: it changes every tick (#30).
-            var k = NumberText.write("TIME ", hudChars, 0)
+            var k = NumberText.write(Text["hud_time"], hudChars, 0)
             k = writeRemixTime(g.tick, hudChars, k)
-            if (g.assist.any) k = NumberText.write("  •  ASSISTED", hudChars, k)
+            if (g.assist.any) k = NumberText.write(Text["hud_assisted_time"], hudChars, k)
             outlined(c, hudChars, k, w - pad, pad + 20f * hud)
         } else {
-            val best = if (g.mode == Mode.DAILY) "DAILY BEST" else "BEST"
+            val best = Text[if (g.mode == Mode.DAILY) "hud_daily_best" else "hud_best"]
             // Written into a reused buffer: the score changes all the time (#30).
-            var k = NumberText.write("SCORE ", hudChars, 0)
+            var k = NumberText.write(Text["hud_score"], hudChars, 0)
             k = NumberText.write(g.score.toLong(), hudChars, k)
             outlined(c, hudChars, k, w - pad, pad + 9f * hud)
             k = NumberText.write(best, hudChars, 0)
             k = NumberText.write(" ", hudChars, k)
             k = NumberText.write(g.best.toLong(), hudChars, k)
-            if (g.assist.any) k = NumberText.write(" • ASSISTED", hudChars, k)
+            if (g.assist.any) k = NumberText.write(Text["hud_assisted_score"], hudChars, k)
             outlined(c, hudChars, k, w - pad, pad + 20f * hud)
         }
-        if (demo) outlined(c, "DEMO", w - pad, pad + if (g.featherTier > 0) 50f * hud else 32f * hud)
+        if (demo) outlined(c, Text["hud_demo"], w - pad, pad + if (g.featherTier > 0) 50f * hud else 32f * hud)
 
         text.textAlign = Paint.Align.CENTER
         val mid = height * 0.36f
@@ -2930,36 +2931,36 @@ class GameRenderer(images: ImageLoader) {
             Phase.RESPAWNING -> {
                 bannerDrawn = true
                 text.textSize = 14f * scale
-                outlined(c, if (g.zen) "Whoops! Up you get…" else "Back to the checkpoint…", w / 2, mid)
+                outlined(c, Text[if (g.zen) "banner_zen_fall" else "banner_checkpoint"], w / 2, mid)
             }
             Phase.FINISHED -> if (g.mode == Mode.DAILY) {
                 bannerDrawn = true
                 overlay(c, w)
                 text.textSize = 22f * scale
-                outlined(c, "DAILY DONE!", w / 2, mid)
+                outlined(c, Text["banner_daily_done"], w / 2, mid)
                 text.textSize = 10f * scale
-                outlined(c, "Score ${g.score}   Best ${g.best}", w / 2, mid + 16f * scale)
+                outlined(c, Text.format("banner_daily_score", g.score, g.best), w / 2, mid + 16f * scale)
             } else if (g.bonus) {
                 // A bonus stage (batch 28): no stars, just its coins.
                 bannerDrawn = true
                 overlay(c, w)
                 text.textSize = 22f * scale
-                outlined(c, "BONUS CLEAR!", w / 2, mid)
+                outlined(c, Text["bonus_clear"], w / 2, mid)
                 text.textSize = 10f * scale
-                outlined(c, "Coins ${g.result!!.coins}", w / 2, mid + 16f * scale)
+                outlined(c, Text.format("banner_bonus_coins", g.result!!.coins), w / 2, mid + 16f * scale)
             } else if (g.mode == Mode.REMIX) {
                 bannerDrawn = true
                 overlay(c, w)
                 text.textSize = 22f * scale
-                outlined(c, "REMIX CLEAR!", w / 2, mid)
+                outlined(c, Text["banner_remix_clear"], w / 2, mid)
                 text.textSize = 10f * scale
-                outlined(c, "Time ${RemixRecord.format(g.result!!.ticks)}   Score ${g.score}", w / 2, mid + 16f * scale)
+                outlined(c, Text.format("banner_remix_time", RemixRecord.format(g.result!!.ticks), g.score), w / 2, mid + 16f * scale)
             } else {
                 bannerDrawn = true
                 overlay(c, w)
                 val r = g.result!!
                 text.textSize = 22f * scale
-                outlined(c, "STAGE CLEAR!", w / 2, mid - 12f * scale)
+                outlined(c, Text["banner_stage_clear"], w / 2, mid - 12f * scale)
                 val star = 22f * scale
                 for (i in 0 until 3) {
                     // Each star lit for what earns it (#202), as the results' captions say.
@@ -2972,13 +2973,13 @@ class GameRenderer(images: ImageLoader) {
                 bannerDrawn = true
                 overlay(c, w)
                 text.textSize = 22f * scale
-                outlined(c, if (g.iron) "IRON RUN OVER" else "GAME OVER", w / 2, mid)
+                outlined(c, Text[if (g.iron) "banner_iron_over" else "banner_game_over"], w / 2, mid)
                 text.textSize = 10f * scale
                 // An assisted run says why it set no best (#185), as the daily's and the remix's results do.
-                val lines = if (g.iron) listOf("One heart, one life: back to the start") else Words.endlessOver(g.score, g.best, g.assist.any)
+                val lines = if (g.iron) listOf(Text["banner_iron_line"]) else Words.endlessOver(g.score, g.best, g.assist.any)
                 for ((i, line) in lines.withIndex()) outlined(c, line, w / 2, mid + (16f + 12f * i) * scale)
                 gameOverLinesDrawn = lines
-                if (g.phaseTicks >= Config.RESTART_DELAY_TICKS) outlined(c, if (g.iron) "Tap to try again" else "Tap to run again", w / 2, mid + (30f + 12f * (lines.size - 1)) * scale)
+                if (g.phaseTicks >= Config.RESTART_DELAY_TICKS) outlined(c, Text[if (g.iron) "banner_tap_iron" else "banner_tap_endless"], w / 2, mid + (30f + 12f * (lines.size - 1)) * scale)
             }
             Phase.RUNNING -> Unit
         }
@@ -3290,7 +3291,7 @@ class GameRenderer(images: ImageLoader) {
                     menu.layout(w, height).firstOrNull { it.id == "stage:${Tutorial.STAGE}" }?.let { b ->
                         text.textSize = 4 * u
                         text.color = orange
-                        outlined(c, "START HERE", (b.left + b.right) / 2, b.bottom + 6 * u)
+                        outlined(c, Text["map_start_here"], (b.left + b.right) / 2, b.bottom + 6 * u)
                         text.textSize = 3.2f * u
                         text.color = Color.WHITE
                         outlined(c, Words.TUTORIAL_HINT, (b.left + b.right) / 2, b.bottom + 10.5f * u)
@@ -3300,7 +3301,7 @@ class GameRenderer(images: ImageLoader) {
             is Screen.Playing -> if (s.paused) {
                 overlay(c, w)
                 text.textSize = if (s.practice) 8 * u else 10 * u
-                menuLine(c, if (s.practice) "PAUSED: PRACTICE" else "PAUSED", w / 2, if (s.practice) 26 * u else 28 * u, w)
+                menuLine(c, Text[if (s.practice) "pause_title_practice" else "pause_title"], w / 2, if (s.practice) 26 * u else 28 * u, w)
             } else if (menu.resumeCountdown > 0) {
                 // Resumed (#165): 3, 2, 1 in the middle while the run holds still.
                 resumeCountdownDrawn = menu.resumeCountdown
@@ -3309,16 +3310,16 @@ class GameRenderer(images: ImageLoader) {
             }
             is Screen.PracticeStart -> {
                 titleOver(
-                    c, if (s.iron) "PRACTICE IRON ${s.stageId}" else "PRACTICE ${s.stageId}", 22f, 9f,
-                    "Pick where to start. Nothing is recorded: no stars, coins, ghosts or goals.", 30f, 3.6f, 38 * u, w, u,
+                    c, Text.format(if (s.iron) "practice_title_iron" else "practice_title", s.stageId), 22f, 9f,
+                    Text["practice_blurb"], 30f, 3.6f, 38 * u, w, u,
                     titleRoom = w - 2 * WORLD_TITLE_CLEAR * u, // clear of BACK, as the world map's
                 )
-                fitText(c, "Pause to set a flag anywhere; a fall or RETRY takes you straight back to it.", w / 2, 86 * u, w - 8 * u, 3.6f * u, rimmed = true)
+                fitText(c, Text["practice_flag_hint"], w / 2, 86 * u, w - 8 * u, 3.6f * u, rimmed = true)
             }
             is Screen.Settings -> {
                 overlay(c, w)
                 text.textSize = 9 * u
-                menuLine(c, "SETTINGS", w / 2, 14 * u, w)
+                menuLine(c, Text["settings_title"], w / 2, 14 * u, w)
                 // The store's last words under the rows (e.g. after RESTORE PURCHASE), one line per product.
                 if (s.tab == "data") {
                     columnText.clear()
@@ -3337,7 +3338,7 @@ class GameRenderer(images: ImageLoader) {
                 overlay(c, w)
                 overlay(c, w)
                 text.textSize = 9 * u
-                outlined(c, "ASK A GROWN-UP", w / 2, 14 * u)
+                outlined(c, Text["gate_title"], w / 2, 14 * u)
                 // Its words come from the engine (#32: no price or product name before the check).
                 drawGateWhy(c, com.jaypetez.byrdman.ui.ParentGate.why(s.gateFor), w, u)
                 text.color = Color.rgb(255, 214, 92)
@@ -3349,11 +3350,7 @@ class GameRenderer(images: ImageLoader) {
                 c.drawRoundRect(boxL, 40 * u, boxR, 50 * u, 2 * u, 2 * u, fill)
                 text.color = Color.WHITE
                 fitText(c, s.entry.ifEmpty { "_" }, w / 2, 48 * u, boxR - boxL - 2 * u, 7 * u)
-                val foot = if (menu.gateWaiting) {
-                    "Too many tries. The keys are resting for a little while."
-                } else {
-                    "No rush: take your time, or go back."
-                }
+                val foot = Text[if (menu.gateWaiting) "gate_resting" else "gate_no_rush"]
                 fitText(c, foot, w / 2, 88 * u, w - 8 * u, 3.4f * u, rimmed = true)
             }
             is Screen.Results -> if (s.daily != null) {
@@ -3367,7 +3364,7 @@ class GameRenderer(images: ImageLoader) {
                 overlay(c, w)
                 finaleDrawn = true
                 text.textSize = 12 * u
-                outlined(c, "THE END!", w / 2, 26 * u)
+                outlined(c, Text["ending_title"], w / 2, 26 * u)
                 // His outfit, the coin line and the credits line, made once per results screen (as drawEnding
                 // does), not every frame. The credits line is made again only if the Supporter Pack arrives
                 // (or goes) while the screen is on: a Supporter Pack owner gets a thank-you of their own in it.
@@ -3392,11 +3389,11 @@ class GameRenderer(images: ImageLoader) {
                 // Practice: how it went, and nothing earned.
                 overlay(c, w)
                 text.textSize = 10 * u
-                menuLine(c, if (s.result.iron) "PRACTICE IRON ${s.result.stageId}: CLEAR" else "PRACTICE ${s.result.stageId}: CLEAR", w / 2, 26 * u, w)
+                menuLine(c, Text.format(if (s.result.iron) "results_practice_iron" else "results_practice", s.result.stageId), w / 2, 26 * u, w)
                 drawBird(c, menu.progress.wardrobe.outfit, "jump", w / 2, 50 * u, 10 * u)
                 columnText.clear()
                 columnLine(com.jaypetez.byrdman.ui.PracticeControl.resultsLine(s.result, s.practiceDeaths), 58 * u, 4 * u)
-                columnLine("Practice: nothing recorded", 64 * u, 3.5f * u)
+                columnLine(Text["results_practice_note"], 64 * u, 3.5f * u)
                 drawColumn(c, w / 2, 50 * u, RESULTS_BUTTONS * u, w - 8 * u)
             } else {
                 overlay(c, w)
@@ -3404,10 +3401,7 @@ class GameRenderer(images: ImageLoader) {
                 // The last boss's first clear (batch 40): its own results; CONTINUE plays the ending, then
                 // the credits flight, whose results are THE END.
                 finaleDrawn = false
-                val title = when {
-                    s.result.iron -> "IRON ${s.result.stageId} CLEAR!"
-                    else -> "STAGE ${s.result.stageId} CLEAR!"
-                }
+                val title = Text.format(if (s.result.iron) "results_iron_clear" else "results_stage_clear", s.result.stageId)
                 menuLine(c, title, w / 2, 22 * u, w)
                 // The three stars (#202), each lit for what earns it and captioned with it, so an
                 // unlit one explains itself.
@@ -3435,14 +3429,14 @@ class GameRenderer(images: ImageLoader) {
                     // The target time shows once it counts (the stage has 3 stars); a resumed run's
                     // clock was broken (#246), and it says so instead of a time.
                     com.jaypetez.byrdman.ui.ResumeRules.timeNote(r, p.ironUnlocked(r.stageId)),
-                    if (s.improved) "New best!" else null,
-                    if (s.newFeather) "New feather!" else null,
+                    if (s.improved) Text["results_new_best"] else null,
+                    if (s.newFeather) Text["results_new_feather"] else null,
                     if (r.assisted) Words.ASSISTED_STAGE else null,
                     // Target times are the standard bird's (batch 32).
-                    if (!r.resumed && r.bird != Bird.STANDARD && r.targetTicks > 0 && p.ironUnlocked(r.stageId)) "Time stars: standard bird only" else null,
+                    if (!r.resumed && r.bird != Bird.STANDARD && r.targetTicks > 0 && p.ironUnlocked(r.stageId)) Text["results_time_stars_standard"] else null,
                     // Only when earned by this run, not on every later qualifying clear.
-                    if (s.newIron) "Iron badge!" else null,
-                    if (s.newTimeStar) "Time star!" else null,
+                    if (s.newIron) Text["results_iron_badge"] else null,
+                    if (s.newTimeStar) Text["results_time_star"] else null,
                     com.jaypetez.byrdman.ui.FeatherRecord.resultNote(r),
                 )
                 if (notes.isNotEmpty()) columnLine(notes.joinToString("  •  "), 54 * u, 3.5f * u)
@@ -3590,10 +3584,11 @@ class GameRenderer(images: ImageLoader) {
             c.drawRoundRect(dst, 2 * u, 2 * u, stroke)
             text.textSize = 3.4f * u
             val room = dst.width() - 1.5f * u
-            val wide = text.measureText("PRACTICE")
+            val word = Text["button_practice"]
+            val wide = text.measureText(word)
             text.textSize = PixelFont.fit(text.textSize, wide, room)
             text.color = Color.rgb(24, 20, 37)
-            c.drawText("PRACTICE", dst.centerX(), dst.centerY() + text.textSize * 0.35f, text)
+            c.drawText(word, dst.centerX(), dst.centerY() + text.textSize * 0.35f, text)
             text.color = Color.WHITE
             return
         }
@@ -3606,7 +3601,7 @@ class GameRenderer(images: ImageLoader) {
             c.drawRoundRect(dst, 2 * u, 2 * u, stroke)
             text.textSize = 3.6f * u
             text.color = Color.rgb(24, 20, 37)
-            c.drawText("IRON", dst.centerX(), dst.centerY() + 1.3f * u, text)
+            c.drawText(Text["button_iron"], dst.centerX(), dst.centerY() + 1.3f * u, text)
             text.color = Color.WHITE
             return
         }
@@ -3796,7 +3791,7 @@ class GameRenderer(images: ImageLoader) {
         c.drawRoundRect(dst, 2 * u, 2 * u, stroke)
         val cx = dst.centerX()
         text.color = CARD_TEXT
-        fitText(c, b.label ?: "REMIX", cx, door.label.baseline, b.right - b.left - 2 * u, door.label.size)
+        fitText(c, b.label ?: Text["remix_title"], cx, door.label.baseline, b.right - b.left - 2 * u, door.label.size)
         val t = door.tag
         dst.set(t.left, t.top, t.right, t.bottom)
         fill.color = Color.rgb(62, 39, 49)
@@ -3859,8 +3854,8 @@ class GameRenderer(images: ImageLoader) {
     private fun drawBonusCard(c: Canvas, b: Button, menu: Menu, u: Float) {
         val world = b.id.removePrefix("bonus:").toIntOrNull() ?: return
         val open = b.enabled
-        val name = Content.default.bonusFor(world)?.name ?: "Bonus"
-        val title = if (open) "BONUS: ${name.uppercase()}" else "SECRET BONUS STAGE"
+        val name = Content.default.bonusFor(world)?.name ?: Text["bonus_name_fallback"]
+        val title = if (open) Text.format("bonus_card_open", name.uppercase()) else Text["bonus_card_secret"]
         var line = if (open) BonusRules.bestLine(world, menu.progress) else BonusRules.hint(world, menu.worldName(world), menu.progress)
         dst.set(b.left, b.top, b.right, b.bottom)
         fill.color = if (open) BonusRules.OPEN_FILL else BonusRules.LOCKED_FILL
@@ -3893,9 +3888,9 @@ class GameRenderer(images: ImageLoader) {
         overlay(c, w)
         val r = s.result
         text.textSize = 10 * u
-        menuLine(c, "BONUS CLEAR!", w / 2, 22 * u, w)
+        menuLine(c, Text["bonus_clear"], w / 2, 22 * u, w)
         text.textSize = 4.5f * u
-        menuLine(c, Content.default.bonusFor(o.world)?.name ?: "Bonus stage", w / 2, 28.5f * u, w)
+        menuLine(c, Content.default.bonusFor(o.world)?.name ?: Text["bonus_stage_fallback"], w / 2, 28.5f * u, w)
         // The icon and the count centred as one group: the count starts past the icon (BonusRules.coinLine).
         val label = "${o.coins} / ${o.total}"
         text.textSize = BonusRules.COIN_TEXT * u
@@ -3906,13 +3901,13 @@ class GameRenderer(images: ImageLoader) {
         columnText.clear()
         columnLine(Words.bonusStats(r.coins, r.heartsLost, r.deaths), 48 * u, 3.5f * u)
         val notes = listOfNotNull(
-            if (o.allCoins) "Every coin!" else null,
+            if (o.allCoins) Text["results_every_coin"] else null,
             when {
-                o.before == null -> "First clear!"
-                o.newBest -> "New best!"
-                else -> "Best ${o.best} / ${o.total}"
+                o.before == null -> Text["results_first_clear"]
+                o.newBest -> Text["results_new_best"]
+                else -> Text.format("results_bonus_best", o.best, o.total)
             },
-            if (r.assisted) "Assisted" else null,
+            if (r.assisted) Text["results_assisted"] else null,
         )
         // Rimmed (#16) like the other results lines: plain over the sky it was 4.0:1.
         columnLine(notes.joinToString("  •  "), 54 * u, 3.5f * u)
@@ -3982,7 +3977,7 @@ class GameRenderer(images: ImageLoader) {
         overlay(c, w)
         overlay(c, w)
         text.textSize = 9 * u
-        outlined(c, "FULL FLIGHT", w / 2, 15 * u)
+        outlined(c, Text["paywall_title"], w / 2, 15 * u)
         val more = paywallWorlds(menu)
         val priceLine = FullFlightRules.priceLine(menu.price)
         val lay = paywallLayout(w, u, more.size, priceLine)
@@ -4222,7 +4217,7 @@ class GameRenderer(images: ImageLoader) {
         l.scale = menuScale
         l.height = height
         l.worlds = worlds
-        l.heading = "$worlds MORE WORLDS"
+        l.heading = Text.format("paywall_more_worlds", worlds)
         // #76: when nothing fits in the Bold face, a second pass in the narrower Regular, a unit from each side.
         var light = false
         var room = w - 8 * u
@@ -4512,7 +4507,7 @@ class GameRenderer(images: ImageLoader) {
         text.textAlign = Paint.Align.CENTER
         text.color = Color.WHITE
         text.textSize = 7 * u
-        outlined(c, "OPEN-SOURCE LICENCES", w / 2, 13 * u)
+        outlined(c, Text["licences_title"], w / 2, 13 * u)
         val pages = menu.licencePages
         val page = pages.getOrNull(s.page).orEmpty()
         fill.color = Color.argb(215, 24, 20, 37)
@@ -4544,14 +4539,14 @@ class GameRenderer(images: ImageLoader) {
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
         text.textSize = 9 * u
-        outlined(c, "SUPPORT BYRDMAN", w / 2, 13 * u) // room for three lines under it on the shortest screen (#147)
+        outlined(c, Text["support_title"], w / 2, 13 * u) // room for three lines under it on the shortest screen (#147)
         val gold = Color.rgb(255, 214, 92)
         // Three parts, each clear of the next however its lines wrap or grow (#142): what it is, under the title; the
         // four looks; and what it costs, over the buttons.
         columnText.clear()
-        columnLine("SUPPORTER PACK", 22.5f * u, 5.5f * u, gold)
-        columnLine("2 skins, 2 hats, and a thank-you to you in the credits.", 28.5f * u, 3.4f * u)
-        columnLine("Looks only: it changes nothing in play. Byrdman is just as fun without it.", 33.5f * u, 3.4f * u)
+        columnLine(Text["support_pack"], 22.5f * u, 5.5f * u, gold)
+        columnLine(Text["support_contents"], 28.5f * u, 3.4f * u)
+        columnLine(Text["support_looks_only"], 33.5f * u, 3.4f * u)
         drawColumn(c, w / 2, floor(13 * u + 0.5f) + PixelFont.scaleOf(9 * u), 39 * u, w - 8 * u)
         // The four looks, each on its own bird: as far apart as the longest name needs on one row.
         val looks = supportLooks
@@ -4565,7 +4560,7 @@ class GameRenderer(images: ImageLoader) {
             foot = maxOf(foot, floor(56 * u + (rows - 1) * fitSize * TextFit.LINE_GAP / 2 + 0.5f) + below(name, rows) * PixelFont.scaleOf(fitSize))
         }
         if (menu.supporter) {
-            columnLine("Thank you! Wear them from the shop. In the credits: \"${SupporterRules.CREDITS_THANKS}\"", 68 * u, 3.4f * u, Color.rgb(99, 199, 77))
+            columnLine(Text.format("support_thanks", SupporterRules.CREDITS_THANKS), 68 * u, 3.4f * u, Color.rgb(99, 199, 77))
         } else {
             columnLine(SupporterRules.COST_LINE, 66 * u, 3.4f * u)
             columnLine(SupporterRules.priceLine(menu.supporterPrice), 75 * u, 4.2f * u, gold)
@@ -4591,22 +4586,22 @@ class GameRenderer(images: ImageLoader) {
         // #31: a stack of single lines, each fitted (never wrapped into its neighbours), spaced by their
         // drawn sizes and spread over the card. A title too wide at the floor takes two rows when they fit, else "DAILY".
         dailyRows.clear()
-        dailyRows.add("TODAY'S DAILY", orange, 3.4f * u)
+        dailyRows.add(Text["daily_card_title"], orange, 3.4f * u)
         dailyRows.add(DailyRecord.label(date).substringBeforeLast(' '), Color.WHITE, 3.2f * u)
         if (!menu.dailyUnlocked) {
-            dailyRows.add("Finish the", Color.WHITE, 3f * u)
-            dailyRows.add("tutorial first", Color.WHITE, 3f * u)
+            dailyRows.add(Text["daily_card_locked_1"], Color.WHITE, 3f * u)
+            dailyRows.add(Text["daily_card_locked_2"], Color.WHITE, 3f * u)
         } else {
             val best = daily.bestOn(day)
-            dailyRows.add(if (best > 0) "Best $best" else Words.NO_BEST_YET, Color.WHITE, 3f * u)
-            dailyRows.add("Streak ${Counts.days(daily.streakOn(day))}", Color.WHITE, 3f * u)
+            dailyRows.add(if (best > 0) Text.format("daily_card_best", best) else Words.NO_BEST_YET, Color.WHITE, 3f * u)
+            dailyRows.add(Text.format("daily_card_streak", Counts.days(daily.streakOn(day))), Color.WHITE, 3f * u)
             // Paid, or not; a day paid under a wrong clock still says the streak needs it played.
             if (daily.claimed(day)) dailyRows.add(daily.rewardLine(day), Color.rgb(180, 180, 190), 3f * u)
             else dailyRows.add(daily.rewardLine(day), Color.rgb(254, 231, 97), 3.2f * u)
         }
         // The card is its usual height ([DailyLayout.USUAL_TOP] down) and grows upwards, to at most the
         // space it holds, when its lines need more (#31): the safe area's units can be smaller than the floor's.
-        var need = layoutStack(dailyRows, card.bottom - card.top - 2 * pad, card.right - card.left - 3 * u, split = 0, short = "DAILY", gap = DailyLayout.LINE_GAP * u)
+        var need = layoutStack(dailyRows, card.bottom - card.top - 2 * pad, card.right - card.left - 3 * u, split = 0, short = Text["daily_card_short"], gap = DailyLayout.LINE_GAP * u)
         // #76: a line still cut short (854 x 480, where the floor is over 5 units): the card widens to the right, as
         // far as its widest line needs, up to [DailyLayout.widest].
         if (stackLines.any { it.endsWith(TextFit.ELLIPSIS) }) {
@@ -4615,7 +4610,7 @@ class GameRenderer(images: ImageLoader) {
             var wide = 0f
             for (i in dailyRows.text.indices) wide = maxOf(wide, measureAt(dailyRows.text[i], maxOf(floor, menuSize(dailyRows.size[i]))))
             card = card.copy(right = (card.left + wide + 3 * u).coerceIn(card.right, widest.right))
-            need = layoutStack(dailyRows, card.bottom - card.top - 2 * pad, card.right - card.left - 3 * u, split = 0, short = "DAILY", gap = DailyLayout.LINE_GAP * u)
+            need = layoutStack(dailyRows, card.bottom - card.top - 2 * pad, card.right - card.left - 3 * u, split = 0, short = Text["daily_card_short"], gap = DailyLayout.LINE_GAP * u)
         }
         val x = (card.left + card.right) / 2
         val top = (card.bottom - need - 2 * pad).coerceIn(card.top, DailyLayout.USUAL_TOP * u)
@@ -4847,25 +4842,25 @@ class GameRenderer(images: ImageLoader) {
         val d = s.daily!!
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
-        titleOver(c, "DAILY CHALLENGE", 21f, 9f, DailyRecord.label(d.date), 27f, 3.6f, bigLineTop(u), w, u)
+        titleOver(c, Text["daily_title"], 21f, 9f, DailyRecord.label(d.date), 27f, 3.6f, bigLineTop(u), w, u)
         text.textSize = 8 * u
         text.color = Color.rgb(254, 231, 97)
-        menuLine(c, "SCORE ${d.score}", w / 2, 37 * u, w)
+        menuLine(c, Text.format("daily_score", d.score), w / 2, 37 * u, w)
         text.color = Color.WHITE
         // Byrdman, in what he wears, jumping for joy beside the score.
         drawBird(c, menu.progress.wardrobe.outfit, "jump", w / 2 - 40 * u, 40 * u, 10 * u)
         val bestLine = when {
-            d.assisted -> "${Words.ASSISTED_NO_RECORD}  •  best today ${d.best}"
-            d.newBest -> "New best today!"
-            else -> "Best today ${d.best}"
+            d.assisted -> Text.format("daily_assisted_best", Words.ASSISTED_NO_RECORD, d.best)
+            d.newBest -> Text["daily_new_best"]
+            else -> Text.format("daily_best", d.best)
         }
         columnText.clear()
         columnLine(bestLine, 43 * u, 3.5f * u)
         val r = s.result
         columnLine(Words.dailyStats(r.coins, r.bigCoins, r.deaths), 48 * u, 3.5f * u)
-        val streak = "streak ${Counts.days(d.streak)}"
+        val streak = Text.format("daily_streak", Counts.days(d.streak))
         columnLine(
-            if (d.reward > 0) "Daily reward ${Counts.plusCoins(d.reward)}  •  $streak" else "Today's reward already claimed  •  $streak",
+            if (d.reward > 0) Text.format("daily_reward", Counts.plusCoins(d.reward), streak) else Text.format("daily_reward_claimed", streak),
             54 * u, 3.5f * u, if (d.reward > 0) Color.rgb(254, 231, 97) else Color.rgb(200, 200, 210),
         )
         drawRunGoals(c, menu.progress.goals, w, u, 40 * u)
@@ -4875,26 +4870,26 @@ class GameRenderer(images: ImageLoader) {
 
     /** "worlds 1-5" or "worlds 1, 3": the worlds a course drew from, short. */
     private fun worldsLabel(worlds: List<Int>): String = when {
-        worlds.size == 1 -> "world ${worlds[0]}"
-        worlds == (worlds.first()..worlds.last()).toList() -> "worlds ${worlds.first()}-${worlds.last()}"
-        else -> "worlds ${worlds.joinToString(", ")}"
+        worlds.size == 1 -> Text.format("remix_world", worlds[0])
+        worlds == (worlds.first()..worlds.last()).toList() -> Text.format("remix_worlds_range", worlds.first(), worlds.last())
+        else -> Text.format("remix_worlds_list", worlds.joinToString(", "))
     }
 
     /** The remix screen: the length picker (buttons), that length's best and its course, and the worlds a new course uses. */
     private fun drawRemixMenu(c: Canvas, menu: Menu, s: Screen.RemixMenu, w: Float, u: Float) {
         text.textAlign = Paint.Align.CENTER
         text.textSize = 9 * u
-        titleOver(c, "REMIX", 18f, 9f, Words.REMIX_BLURB, 23.5f, 3.4f, 26 * u, w, u, short = Words.REMIX_BLURB_SHORT)
+        titleOver(c, Text["remix_title"], 18f, 9f, Words.REMIX_BLURB, 23.5f, 3.4f, 26 * u, w, u, short = Words.REMIX_BLURB_SHORT)
         val best = menu.progress.remix.best(s.pieces)
         columnText.clear()
         columnLine(
-            if (best == null) "No best yet at ${s.pieces} pieces" else "BEST ${RemixRecord.formatMargin(best.margin)} OVER PAR  (${RemixRecord.format(best.ticks)})",
+            if (best == null) Text.format("remix_no_best", s.pieces) else Text.format("remix_best", RemixRecord.formatMargin(best.margin), RemixRecord.format(best.ticks)),
             RemixLayout.BEST_Y * u, 5 * u, Color.rgb(254, 231, 97),
         )
         val line = if (best == null) {
-            "New courses use ${worldsLabel(menu.remixWorlds())}"
+            Text.format("remix_new_courses", worldsLabel(menu.remixWorlds()))
         } else {
-            "seed ${best.course.seed}  •  ${worldsLabel(best.course.worlds)}  •  new courses use ${worldsLabel(menu.remixWorlds())}"
+            Text.format("remix_seed_line", best.course.seed, worldsLabel(best.course.worlds), worldsLabel(menu.remixWorlds()))
         }
         columnLine(line, RemixLayout.WORLDS_Y * u, 3.4f * u)
         // Between the length picker and the play buttons, together: a long line wraps on the smallest screen (#142).
@@ -4906,17 +4901,17 @@ class GameRenderer(images: ImageLoader) {
         val o = s.remix!!
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
-        titleOver(c, "REMIX ${o.course.pieces}: CLEAR!", 21f, 9f, "seed ${o.course.seed}  •  ${worldsLabel(o.course.worlds)}  •  par ${RemixRecord.format(o.par)}", 27f, 3.6f, bigLineTop(u), w, u)
+        titleOver(c, Text.format("remix_clear_title", o.course.pieces), 21f, 9f, Text.format("remix_clear_line", o.course.seed, worldsLabel(o.course.worlds), RemixRecord.format(o.par)), 27f, 3.6f, bigLineTop(u), w, u)
         text.textSize = 8 * u
         text.color = Color.rgb(254, 231, 97)
-        menuLine(c, "TIME ${RemixRecord.format(o.ticks)}  (${RemixRecord.formatMargin(o.margin)})", w / 2, 37 * u, w)
+        menuLine(c, Text.format("remix_time", RemixRecord.format(o.ticks), RemixRecord.formatMargin(o.margin)), w / 2, 37 * u, w)
         text.color = Color.WHITE
         drawBird(c, menu.progress.wardrobe.outfit, "jump", w / 2 - 40 * u, 40 * u, 10 * u)
         val bestLine = when {
-            o.assisted -> Words.ASSISTED_NO_RECORD + (o.best?.let { "  •  best ${RemixRecord.formatMargin(it.margin)} over par" } ?: "")
-            o.newBest -> "New best for ${o.course.pieces} pieces!"
-            o.best != null -> "Best ${RemixRecord.formatMargin(o.best!!.margin)} over par (${RemixRecord.format(o.best!!.ticks)})"
-            else -> "No best yet"
+            o.assisted -> Words.ASSISTED_NO_RECORD + (o.best?.let { Text.format("remix_assisted_best", RemixRecord.formatMargin(it.margin)) } ?: "")
+            o.newBest -> Text.format("remix_new_best", o.course.pieces)
+            o.best != null -> Text.format("remix_best_line", RemixRecord.formatMargin(o.best!!.margin), RemixRecord.format(o.best!!.ticks))
+            else -> Words.NO_BEST_YET
         }
         columnText.clear()
         columnLine(bestLine, 43 * u, 3.5f * u)
@@ -4967,7 +4962,7 @@ class GameRenderer(images: ImageLoader) {
         while (true) {
             while (columnText.size > above) columnText.removeAt(columnText.lastIndex)
             val more = run.completed.size - shown
-            columnLine(if (moreInHeader && more > 0) "$header  •  +$more more: see GOALS" else header, GoalsLayout.RUN_HEADER_Y * u, GoalsLayout.RUN_HEADER_SIZE * u)
+            columnLine(if (moreInHeader && more > 0) Text.format("run_goals_more_header", header, more) else header, GoalsLayout.RUN_HEADER_Y * u, GoalsLayout.RUN_HEADER_SIZE * u)
             for (i in 0 until shown) columnLine(run.completed[i], (65.5f + i * 4.5f) * u, 3f * u)
             if (!sure) {
                 sure = true
@@ -4983,7 +4978,7 @@ class GameRenderer(images: ImageLoader) {
         drawColumn(c, w / 2, first, last, room)
         text.textSize = GoalsLayout.RESULTS_FOOTER_SIZE * u
         // Toasts keep clear of this line (GoalsLayout.resultsFooter, issue #94).
-        if (!moreInHeader && run.completed.size > shown) menuLine(c, "+${run.completed.size - shown} more: see GOALS", w / 2, GoalsLayout.RESULTS_FOOTER_Y * u, w)
+        if (!moreInHeader && run.completed.size > shown) menuLine(c, Text.format("run_goals_more", run.completed.size - shown), w / 2, GoalsLayout.RESULTS_FOOTER_Y * u, w)
     }
 
     /**
@@ -5380,7 +5375,7 @@ class GameRenderer(images: ImageLoader) {
         overlay(c, w)
         val goals = menu.progress.goals
         text.textSize = 9 * u
-        menuLine(c, "GOALS", w / 2, 14 * u, w)
+        menuLine(c, Text["goals_title"], w / 2, 14 * u, w)
         drawWallet(c, goals.wallet, w - 4 * u, 13 * u, u, Paint.Align.RIGHT)
         val cells = GoalsLayout.cells(s.tab, w, height, s.page)
         when (s.tab) {
@@ -5605,11 +5600,11 @@ class GameRenderer(images: ImageLoader) {
             // The third card's note also says what all three earn; on a narrow card, only that.
             val notes = when {
                 i < 2 -> MANY_RUNS
-                events.hasHat(key.event.hat) -> listOf("${MANY_RUNS[0]}  •  $hat: yours", "$hat: yours")
-                else -> listOf("${MANY_RUNS[0]}  •  all three earn the $hat", "all three earn the $hat", "all three: $hat")
+                events.hasHat(key.event.hat) -> listOf(Text.format("event_hat_yours_long", MANY_RUNS[0], hat), Text.format("event_hat_yours", hat))
+                else -> listOf(Text.format("event_hat_earn_long", MANY_RUNS[0], hat), Text.format("event_hat_earn", hat), Text.format("event_hat_earn_short", hat))
             }
             val goal = m.text(m.goal)
-            missionText(c, b, "${key.event.title}: $goal", notes, goal, notes, "+${m.reward}", "$progress / ${m.goal}", u)
+            missionText(c, b, Text.format("event_mission", key.event.title, goal), notes, goal, notes, "+${m.reward}", "$progress / ${m.goal}", u)
         }
         text.textAlign = Paint.Align.CENTER
     }
@@ -5644,7 +5639,7 @@ class GameRenderer(images: ImageLoader) {
     }
 
     /** "5.0 s" for [ticks]. */
-    private fun seconds(ticks: Int) = Formats.oneDecimal(ticks / Config.TICKS_PER_SECOND.toFloat()) + " s"
+    private fun seconds(ticks: Int) = Text.format("upgrade_seconds", Formats.oneDecimal(ticks / Config.TICKS_PER_SECOND.toFloat()))
 
     /** A row of [PowerUps.MAX_LEVEL] level pips centred on [cx], [level] of them lit. */
     private fun levelPips(c: Canvas, level: Int, cx: Float, cy: Float, size: Float) {
@@ -5672,7 +5667,7 @@ class GameRenderer(images: ImageLoader) {
         val room = p.right - p.left - 4 * u
         val level = upgrades.level(chosen)
         val now = seconds(chosen.ticksAt(level))
-        val line = if (upgrades.maxed(chosen)) "Lasts $now (max)" else "Lasts $now, next ${seconds(chosen.ticksAt(level + 1))}"
+        val line = if (upgrades.maxed(chosen)) Text.format("upgrade_lasts_max", now) else Text.format("upgrade_lasts", now, seconds(chosen.ticksAt(level + 1)))
         // The magnet's two lines go as one block under the pips, a unit from each side so they wrap
         // less (#16). At the smallest size both wrap: four rows, taller than the 11 units under the
         // pips, so the ring, name, blurb and pips move up by what is over (the ring shrinks by half
@@ -5759,7 +5754,7 @@ class GameRenderer(images: ImageLoader) {
             val price = upgrades.nextPrice(up)
             if (price == null) {
                 text.color = Color.rgb(99, 199, 77)
-                fitText(c, "MAX", bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
+                fitText(c, Text["upgrade_max"], bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
                 text.color = Color.WHITE
             } else {
                 // A coin and the next level's price, dimmed when the wallet can't pay it.
@@ -5772,7 +5767,7 @@ class GameRenderer(images: ImageLoader) {
         overlay(c, w)
         val wardrobe = menu.progress.wardrobe
         text.textSize = 9 * u
-        menuLine(c, "SHOP", w / 2, 14 * u, w)
+        menuLine(c, Text["shop_title"], w / 2, 14 * u, w)
         drawWallet(c, menu.progress.goals.wallet, w - 4 * u, 13 * u, u, Paint.Align.RIGHT)
         if (s.kind == ShopKind.POWER) {
             drawUpgrades(c, menu, s, w, u)
@@ -5787,9 +5782,9 @@ class GameRenderer(images: ImageLoader) {
         val room = p.right - p.left - 4 * u
         val state = when {
             wardrobe.isEquipped(item) -> Words.WEARING_LINE
-            wardrobe.owns(item) -> "Owned"
-            item.supporter -> "Supporter Pack: thank you!"
-            item.event != null -> "${item.event!!.title} missions"
+            wardrobe.owns(item) -> Text["owned_line"]
+            item.supporter -> Text["shop_supporter_line"]
+            item.event != null -> Text.format("shop_event_line", item.event!!.title)
             item.featherTier > 0 -> Words.featherPreview(item.featherTier)
             else -> Counts.coins(item.price)
         }
@@ -5821,8 +5816,8 @@ class GameRenderer(images: ImageLoader) {
             val tag = when {
                 wardrobe.isEquipped(it) -> Words.WEARING
                 // A Supporter Pack item (shown only once owned): a thank-you tag, never a price.
-                it.supporter -> "SUPPORTER"
-                wardrobe.owns(it) -> "OWNED"
+                it.supporter -> Text["shop_tag_supporter"]
+                wardrobe.owns(it) -> Text["owned_tag"]
                 // An event hat: earned by its event's missions, never for coins.
                 it.event != null -> it.event!!.title.uppercase()
                 // A feather hat: earned by its colour's feathers, never for coins (#168: named by colour).
@@ -5875,9 +5870,9 @@ class GameRenderer(images: ImageLoader) {
         val birds = menu.progress.birds
         val outfit = menu.progress.wardrobe.outfit
         text.textSize = 9 * u
-        menuLine(c, "BIRDS", w / 2, 14 * u, w)
+        menuLine(c, Text["birds_title"], w / 2, 14 * u, w)
         drawWallet(c, menu.progress.goals.wallet, w - 4 * u, 13 * u, u, Paint.Align.RIGHT)
-        fitText(c, "Each plays differently. Endless, the daily, Iron and remixes use the standard bird.", w / 2, 27 * u, w - 8 * u, 3.4f * u, rimmed = true)
+        fitText(c, Text["birds_blurb"], w / 2, 27 * u, w - 8 * u, 3.4f * u, rimmed = true)
 
         val p = ShopLayout.preview(w, height)
         val shown = Birds.card(s.selected)
@@ -5886,7 +5881,7 @@ class GameRenderer(images: ImageLoader) {
         val room = p.right - p.left - 4 * u
         val state = when {
             birds.chosen == s.selected -> Words.PLAYING_LINE
-            birds.owns(s.selected) -> "Owned"
+            birds.owns(s.selected) -> Text["owned_line"]
             else -> Counts.coins(shown.price)
         }
         // Its three lines inside the card, clear of its bottom edge (#175), from the state up: each on its
@@ -5935,7 +5930,7 @@ class GameRenderer(images: ImageLoader) {
                     fitText(c, Words.PLAYING, bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u, rimmed = true)
                     text.color = Color.WHITE
                 }
-                birds.owns(bird) -> fitText(c, "OWNED", bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
+                birds.owns(bird) -> fitText(c, Text["owned_tag"], bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
                 else -> {
                     drawPrice(c, info.price, birds.canBuy(bird, menu.progress.goals), bcx, b.bottom - 1.6f * u, u)
                 }
@@ -6229,8 +6224,8 @@ class GameRenderer(images: ImageLoader) {
         const val COLUMN_LINES = 8
 
         /** A mission card's note: its count starts again each run, or goes on from run to run. */
-        val ONE_RUN = listOf("in one run")
-        val MANY_RUNS = listOf("adds up over runs")
+        val ONE_RUN get() = listOf(Text["goal_one_run"])
+        val MANY_RUNS get() = listOf(Text["goal_many_runs"])
 
         /** The results' stars (#202): their size, pitch and top, and their captions' size and baseline (units). */
         const val STAR_SIZE = 10.5f
@@ -6262,9 +6257,7 @@ class GameRenderer(images: ImageLoader) {
         /** How solid the ghost is, out of 255. */
         const val GHOST_ALPHA = 170
 
-        /** The practice badge's word. */
-        const val PRACTICE = "PRACTICE"
-
+    
         /** The ghost always wears the classic look (its colour comes from [ghostPaint]). */
         val GHOST_LOOK = com.jaypetez.byrdman.ui.Outfit()
 

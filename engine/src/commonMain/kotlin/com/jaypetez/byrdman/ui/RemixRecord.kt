@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Config
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.Remix
@@ -103,7 +104,7 @@ class RemixRecord(private val content: Content = Content.default) {
         fun formatMargin(ticks: Int): String {
             val sign = if (ticks < 0) "-" else "+"
             val tenths = (kotlin.math.abs(ticks).toLong() * 10 + Config.TICKS_PER_SECOND - 1) / Config.TICKS_PER_SECOND
-            return "$sign${tenths / 10}.${tenths % 10} s"
+            return Text.format("remix_margin", "$sign${tenths / 10}.${tenths % 10}")
         }
     }
 }

@@ -1,11 +1,12 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Remix
 
 /** Where the remix buttons go: on the title (right side, between SETTINGS and SHOP) and on the remix screen. */
 object RemixLayout {
     /** The title's REMIX button, on the right, mirroring the daily card's height on the left. */
-    fun titleButton(w: Float, u: Float, enabled: Boolean) = Button("remix", w - 30 * u, 58 * u, w - 4 * u, 70 * u, enabled, label = "REMIX")
+    fun titleButton(w: Float, u: Float, enabled: Boolean) = Button("remix", w - 30 * u, 58 * u, w - 4 * u, 70 * u, enabled, label = Text["remix_title"])
 
     /** Half the ghost switch's width (units of h/100): wide enough for its Settings label at full size. */
     const val GHOST_HALF = 36f
@@ -43,12 +44,12 @@ object RemixLayout {
         val tabsLeft = w / 2 - (Remix.LENGTHS.size * tabW + (Remix.LENGTHS.size - 1) * gap) / 2
         val tabs = Remix.LENGTHS.mapIndexed { i, n ->
             val x = tabsLeft + i * (tabW + gap)
-            Button("pieces:$n", x, 26 * u, x + tabW, 36 * u, label = "$n PIECES")
+            Button("pieces:$n", x, 26 * u, x + tabW, 36 * u, label = Text.format("remix_pieces", n))
         }
         val half = minOf(40 * u, (w - 12 * u) / 2)
         return listOf(Button("back", 4 * u, 4 * u, 22 * u, 16 * u)) + tabs + listOf(
-            Button("remixNew", w / 2 - 2 * u - half, 60 * u, w / 2 - 2 * u, 74 * u, enabled = open, label = "NEW COURSE"),
-            Button("remixBest", w / 2 + 2 * u, 60 * u, w / 2 + 2 * u + half, 74 * u, enabled = open && hasBest, label = "RACE BEST"),
+            Button("remixNew", w / 2 - 2 * u - half, 60 * u, w / 2 - 2 * u, 74 * u, enabled = open, label = Text["remix_new_course"]),
+            Button("remixBest", w / 2 + 2 * u, 60 * u, w / 2 + 2 * u + half, 74 * u, enabled = open && hasBest, label = Text["remix_race_best"]),
             Button("remixGhost", w / 2 - GHOST_HALF * u, 80 * u, w / 2 + GHOST_HALF * u, 90 * u, label = Words.ghostSwitch(ghost)),
         )
     }

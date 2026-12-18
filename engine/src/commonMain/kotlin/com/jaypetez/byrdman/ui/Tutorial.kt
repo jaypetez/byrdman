@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.GameEvent
 import com.jaypetez.byrdman.core.Input
@@ -13,7 +14,11 @@ enum class Move { TAP, DOUBLE_JUMP, HOLD, THROW, SLIDE }
  * start of chunk [chunk] (its first use in the stage), and able to do [move], the game waits
  * for it. [text] is the big prompt, [hint] the line under it.
  */
-data class TutorialStep(val move: Move, val chunk: String, val from: Float, val to: Float, val text: String, val hint: String)
+data class TutorialStep(val move: Move, val chunk: String, val from: Float, val to: Float, val textKey: String, val hintKey: String) {
+    /** The prompt and its hint, from the string table (#17). */
+    val text get() = Text[textKey]
+    val hint get() = Text[hintKey]
+}
 
 /**
  * The guided Training 0-1, as plain Kotlin (no Android, JVM-tested).
@@ -163,22 +168,22 @@ class Tutorial(chunkStarts: List<Pair<Float, String>>, val steps: List<TutorialS
          */
         val TRAINING = listOf(
             // gap2's hole is at 72..108: a tap here hops it (a hop carries ~53 units).
-            TutorialStep(Move.TAP, "gap2", 58f, 66f, "TAP TO JUMP", "Hop over the gap"),
+            TutorialStep(Move.TAP, "gap2", 58f, 66f, "tutorial_1", "tutorial_1_hint"),
             // gap3's hole is at 72..126, too wide for one hop: hop, then jump again at the top.
-            TutorialStep(Move.TAP, "gap3", 56f, 64f, "TAP TO JUMP…", "This gap is wider"),
-            TutorialStep(Move.DOUBLE_JUMP, "gap3", 66f, 110f, "…AND TAP AGAIN IN THE AIR", "A second jump in mid-air"),
+            TutorialStep(Move.TAP, "gap3", 56f, 64f, "tutorial_2", "tutorial_2_hint"),
+            TutorialStep(Move.DOUBLE_JUMP, "gap3", 66f, 110f, "tutorial_3", "tutorial_3_hint"),
             // Open ground under the high big coin: room for a full held jump (~4.5 tiles up). The
             // window is long, so a hop that wasn't held lands inside it and is asked again.
-            TutorialStep(Move.HOLD, "big_coin_high", 50f, 130f, "HOLD TO JUMP HIGHER", "The longer you hold, the higher you go"),
+            TutorialStep(Move.HOLD, "big_coin_high", 50f, 130f, "tutorial_4", "tutorial_4_hint"),
             // The cracked wall is at 162; the seed pouch at 36 is already picked up.
-            TutorialStep(Move.THROW, "breakable_wall", 54f, 66f, "SWIPE RIGHT TO THROW", "Seeds break cracked walls"),
+            TutorialStep(Move.THROW, "breakable_wall", 54f, 66f, "tutorial_5", "tutorial_5_hint"),
             // The low wall starts at 90: a slide from here gets under it.
-            TutorialStep(Move.SLIDE, "low_ceiling", 66f, 74f, "SWIPE DOWN TO SLIDE", "Slide under the low wall"),
+            TutorialStep(Move.SLIDE, "low_ceiling", 66f, 74f, "tutorial_6", "tutorial_6_hint"),
         )
 
         /** The prompt for [step], with the throw mirrored for left-handed controls. */
         fun text(step: TutorialStep, leftHanded: Boolean): String =
-            if (step.move == Move.THROW && leftHanded) step.text.replace("RIGHT", "LEFT") else step.text
+            if (step.move == Move.THROW && leftHanded) Text["tutorial_throw_left"] else step.text
 
         /** Ready for [move] here: on the ground (or, for a double jump, at the top of a jump), finger up. */
         private fun ready(move: Move, g: Game): Boolean {

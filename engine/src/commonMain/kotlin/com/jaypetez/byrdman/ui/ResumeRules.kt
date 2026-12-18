@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.ResumePoint
 import com.jaypetez.byrdman.core.StageResult
@@ -32,6 +33,6 @@ object ResumeRules {
     fun timeNote(r: StageResult, timeStarOpen: Boolean): String? = when {
         r.targetTicks <= 0 || !timeStarOpen -> null
         r.resumed -> Words.RESUMED_RESULT
-        else -> "Time ${TargetTimes.format(r.ticks)} (target ${TargetTimes.format(r.targetTicks)})"
+        else -> Text.format("results_time_target", TargetTimes.format(r.ticks), TargetTimes.format(r.targetTicks))
     }
 }

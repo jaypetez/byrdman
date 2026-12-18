@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import kotlin.time.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -16,17 +17,18 @@ import kotlinx.datetime.todayIn
  * (`DatesJvmTest` compares them with `java.time` over every day of the years the game runs in).
  */
 object Dates {
-    private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-    private val DAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    /** The names' keys in the string table (#17): `month_short_1` to `_12`, `day_short_1` (Monday) to `_7`. */
+    private val MONTHS = List(12) { "month_short_${it + 1}" }
+    private val DAYS = List(7) { "day_short_${it + 1}" }
 
     /** Today on the phone's calendar, in its time zone (`LocalDate.now()`). */
     fun today(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
 
     /** "Nov" for 11: the English short month name (`TextStyle.SHORT`, `Locale.ENGLISH`). */
-    fun monthShort(month: Int): String = MONTHS[month - 1]
+    fun monthShort(month: Int): String = Text[MONTHS[month - 1]]
 
     /** "Thu": the English short day name (`EEE`, `Locale.ENGLISH`) of [date]. */
-    fun dayShort(date: LocalDate): String = DAYS[date.dayOfWeek.ordinal]
+    fun dayShort(date: LocalDate): String = Text[DAYS[date.dayOfWeek.ordinal]]
 
     /** The date [epochDay] days after 1970-01-01 (`LocalDate.ofEpochDay`). */
     fun ofEpochDay(epochDay: Long): LocalDate = LocalDate.fromEpochDays(epochDay)
