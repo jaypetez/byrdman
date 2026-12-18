@@ -207,7 +207,7 @@ object GoalsLayout {
         }
         return listOf(Button("back", 4 * u, 4 * u, 22 * u, 16 * u)) + TABS.mapIndexed { i, t ->
             val x = left + i * (tabW + tabGap)
-            Button("goals:$t", x, 20 * u, x + tabW, 30 * u, label = t.uppercase())
+            Button("goals:$t", x, 20 * u, x + tabW, 30 * u, label = Text["goals_tab_$t"])
         } + pager + if (tab == "missions" && reroll) rerollButtons(w, h) else emptyList()
     }
 

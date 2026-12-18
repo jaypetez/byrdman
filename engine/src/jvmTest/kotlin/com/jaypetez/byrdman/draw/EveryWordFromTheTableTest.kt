@@ -11,8 +11,11 @@ import com.jaypetez.byrdman.text.Strings
 import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.ui.CreditsRoll
 import com.jaypetez.byrdman.ui.EveryScreen
+import com.jaypetez.byrdman.ui.Goals
+import com.jaypetez.byrdman.ui.GoalsLayout
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.SeasonEvent
 import com.jaypetez.byrdman.ui.TextSize
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -23,8 +26,10 @@ import kotlin.test.assertTrue
  * ([EveryScreen], at the smallest and the largest TEXT SIZE, on a phone and a tablet) and the run's
  * HUD and banners are drawn, and no drawn word may keep a letter that isn't Q.
  *
- * Left out until stage 3 moves them: `:core`'s content (stage, bonus and credits-flight names) and the
- * credits roll, both mostly names, and the game's own name.
+ * Left out until later stages move them: `:core`'s content (stage, bonus and credits-flight names) and the
+ * credits roll, both mostly names (stage 3); the missions' words on the Goals screens and the results
+ * (stage 4: they are counted, so they move with the plurals); the game's own name, and the pause
+ * button's II.
  */
 class EveryWordFromTheTableTest {
     /** English with every letter turned to Q (placeholders kept, so templates still fill). */
@@ -35,8 +40,15 @@ class EveryWordFromTheTableTest {
     /** The text drawn that a table doesn't hold yet (see the class comment), lower case, longest first. */
     private val names: List<String> by lazy {
         val c = Content.default
-        (c.stages.map { it.name } + c.bonus.map { it.name } + listOfNotNull(c.credits?.name) + CreditsRoll.LINES + "BYRDMAN")
+        (c.stages.map { it.name } + c.bonus.map { it.name } + listOfNotNull(c.credits?.name) + CreditsRoll.LINES + "BYRDMAN" + "II")
             .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
+    }
+
+    /** The missions' words (stage 4), lower case: allowed on the Goals screens and the results only. */
+    private val missionWords: Set<String> by lazy {
+        val texts = (Goals.POOL + SeasonEvent.entries.flatMap { it.missions }).map { it.text(0) }
+        val parts = texts.flatMap { t -> listOf(true, false).flatMap { GoalsLayout.missionParts(t, it).toList() } }
+        (texts + parts).flatMap { WORD.findAll(it.lowercase()).map { m -> m.value }.toList() }.toSet()
     }
 
     /** [line] with every name in it blanked out. */
@@ -108,7 +120,9 @@ class EveryWordFromTheTableTest {
         Text.strings = Pseudo
         try {
             for ((screen, lines) in drawnLines()) for (line in lines) {
-                val left = WORD.findAll(withoutNames(line)).map { it.value }.filter { word -> word.any { it != 'q' } }.toList()
+                val missions = screen.startsWith("goals") || screen.startsWith("results")
+                val left = WORD.findAll(withoutNames(line)).map { it.value }
+                    .filter { word -> word.any { it != 'q' } && !(missions && word in missionWords) }.toList()
                 if (left.isNotEmpty()) bad += "'$line' (${screen.substringBeforeLast(' ')})"
             }
         } finally {

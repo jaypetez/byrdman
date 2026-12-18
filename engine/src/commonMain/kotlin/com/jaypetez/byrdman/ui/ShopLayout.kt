@@ -57,7 +57,7 @@ object ShopLayout {
         val tabsLeft = w / 2 - (shelves.size * tabW + (shelves.size - 1) * tabGap) / 2
         val tabs = shelves.mapIndexed { i, t ->
             val x = tabsLeft + i * (tabW + tabGap)
-            Button("shop:$t", x, 20 * u, x + tabW, 30 * u, label = t.uppercase())
+            Button("shop:$t", x, 20 * u, x + tabW, 30 * u, label = Text["shop_tab_" + t.replace('-', '_')])
         }
         val p = preview(w, h)
         val act = action?.let { Button("shopAction", p.left, 83 * u, p.right, 95 * u, enabled = actionEnabled, label = it) }

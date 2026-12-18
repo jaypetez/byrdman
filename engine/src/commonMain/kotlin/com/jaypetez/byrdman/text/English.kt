@@ -670,5 +670,29 @@ object English : Strings {
         "bird_glider_blurb" to "Hold jump to glide down",
         "bird_tough" to "Tough Bird",
         "bird_tough_blurb" to "An extra heart, but slower",
+        // Settings' values (Sensitivity, TextSize).
+        "sensitivity_low" to "Low",
+        "sensitivity_normal" to "Normal",
+        "sensitivity_high" to "High",
+        "text_size_normal" to "Normal",
+        "text_size_large" to "Large",
+        "text_size_largest" to "Largest",
+
+        // Goals' and the shop's tabs (GoalsLayout, ShopLayout).
+        "goals_tab_missions" to "MISSIONS",
+        "goals_tab_event" to "EVENT",
+        "goals_tab_achievements" to "ACHIEVEMENTS",
+        "goals_tab_stats" to "STATS",
+        "shop_tab_skins" to "SKINS",
+        "shop_tab_hats" to "HATS",
+        "shop_tab_power_ups" to "POWER-UPS",
+        "shop_tab_event" to "EVENT",
+        "shop_tab_feathers" to "FEATHERS",
+
+        // A remix's margin over par (RemixRecord).
+        "remix_margin" to "%1\$s s",
+
+        // The line under THE END (CreditsRoll).
+        "credits_finale" to "Thanks for playing!  Art: Kenney (CC0) and our own  •  Music: Juhani Junkala, HydroGene, Zane Little, MintoDog, Guy G. Gamerson, emanresU, nene (CC0)",
     )
 }

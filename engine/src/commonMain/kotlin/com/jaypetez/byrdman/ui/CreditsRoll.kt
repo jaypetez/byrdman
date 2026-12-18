@@ -1,5 +1,7 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
+
 /**
  * The credits that scroll over the credits flight (batch 40, #115): the same list as `CREDITS.md`
  * (the art, every music track's author and title, the sound packs and their licence, and the testers).
@@ -40,7 +42,7 @@ object CreditsRoll {
     const val PACKS_NOTE = "All the packs above are CC0."
 
     /** The line under THE END (see CREDITS.md for every file and its licence): CC0 for Kenney's art and the music, none for our own art. */
-    const val FINALE_LINE = "Thanks for playing!  Art: Kenney (CC0) and our own  •  Music: Juhani Junkala, HydroGene, Zane Little, MintoDog, Guy G. Gamerson, emanresU, nene (CC0)"
+    val FINALE_LINE get() = Text["credits_finale"]
 
     /** From one line to the next, and the text's size (units of h/100). */
     const val PITCH = 5.5f
