@@ -23,8 +23,8 @@ class TextKeysTest {
         return calls.flatMap { Regex(""""([a-z0-9_]+)"""").findAll(it).map { m -> m.groupValues[1] } }.toList()
     }
 
-    /** The keys made at run time, by prefix: badges, stats and settings tabs. */
-    private val built = listOf("achievement_", "stat_", "settings_tab_")
+    /** The keys made at run time, by prefix: badges, stats, settings tabs, world names, day and month names, and counts. */
+    private val built = listOf("achievement_", "stat_", "settings_tab_", "world_", "month_short_", "day_short_", "count_")
 
     @Test
     fun `every key asked for has English`() {

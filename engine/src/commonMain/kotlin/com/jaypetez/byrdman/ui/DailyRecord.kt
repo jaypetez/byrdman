@@ -1,6 +1,7 @@
 package com.jaypetez.byrdman.ui
 
 import com.jaypetez.byrdman.core.Daily
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.StageResult
 import kotlinx.datetime.LocalDate
 
@@ -84,8 +85,8 @@ class DailyRecord {
     /** The daily card's reward line for [day]: what finishing it would pay, or that it was paid. */
     fun rewardLine(day: Long) = when {
         streakPending(day) -> STREAK_ONLY
-        claimed(day) -> "Reward claimed"
-        else -> "Reward +${rewardOn(day)}"
+        claimed(day) -> Text["daily_reward_claimed_short"]
+        else -> Text.format("daily_reward_short", rewardOn(day))
     }
 
     /** The reward finishing [day] would pay now (0 if it is claimed). */
@@ -189,7 +190,7 @@ class DailyRecord {
         const val NONE = -1L
 
         /** The card's reward line for a day paid already (under a clock set ahead): playing it still moves the streak on. Short enough for the card (#193). */
-        const val STREAK_ONLY = "For streak only"
+        val STREAK_ONLY get() = Text["daily_streak_only"]
         const val REWARD = 50
         const val STREAK_STEP = 10
         const val STREAK_CAP = 6
@@ -226,6 +227,6 @@ class DailyRecord {
          * (the year is 4 digits for every date a daily can have: [FIRST_DAY] to [MAX_DAY]).
          */
         fun label(date: LocalDate): String =
-            "${Dates.dayShort(date)} ${date.day} ${Dates.monthShort(date.monthValue)} ${date.year.toString().padStart(4, '0')}".uppercase()
+            Text.format("date_label", Dates.dayShort(date), date.day, Dates.monthShort(date.monthValue), date.year.toString().padStart(4, '0')).uppercase()
     }
 }
