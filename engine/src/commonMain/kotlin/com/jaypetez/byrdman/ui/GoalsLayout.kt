@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.draw.PixelFont
 
 /**
@@ -183,7 +184,7 @@ object GoalsLayout {
     }
 
     /** The GOALS button on the title screen, top left (settings is top right). */
-    fun titleButton(u: Float) = Button("goals", 4 * u, 4 * u, 30 * u, 16 * u, label = "GOALS")
+    fun titleButton(u: Float) = Button("goals", 4 * u, 4 * u, 30 * u, 16 * u, label = Text["goals_title"])
 
     /**
      * BACK, the tabs, and on the achievements tab its pager (issue #133): "<" and ">" in the shop's
@@ -214,7 +215,7 @@ object GoalsLayout {
     const val REROLL = "reroll:"
 
     /** The reroll button's label: short, a verb a child knows. */
-    const val REROLL_LABEL = "SWAP"
+    val REROLL_LABEL get() = Text["goals_swap"]
 
     /** The reroll button's width and its gap from its card, in units of h/100. */
     private const val SWAP_W = 15f

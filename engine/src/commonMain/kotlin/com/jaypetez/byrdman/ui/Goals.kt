@@ -189,7 +189,7 @@ class RunReport {
     /** The results' coins line: "+N coins (first clear bonus!)  •  wallet W". */
     fun header(wallet: Int): String {
         val note = if (notes.isEmpty()) "" else " (${notes.joinToString(", ")})"
-        return "${Counts.plusCoins(banked)}$note  •  wallet $wallet"
+        return Text.format("goals_wallet_line", Counts.plusCoins(banked), note, wallet)
     }
 }
 
@@ -553,7 +553,7 @@ class Goals(
         wallet = (wallet.toLong() + coins).coerceAtMost(MAX).toInt()
         lastRun.banked += coins
         lastRun.completed += outcome.payLine
-        toast("${Counts.plusCoins(coins)}: ${outcome.payLine}")
+        toast(Text.format("toast_pay", Counts.plusCoins(coins), outcome.payLine))
     }
 
     /**

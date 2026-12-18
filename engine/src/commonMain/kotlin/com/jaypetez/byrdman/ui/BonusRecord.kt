@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Bonus
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.StageResult
@@ -142,8 +143,8 @@ class BonusRecord(
          * The results' pay lines, in words a young player reads at a glance: no decimals, and not
          * "daily" (that is the daily challenge). The first says the full pay is used up for today.
          */
-        const val FULL_LINE = "First play today: every coin is yours! Next plays: 1 in 4."
-        const val REPEAT_LINE = "Bonus coins today: 1 in 4. All of them again tomorrow!"
+        val FULL_LINE get() = Text["bonus_full_line"]
+        val REPEAT_LINE get() = Text["bonus_repeat_line"]
 
         private val contentTotals: Map<Int, Int> by lazy {
             val c = Content.default

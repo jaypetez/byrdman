@@ -24,7 +24,7 @@ class TextKeysTest {
     }
 
     /** The keys made at run time, by prefix: badges, stats, settings tabs, world names, day and month names, and counts. */
-    private val built = listOf("achievement_", "stat_", "settings_tab_", "world_", "month_short_", "day_short_", "count_", "event_title_", "event_card_")
+    private val built = listOf("achievement_", "stat_", "settings_tab_", "world_", "month_short_", "day_short_", "count_", "event_title_", "event_card_", "skin_", "hat_", "upgrade_", "bird_", "tutorial_", "ride_", "button_")
 
     @Test
     fun `every key asked for has English`() {

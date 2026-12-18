@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.draw.PixelFont
 import kotlin.math.abs
 
@@ -15,15 +16,18 @@ object ButtonText {
     /** Issue #162: the room a label keeps clear of its button's sides, each side, in units. */
     const val PAD = 3f
 
-    /** The words a button without its own [Button.label] shows, by id; any other id is shown as it is. */
+    /** The words' keys (#17) a button without its own [Button.label] shows, by id; any other id is shown as it is. */
     private val LABELS = mapOf(
-        "play" to "PLAY", "endless" to "ENDLESS", "zen" to "ZEN", "back" to "BACK", "resume" to "RESUME", "restart" to "RESTART",
-        "quit" to "QUIT", "again" to "AGAIN", "continue" to "CONTINUE", "prevWorld" to "<", "nextWorld" to ">", "pause" to "II",
-        "settings" to "SETTINGS",
+        "play" to "button_play", "endless" to "button_endless", "zen" to "button_zen", "back" to "button_back",
+        "resume" to "button_resume", "restart" to "button_restart", "quit" to "button_quit", "again" to "button_again",
+        "continue" to "button_continue", "settings" to "button_settings",
     )
 
+    /** Symbols, the same in every language. */
+    private val SYMBOLS = mapOf("prevWorld" to "<", "nextWorld" to ">", "pause" to "II")
+
     /** The text button [b] shows: its own label, else its id's word ([LABELS]), else its id. The renderer and tests both use it. */
-    fun labelFor(b: Button): String = b.label ?: LABELS[b.id] ?: b.id
+    fun labelFor(b: Button): String = b.label ?: LABELS[b.id]?.let { Text[it] } ?: SYMBOLS[b.id] ?: b.id
 
     /** A value row's < and > (#225): each sits this many units in from its side, and the label keeps clear of both. */
     const val STEPPER_INSET = 6f

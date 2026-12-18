@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Bonus
 import com.jaypetez.byrdman.core.Content
 
@@ -34,7 +35,7 @@ object BonusRules {
     /** The locked card's hint, e.g. "Find every Sky feather in Buttercup Meadows: 12/25". */
     fun hint(world: Int, worldName: String, progress: Progress): String {
         val (found, total) = progress.feathers.foundInWorld(1, world)
-        return "Find every ${com.jaypetez.byrdman.art.FeatherArt.name(1)} feather in $worldName: $found/$total"
+        return Text.format("bonus_hint_world", com.jaypetez.byrdman.art.FeatherArt.name(1), worldName, found, total)
     }
 
     /**
@@ -44,7 +45,7 @@ object BonusRules {
      */
     fun shortHint(world: Int, progress: Progress): String {
         val (found, total) = progress.feathers.foundInWorld(1, world)
-        return "Find every ${com.jaypetez.byrdman.art.FeatherArt.name(1)} feather: $found/$total"
+        return Text.format("bonus_hint", com.jaypetez.byrdman.art.FeatherArt.name(1), found, total)
     }
 
     /** The open card's second line: the coin best, or what is in it before the first clear. */
@@ -52,9 +53,9 @@ object BonusRules {
 
     /** [bestLine] for a stage holding [total] coins with coin best [best] (null: not cleared yet). Counts say "1 coin" (#210). */
     fun bestLine(total: Int, best: Int?): String = when {
-        best == null -> "${Counts.coins(total)} to grab!"
-        best >= total -> "All ${Counts.coins(total)}!"
-        else -> "Best $best / ${Counts.coins(total)}"
+        best == null -> Text.format("bonus_to_grab", Counts.coins(total))
+        best >= total -> Text.format("bonus_all", Counts.coins(total))
+        else -> Text.format("bonus_best", best, Counts.coins(total))
     }
 
     // ------------------------------------------------------------------ layout (units of h/100)

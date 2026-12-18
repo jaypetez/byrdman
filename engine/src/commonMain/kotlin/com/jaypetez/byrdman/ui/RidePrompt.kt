@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Config
 import com.jaypetez.byrdman.core.GameEvent
 import com.jaypetez.byrdman.core.Phase
@@ -16,13 +17,17 @@ object RidePrompt {
     const val SHOW_TICKS = 4 * Config.TICKS_PER_SECOND
 
     /** One ride's prompt: the [gesture]'s icon, the [title] and a [hint] under it. */
-    data class Prompt(val gesture: Gesture, val title: String, val hint: String)
+    data class Prompt(val gesture: Gesture, val titleKey: String, val hintKey: String) {
+        /** From the string table (#17). */
+        val title get() = Text[titleKey]
+        val hint get() = Text[hintKey]
+    }
 
     private val PROMPTS: Map<RideKind, Prompt> = mapOf(
-        RideKind.GLIDER to Prompt(Gesture.HOLD, "HOLD TO FLY UP", "Let go to glide down"),
-        RideKind.CART to Prompt(Gesture.TAP, "TAP TO JUMP", "The cart hops the gaps"),
-        RideKind.BOARD to Prompt(Gesture.TAP, "TAP TO JUMP", "Tap in the air to flip for coins"),
-        RideKind.BUBBLE to Prompt(Gesture.TAP, "TAP TO DODGE", "The bubble floats up by itself"),
+        RideKind.GLIDER to Prompt(Gesture.HOLD, "ride_glider", "ride_glider_hint"),
+        RideKind.CART to Prompt(Gesture.TAP, "ride_cart", "ride_cart_hint"),
+        RideKind.BOARD to Prompt(Gesture.TAP, "ride_board", "ride_board_hint"),
+        RideKind.BUBBLE to Prompt(Gesture.TAP, "ride_bubble", "ride_bubble_hint"),
     )
 
     /** [kind]'s prompt. */

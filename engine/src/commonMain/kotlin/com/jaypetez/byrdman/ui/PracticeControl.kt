@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Practice
 import com.jaypetez.byrdman.core.StageResult
@@ -10,12 +11,12 @@ import com.jaypetez.byrdman.core.TargetTimes
  * it under its lock): drop a flag, go back to it, or go back to the chosen start.
  */
 object PracticeControl {
-    const val FLAG_SET = "Flag set"
-    const val NO_FLAG_HERE = "Can't set a flag here: stand on something first"
+    val FLAG_SET get() = Text["practice_flag_set"]
+    val NO_FLAG_HERE get() = Text["practice_no_flag_here"]
 
     /** A flag the run would die from at once on every retry (#268): sinking sand, a wall right behind. */
-    const val NOT_SAFE_HERE = "Can't set a flag here: it isn't safe"
-    const val BACK_TO_START = "Back to the start"
+    val NOT_SAFE_HERE get() = Text["practice_not_safe_here"]
+    val BACK_TO_START get() = Text["practice_back_to_start"]
 
     /** How long a note stays on screen, in ticks (2 s). */
     const val NOTE_TICKS = 120
@@ -47,5 +48,5 @@ object PracticeControl {
 
     /** The practice results' line: the time, the hearts lost on the clearing attempt, and every death. */
     fun resultsLine(r: StageResult, deaths: Int) =
-        "Time ${TargetTimes.format(r.ticks)}  •  hearts lost this attempt ${r.heartsLost}  •  deaths $deaths"
+        Text.format("practice_results", TargetTimes.format(r.ticks), r.heartsLost, deaths)
 }

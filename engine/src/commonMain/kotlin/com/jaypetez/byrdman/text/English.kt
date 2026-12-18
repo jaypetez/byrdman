@@ -496,5 +496,179 @@ object English : Strings {
         "event_dates" to "%1\$s - %2\$s",
         "event_day" to "%1\$s %2\$d",
         "event_calendar_line" to "%1\$s %2\$s",
+        // Skins' and hats' names (Cosmetics).
+        "skin_classic" to "Classic",
+        "skin_robin" to "Robin",
+        "skin_bluebird" to "Bluebird",
+        "skin_cardinal" to "Cardinal",
+        "skin_raven" to "Raven",
+        "skin_coral" to "Coral",
+        "skin_lunar" to "Lunar",
+        "skin_brass" to "Brass",
+        "skin_golden" to "Sunbeam",
+        "skin_aurora" to "Aurora",
+        "skin_starling" to "Starling",
+        "skin_goldbyrd" to "Gold Byrdman",
+        "hat_none" to "No hat",
+        "hat_cap" to "Cap",
+        "hat_beanie" to "Beanie",
+        "hat_party" to "Party hat",
+        "hat_tophat" to "Top hat",
+        "hat_starfish" to "Starfish",
+        "hat_antennae" to "Antennae",
+        "hat_windup" to "Wind-up Key",
+        "hat_crown" to "Crown",
+        "hat_witch" to "Witch hat",
+        "hat_santa" to "Santa hat",
+        "hat_bunny" to "Bunny ears",
+        "hat_shades" to "Sunglasses",
+        "hat_earmuffs" to "Earmuffs",
+        "hat_binoculars" to "Binoculars",
+        "hat_leafcrown" to "Leaf crown",
+        "hat_cake" to "Birthday cake",
+        "hat_halo" to "Halo",
+        "hat_propeller" to "Propeller cap",
+        "hat_quill" to "Sky Quill Cap",
+        "hat_plume" to "Rose Plume",
+        "hat_crest" to "Violet Crest",
+
+        // Power-ups in the shop (Upgrades).
+        "upgrade_magnet" to "Coin magnet",
+        "upgrade_magnet_blurb" to "Pulls in coins",
+        "upgrade_mega" to "Mega",
+        "upgrade_mega_blurb" to "Big, and nothing can hurt you",
+        "upgrade_rocket" to "Rocket burst",
+        "upgrade_rocket_blurb" to "Flies over gaps",
+
+        // The tutorial's prompts (Tutorial).
+        "tutorial_1" to "TAP TO JUMP",
+        "tutorial_1_hint" to "Hop over the gap",
+        "tutorial_2" to "TAP TO JUMP…",
+        "tutorial_2_hint" to "This gap is wider",
+        "tutorial_3" to "…AND TAP AGAIN IN THE AIR",
+        "tutorial_3_hint" to "A second jump in mid-air",
+        "tutorial_4" to "HOLD TO JUMP HIGHER",
+        "tutorial_4_hint" to "The longer you hold, the higher you go",
+        "tutorial_5" to "SWIPE RIGHT TO THROW",
+        "tutorial_5_hint" to "Seeds break cracked walls",
+        "tutorial_6" to "SWIPE DOWN TO SLIDE",
+        "tutorial_6_hint" to "Slide under the low wall",
+        "tutorial_throw_left" to "SWIPE LEFT TO THROW",
+
+        // Buttons' words by id (ButtonText).
+        "button_play" to "PLAY",
+        "button_endless" to "ENDLESS",
+        "button_zen" to "ZEN",
+        "button_back" to "BACK",
+        "button_resume" to "RESUME",
+        "button_restart" to "RESTART",
+        "button_quit" to "QUIT",
+        "button_again" to "AGAIN",
+        "button_continue" to "CONTINUE",
+        "button_settings" to "SETTINGS",
+
+        // The grown-up check's question and why it is there (ParentGate).
+        "gate_question_words" to "What is %1\$s plus %2\$s?",
+        "gate_question_times" to "What is %1\$d × %2\$d?",
+        "gate_question_plus" to "What is %1\$d + %2\$d?",
+        "gate_why_purchase" to "The next part is for grown-ups: it is about purchases. A grown-up can type the answer to go on:",
+        "gate_why_restore" to "This asks the store about past purchases. A grown-up can type the answer to go on:",
+        "gate_why_erase" to "This erases ALL progress: stars, coins, birds and outfits. A grown-up can type the answer to go on:",
+        "gate_why_privacy" to "The privacy policy opens in a web browser, outside the game. A grown-up can type the answer to go on:",
+
+        // The start screen (ReadyLayout).
+        "ready_footer" to "Tap anywhere to start",
+        "ready_credits" to "Hold to fly up",
+        "ready_tap" to "Tap to jump",
+        "ready_hold" to "Hold to jump higher",
+        "ready_double_tap" to "Tap in the air to double jump",
+        "ready_swipe_down" to "Swipe down to slide",
+        "ready_throw_left" to "Swipe left to throw a seed",
+        "ready_throw_right" to "Swipe right to throw a seed",
+
+        // Ride prompts (RidePrompt).
+        "ride_glider" to "HOLD TO FLY UP",
+        "ride_glider_hint" to "Let go to glide down",
+        "ride_cart" to "TAP TO JUMP",
+        "ride_cart_hint" to "The cart hops the gaps",
+        "ride_board" to "TAP TO JUMP",
+        "ride_board_hint" to "Tap in the air to flip for coins",
+        "ride_bubble" to "TAP TO DODGE",
+        "ride_bubble_hint" to "The bubble floats up by itself",
+
+        // The HUD's stage label (HudLayout).
+        "hud_credits_fallback" to "The Credits",
+        "hud_bonus" to "BONUS",
+        "hud_iron_stage" to "IRON %1\$s",
+        "hud_stage" to "STAGE %1\$s",
+
+        // The ending and the credits flight (EndingRules).
+        "button_skip" to "SKIP",
+        "button_ending" to "ENDING",
+        "button_credits" to "CREDITS",
+        "credits_coins_first" to "Coins %1\$d: earned once, for your first flight",
+        "credits_coins_waiting" to "Coins %1\$d: hold to fly up and catch them next time",
+        "credits_coins_again" to "Coins %1\$d: just for fun this time",
+
+        // Feathers on the results (FeatherRecord).
+        "feathers_tier_done" to "All %1\$s feathers! %2\$s feathers now hidden",
+        "feathers_all_done" to "Every feather found!",
+        "feathers_count" to "%1\$s feathers %2\$d/%3\$d",
+
+        // Practice's notes and results line (PracticeControl).
+        "practice_flag_set" to "Flag set",
+        "practice_no_flag_here" to "Can't set a flag here: stand on something first",
+        "practice_not_safe_here" to "Can't set a flag here: it isn't safe",
+        "practice_back_to_start" to "Back to the start",
+        "practice_results" to "Time %1\$s  •  hearts lost this attempt %2\$d  •  deaths %3\$d",
+
+        // Bonus stages' cards and results (BonusRules, BonusRecord).
+        "bonus_hint_world" to "Find every %1\$s feather in %2\$s: %3\$d/%4\$d",
+        "bonus_hint" to "Find every %1\$s feather: %2\$d/%3\$d",
+        "bonus_to_grab" to "%1\$s to grab!",
+        "bonus_all" to "All %1\$s!",
+        "bonus_best" to "Best %1\$d / %2\$s",
+        "bonus_full_line" to "First play today: every coin is yours! Next plays: 1 in 4.",
+        "bonus_repeat_line" to "Bonus coins today: 1 in 4. All of them again tomorrow!",
+
+        // Endless's bests on the title (EndlessBests).
+        "endless_best_classic" to "%1\$s  •  Classic Endless best %2\$d",
+        "endless_best" to "%1\$s  •  Endless best %2\$d",
+        "endless_classic_best" to "Classic best %1\$d",
+
+        // The glimpse of World 3 (Upsell).
+        "glimpse_line" to "World %1\$d. Its first stage is free to play.",
+
+        // A resumed stage's results (ResumeRules).
+        "results_time_target" to "Time %1\$s (target %2\$s)",
+
+        // Buttons with their own words (the layouts).
+        "goals_swap" to "SWAP",
+        "remix_pieces" to "%1\$d PIECES",
+        "remix_new_course" to "NEW COURSE",
+        "remix_race_best" to "RACE BEST",
+
+        // The Supporter Pack (SupporterRules).
+        "support_credits_thanks" to "Supporter: YOU. Thank you for backing Byrdman!",
+        "support_credits_line" to "%1\$s  •  %2\$s",
+        "support_owned" to "OWNED: THANK YOU!",
+        "support_settings_owned" to "SUPPORT BYRDMAN: THANK YOU!",
+        "support_settings_pending" to "SUPPORT BYRDMAN: PAYMENT PENDING",
+
+        // Goals' wallet line and pay toast (Goals).
+        "goals_wallet_line" to "%1\$s%2\$s  •  wallet %3\$d",
+        "toast_pay" to "%1\$s: %2\$s",
+
+        // The birds' names and lines (Birds).
+        "bird_standard" to "Byrdman",
+        "bird_standard_blurb" to "The standard bird",
+        "bird_hopper" to "High Jumper",
+        "bird_hopper_blurb" to "Held jumps go extra high",
+        "bird_dasher" to "Quick Dasher",
+        "bird_dasher_blurb" to "A slide is a dash",
+        "bird_glider" to "Glider",
+        "bird_glider_blurb" to "Hold jump to glide down",
+        "bird_tough" to "Tough Bird",
+        "bird_tough_blurb" to "An extra heart, but slower",
     )
 }

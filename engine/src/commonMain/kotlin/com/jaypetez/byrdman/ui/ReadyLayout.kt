@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Config
 
 /** A gesture the start screen's controls panel explains. */
@@ -15,7 +16,7 @@ enum class Gesture { TAP, HOLD, DOUBLE_TAP, SWIPE_DOWN, SWIPE_FORWARD }
  */
 object ReadyLayout {
     const val TITLE = "BYRDMAN"
-    const val FOOTER = "Tap anywhere to start"
+    val FOOTER get() = Text["ready_footer"]
 
     /** One row: the gesture's [icon] box, and its [label] starting at [textX] on [baseline]. */
     data class Row(val gesture: Gesture, val label: String, val icon: Button, val textX: Float, val baseline: Float)
@@ -65,18 +66,18 @@ object ReadyLayout {
      * The credits flight's one row (#222): it is a glider, so none of a stage's controls apply, and
      * holding flies it up to the coins (they are all above the glide, #181).
      */
-    const val CREDITS_LABEL = "Hold to fly up"
+    val CREDITS_LABEL get() = Text["ready_credits"]
 
     /** The gestures the start screen explains: all of them, or only holding on the credits flight. */
     fun gestures(credits: Boolean): List<Gesture> = if (credits) listOf(Gesture.HOLD) else Gesture.entries
 
     /** What each gesture does; a left-handed player throws with a swipe to the left. */
     fun label(gesture: Gesture, leftHanded: Boolean): String = when (gesture) {
-        Gesture.TAP -> "Tap to jump"
-        Gesture.HOLD -> "Hold to jump higher"
-        Gesture.DOUBLE_TAP -> "Tap in the air to double jump"
-        Gesture.SWIPE_DOWN -> "Swipe down to slide"
-        Gesture.SWIPE_FORWARD -> if (leftHanded) "Swipe left to throw a seed" else "Swipe right to throw a seed"
+        Gesture.TAP -> Text["ready_tap"]
+        Gesture.HOLD -> Text["ready_hold"]
+        Gesture.DOUBLE_TAP -> Text["ready_double_tap"]
+        Gesture.SWIPE_DOWN -> Text["ready_swipe_down"]
+        Gesture.SWIPE_FORWARD -> Text[if (leftHanded) "ready_throw_left" else "ready_throw_right"]
     }
 
     /**

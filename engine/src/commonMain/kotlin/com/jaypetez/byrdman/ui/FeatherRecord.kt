@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.Feathers
 import com.jaypetez.byrdman.core.StageDef
@@ -200,9 +201,9 @@ class FeatherRecord(
             val n = Feathers.count(r.feathers or r.feathersHad)
             return when {
                 r.featherTierComplete && r.feathers != 0 && r.featherTier < Feathers.TIERS ->
-                    "All $name feathers! ${com.jaypetez.byrdman.art.FeatherArt.name(r.featherTier + 1)} feathers now hidden"
-                r.featherTierComplete && r.feathers != 0 -> "Every feather found!"
-                else -> "$name feathers $n/${r.totalFeathers}"
+                    Text.format("feathers_tier_done", name, com.jaypetez.byrdman.art.FeatherArt.name(r.featherTier + 1))
+                r.featherTierComplete && r.feathers != 0 -> Text["feathers_all_done"]
+                else -> Text.format("feathers_count", name, n, r.totalFeathers)
             }
         }
 
