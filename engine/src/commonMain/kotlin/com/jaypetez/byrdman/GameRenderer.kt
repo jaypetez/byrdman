@@ -4562,7 +4562,7 @@ class GameRenderer(images: ImageLoader) {
         if (menu.supporter) {
             columnLine(Text.format("support_thanks", SupporterRules.CREDITS_THANKS), 68 * u, 3.4f * u, Color.rgb(99, 199, 77))
         } else {
-            columnLine("This costs real money, not coins: a one-time purchase. Ask a grown-up first.", 66 * u, 3.4f * u)
+            columnLine(SupporterRules.COST_LINE, 66 * u, 3.4f * u)
             columnLine(SupporterRules.priceLine(menu.supporterPrice), 75 * u, 4.2f * u, gold)
         }
         drawColumn(c, w / 2, foot, 81.5f * u, w - 8 * u)

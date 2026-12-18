@@ -18,6 +18,7 @@ import com.jaypetez.byrdman.ui.SafeArea
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.SeasonEvent
 import com.jaypetez.byrdman.ui.Settings
+import com.jaypetez.byrdman.ui.SupporterRules
 import com.jaypetez.byrdman.ui.TextFit
 import com.jaypetez.byrdman.ui.TextSize
 import com.jaypetez.byrdman.ui.Words
@@ -460,16 +461,24 @@ class TextLayoutTest {
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
     }
 
-    /** The Supporter Pack's screen (#142) with its price known, and once it is owned: no line touches another or a button. */
+    /**
+     * The Supporter Pack's screen (#142) with its price known, with it not known yet (offline: the longer line saying the
+     * store will show it, #149), and once it is owned: no line touches another or a button.
+     */
     @Test
     fun theSupporterScreensLinesNeverOverlap() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (state in listOf(Entitlement.NONE, Entitlement.OWNED)) {
+        for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (state in listOf(Entitlement.NONE, Entitlement.OWNED)) for (price in listOf("$2.99", null)) {
             val m = com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t).first { it.name.startsWith("support") }.open()
-            m.setSupporter(state, "$2.99")
-            val s = shoot("support $state", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
+            m.setSupporter(state, price)
+            val s = shoot("support $state ${price ?: "no price"}", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
             assertTrue(lines(s.boxes).any { "SUPPORTER PACK" in it.text }, "${s.name}: the screen is drawn")
             bad += problems(s) + intoButtons(s, m)
+            // What it costs, as drawn (#149 review): real money, not coins, once, a grown-up first, and the price line whole.
+            if (state == Entitlement.NONE) {
+                val drawn = lines(s.boxes).joinToString(" ") { it.text }
+                for (need in listOf(SupporterRules.COST_LINE, SupporterRules.priceLine(price))) if (need !in drawn) bad += "${s.name}: '$need' not drawn whole: $drawn"
+            }
         }
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
     }

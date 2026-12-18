@@ -40,7 +40,7 @@ internal fun Menu.wordsOnScreen(w: Float, h: Float): List<String> {
         }
         is Screen.Support -> {
             out += listOf("SUPPORT BYRDMAN", "SUPPORTER PACK", SupporterRules.priceLine(supporterPrice))
-            out += "This costs real money, not coins: a one-time purchase. Ask a grown-up first."
+            out += SupporterRules.COST_LINE
             supportNote?.let(out::add)
         }
         is Screen.ParentGate -> {

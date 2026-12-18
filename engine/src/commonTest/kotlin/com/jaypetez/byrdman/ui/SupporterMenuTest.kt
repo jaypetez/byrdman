@@ -261,6 +261,9 @@ class SupporterMenuTest {
         m.setSupporter(Entitlement.NONE, FakeStore.SUPPORTER_PRICE)
         assertEquals("BUY FOR ${FakeStore.SUPPORTER_PRICE}", m.button("supportBuy").label)
         assertTrue(SupporterRules.priceLine(FakeStore.SUPPORTER_PRICE).contains("Real money"))
+        // The words about paying (#149). TextLayoutTest checks they are drawn whole.
+        assertTrue(SupporterRules.priceLine(null).contains("Real money"))
+        for (need in listOf("Real money", "not coins", "One time", "grown-up")) assertTrue(SupporterRules.COST_LINE, need in SupporterRules.COST_LINE)
         // BUY and NOT NOW: the same size.
         val buy = m.button("supportBuy")
         val no = m.button("notNow")
