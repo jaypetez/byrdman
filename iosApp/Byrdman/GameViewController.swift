@@ -428,9 +428,14 @@ final class GameViewController: UIViewController {
     }
 
     /// Back from the background: Full Flight is checked with the App Store again (#35), as Android checks on resume.
+    /// The game draws again now, not only once the scene is active (#156): a scene can be in the foreground without
+    /// focus (an iPad window beside another app's, Control Centre over it), and it must not stay frozen on its last
+    /// frame. The run stays paused, and sound waits for `becameActive`.
     func enteredForeground() {
         readReduceMotion()
         game.enteredForeground()
+        link?.isPaused = false
+        lastTimestamp = 0
     }
 
     // MARK: - Test hooks
