@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Names
 import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Bonus
 import com.jaypetez.byrdman.core.Content
