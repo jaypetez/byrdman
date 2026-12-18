@@ -702,6 +702,8 @@ class EnglishGoldenTest {
 
         // The line under THE END (CreditsRoll).
         "credits_finale" to "Thanks for playing!  Art: Kenney (CC0) and our own  •  Music: Juhani Junkala, HydroGene, Zane Little, MintoDog, Guy G. Gamerson, emanresU, nene (CC0)",
+        // The Supporter Pack's cost line (SupporterRules, #149).
+        "support_cost" to "Real money, not coins. One time. Ask a grown-up first.",
         )
     }
 }

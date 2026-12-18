@@ -34,7 +34,7 @@ object SupporterRules {
      * is the longer one saying the store will show the price (#149); the kids' policy review chose these words. Close
      * to Full Flight's `full_flight_ask`, with the coins said here too.
      */
-    const val COST_LINE = "Real money, not coins. One time. Ask a grown-up first."
+    val COST_LINE get() = Text["support_cost"]
 
     /** The line the credits gain for an owner. */
     val CREDITS_THANKS get() = Text["support_credits_thanks"]
