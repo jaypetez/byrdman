@@ -14,10 +14,13 @@ import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.core.Remix
 import com.jaypetez.byrdman.core.RideKind
 import com.jaypetez.byrdman.text.English
+import com.jaypetez.byrdman.text.Names
 import com.jaypetez.byrdman.text.Strings
 import com.jaypetez.byrdman.text.Text
+import com.jaypetez.byrdman.ui.BossBanner
 import com.jaypetez.byrdman.ui.CreditsRoll
 import com.jaypetez.byrdman.ui.EveryScreen
+import com.jaypetez.byrdman.ui.HudLayout
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.RidePrompt
 import com.jaypetez.byrdman.ui.Screen
@@ -27,25 +30,30 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * #17 stage 2: every word the game draws comes from the string table, so a translation reaches all of
+ * #17 stages 2 and 3: every word the game draws comes from the string table, so a translation reaches all of
  * it. With a stand-in table that turns every letter of English into Q ([Pseudo]), every menu screen
  * ([EveryScreen], at the smallest and the largest TEXT SIZE, on a phone and a tablet) and the run's
  * HUD and banners are drawn, and no drawn word may keep a letter that isn't Q.
  *
- * Left out until later stages move them: `:core`'s content (stage, bonus and credits-flight names) and the
- * credits roll, both mostly names (stage 3); the game's own name, the pause button's II, and the
- * store's name ([StoreBrand]: a brand the shell sets for its store).
+ * `:core`'s names (stages, bonus stages and the credits flight) are in the table too, keyed by stage
+ * id with the level files' names as their English, so the stand-in turns those to Q as well.
+ *
+ * Left out, as names that are never translated: the credits roll's people, works and packs, the
+ * game's own name, the pause button's II, and the store's name ([StoreBrand]: a brand the shell sets
+ * for its store).
  */
 class EveryWordFromTheTableTest {
     /** English with every letter turned to Q (placeholders kept, so templates still fill). */
     private object Pseudo : Strings {
-        override fun lookup(key: String): String? = English.lookup(key)?.let(::q)
+        override fun lookup(key: String): String? = (English.lookup(key) ?: levelNames[key])?.let(::q)
+
+        /** `:core`'s names by their keys ("stage_name_1_5"), English from the level files. */
+        private val levelNames: Map<String, String> by lazy { Names.english() }
     }
 
-    /** The text drawn that a table doesn't hold yet (see the class comment), lower case, longest first. */
+    /** The text drawn that no table holds (see the class comment), lower case, longest first. */
     private val names: List<String> by lazy {
-        val c = Content.default
-        (c.stages.map { it.name } + c.bonus.map { it.name } + listOfNotNull(c.credits?.name) + CreditsRoll.LINES + "BYRDMAN" + "II" + brandWords)
+        (CreditsRoll.CREDITED + "BYRDMAN" + "II" + brandWords)
             .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
     }
 
@@ -138,6 +146,12 @@ class EveryWordFromTheTableTest {
             out["tutorial ${i + 1}${if (left) " left-handed" else ""}"] = shoot(854, 480, 1f) { r, c -> r.drawTutorial(c, step, left) }
         }
         out["ride prompts"] = RideKind.entries.flatMap { RidePrompt.of(it).let { p -> listOf(p.title, p.hint) } }
+        // `:core`'s names where they are drawn: the boss banners, the HUD's label on a bonus stage and the
+        // credits flight, and the credits roll.
+        val content = Content.default
+        out["boss banners"] = content.stages.map { BossBanner.forStage(content, it.id) }.filter { it.isNotEmpty() }
+        out["stage labels"] = (content.bonus + listOfNotNull(content.credits)).map { HudLayout.stageLabel(it.id, false) }
+        out["credits roll"] = CreditsRoll.LINES
         // The store's notes (no screen in EveryScreen has one): the lines the paywall, Settings and the
         // Supporter Pack's screen show as they are, checked as the shell would hand them over.
         out["store notes"] = listOf(

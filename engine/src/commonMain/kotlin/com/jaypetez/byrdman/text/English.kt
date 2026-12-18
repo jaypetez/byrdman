@@ -761,5 +761,16 @@ object English : Strings {
         "mission_feather_set_note" to "all in a stage, over any runs",
         "mission_one_run" to "one run",
         "mission_note_one_run" to "%1\$s, one run",
+        // The credits roll's headings and thanks (CreditsRoll). The credited names stay as they are.
+        "credits_roll_thanks" to "Thanks for playing!",
+        "credits_roll_art" to "ART",
+        "credits_roll_own_art" to "Byrdman, his birds, every boss and the later worlds' own critters: our own pixel art",
+        "credits_roll_music" to "MUSIC (all CC0)",
+        "credits_roll_sounds" to "SOUND EFFECTS (all CC0)",
+        "credits_roll_posted_by" to "%1\$s (posted by %2\$s): %3\$s",
+        "credits_roll_packs" to "All the packs above are CC0.",
+        "credits_roll_testers" to "TESTERS",
+        "credits_roll_two_names" to "%1\$s and %2\$s",
+        "credits_roll_thank_you" to "Thank you all!",
     )
 }
