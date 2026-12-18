@@ -20,7 +20,8 @@ object Text {
     /**
      * The table the game speaks from. Set once by the shell at launch, before any menu is made (as
      * [com.jaypetez.byrdman.billing.StoreBrand.current] is); [English] until then. A test that swaps
-     * it puts it back.
+     * it puts it back. A table never changes its words in place: a new language is a new table
+     * object, as what is built once per table ([com.jaypetez.byrdman.ui.CreditsRoll.LINES]) relies on.
      */
     var strings: Strings = English
 

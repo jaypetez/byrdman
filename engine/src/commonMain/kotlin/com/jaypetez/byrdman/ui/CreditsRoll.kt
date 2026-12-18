@@ -13,7 +13,7 @@ object CreditsRoll {
     /**
      * The roll, top to bottom. Its headings and thanks come from the string table (#17 stage 3); the
      * credited lines ([CREDITED]: people, works and packs by their own names) are never translated.
-     * Built once per table, so the flight draws the same list every frame.
+     * Built once per table (a new [Text.strings] object), so the flight draws the same list every frame.
      */
     val LINES: List<String>
         get() {
@@ -33,27 +33,29 @@ object CreditsRoll {
         Text["credits_roll_thanks"],
         "",
         Text["credits_roll_art"],
-        CREDITED[0],
+        ART,
         Text["credits_roll_own_art"],
         "",
         Text["credits_roll_music"],
-    ) + CREDITED.subList(1, 8) + listOf(
+    ) + MUSIC + listOf(
         "",
         Text["credits_roll_sounds"],
-        Text.format("credits_roll_posted_by", CREDITED[8], CREDITED[9], CREDITED[10]),
-        CREDITED[11],
+        Text.format("credits_roll_posted_by", SOUNDS_AUTHOR, SOUNDS_POSTER, SOUNDS_PACK),
+        SOUNDS_MORE,
         "",
         PACKS_NOTE,
         "",
         Text["credits_roll_testers"],
-        Text.format("credits_roll_two_names", CREDITED[12], CREDITED[13]),
+        Text.format("credits_roll_two_names", TESTERS[0], TESTERS[1]),
         "",
         Text["credits_roll_thank_you"],
     )
 
-    /** The credited names, as they are everywhere: each author and their works, the packs, and the testers. */
-    val CREDITED: List<String> = listOf(
-        "Kenney: Pixel Platformer (CC0)",
+    /** The art pack. Each credited line below is a name, never translated: an author and their works. */
+    const val ART = "Kenney: Pixel Platformer (CC0)"
+
+    /** Each music author and their works, in the roll's order. */
+    val MUSIC: List<String> = listOf(
         "Juhani Junkala: 4 Chiptunes (Adventure), 5 Action Chiptunes",
         "Zane Little: Flowerbed Fields",
         "MintoDog: Forest Stage",
@@ -61,13 +63,19 @@ object CreditsRoll {
         "Guy G. Gamerson: Underwater chiptunes",
         "emanresU: 8-Bit Space Adventure Theme",
         "nene: Boss Battle #6, Boss Battle #8",
-        "Juhani Junkala",
-        "SubspaceAudio",
-        "512 retro sound effects",
-        "Kenney: Interface Sounds, Music Jingles, Digital Audio",
-        "Jude",
-        "Otto",
     )
+
+    /** The sound effects: one pack's author, who posted it, and its name; then the other packs. */
+    const val SOUNDS_AUTHOR = "Juhani Junkala"
+    const val SOUNDS_POSTER = "SubspaceAudio"
+    const val SOUNDS_PACK = "512 retro sound effects"
+    const val SOUNDS_MORE = "Kenney: Interface Sounds, Music Jingles, Digital Audio"
+
+    /** The testers, by first name. */
+    val TESTERS: List<String> = listOf("Jude", "Otto")
+
+    /** Every credited name above, for the test that keeps the roll's words on the table. */
+    val CREDITED: List<String> get() = listOf(ART) + MUSIC + listOf(SOUNDS_AUTHOR, SOUNDS_POSTER, SOUNDS_PACK, SOUNDS_MORE) + TESTERS
 
     /** The roll's CC0 note: the third-party packs only, never the game's own art (#182). */
     val PACKS_NOTE get() = Text["credits_roll_packs"]

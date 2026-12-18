@@ -19,6 +19,10 @@ class NamesTest {
         assertEquals("stage_name_10_b", Names.key("10-B"))
         assertEquals("stage_name_credits", Names.key("credits"))
         assertEquals("every named stage is listed", all.count { it.name.isNotBlank() }, Names.english(content).size)
+        val english = Names.english(content)
+        assertEquals("The Giant Crow", english["stage_name_1_5"])
+        assertEquals("Petal Skyway", english["stage_name_1_b"])
+        assertEquals("The Credits", english["stage_name_credits"])
     }
 
     @Test
