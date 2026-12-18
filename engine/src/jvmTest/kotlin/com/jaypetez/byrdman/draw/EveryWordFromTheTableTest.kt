@@ -42,10 +42,15 @@ class EveryWordFromTheTableTest {
     /** The text drawn that a table doesn't hold yet (see the class comment), lower case, longest first. */
     private val names: List<String> by lazy {
         val c = Content.default
-        (c.stages.map { it.name } + c.bonus.map { it.name } + listOfNotNull(c.credits?.name) + CreditsRoll.LINES + "BYRDMAN" + "II" +
-            listOf(StoreBrand.PLAY, StoreBrand.APP_STORE).flatMap { listOf(it.store, it.storeStart, it.storeCaps, it.account) })
+        (c.stages.map { it.name } + c.bonus.map { it.name } + listOfNotNull(c.credits?.name) + CreditsRoll.LINES + "BYRDMAN" + "II" + brandWords)
             .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
     }
+
+    /** The stores' names, word by word: a line may wrap inside one ("Google" / "Play."). */
+    private val brandWords: List<String>
+        get() = listOf(StoreBrand.PLAY, StoreBrand.APP_STORE)
+            .flatMap { listOf(it.store, it.storeStart, it.storeCaps, it.account) }
+            .flatMap { b -> WORD.findAll(b).map { it.value }.toList() }
 
     /** [line] with every name in it blanked out. */
     private fun withoutNames(line: String): String {
