@@ -21,6 +21,9 @@ import com.jaypetez.byrdman.billing.SupporterPack
 import com.jaypetez.byrdman.core.Content
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.feel.Haptics
+import com.jaypetez.byrdman.text.English
+import com.jaypetez.byrdman.text.PseudoLocale
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.ui.EndlessBests
 import com.jaypetez.byrdman.ui.FullFlightRules
 import com.jaypetez.byrdman.ui.GateClock
@@ -72,6 +75,10 @@ class MainActivity : Activity() {
         }
         liveGames[taskId] = (liveGames[taskId] ?: 0) + 1
         gameTask = taskId
+        // A debug build speaks the en-XA pseudo-locale when it is the phone's language (#17): every word
+        // accented, a third longer and in brackets, to see a layout that only fits English.
+        val tag = resources.configuration.locales[0].toLanguageTag()
+        Text.strings = if (BuildConfig.DEBUG && PseudoLocale.wants(tag)) PseudoLocale else English
         val prefs = getSharedPreferences("byrdman", Context.MODE_PRIVATE)
 
         gameView = GameView(this)
