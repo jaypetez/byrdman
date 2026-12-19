@@ -15,7 +15,8 @@ import kotlin.test.assertTrue
 
 /**
  * #17: the game in the en-XA pseudo-locale ([PseudoLocale]: every word accented, a third longer, in
- * brackets) still fits. Every menu screen ([EveryScreen], but the results, as `TextLayoutTest` leaves
+ * brackets) fits, but for the screens listed as not fitting yet ([knownMenus], [knownRuns]), a list
+ * that only shrinks. Every menu screen ([EveryScreen], but the results, as `TextLayoutTest` leaves
  * them to their own test) at every TEXT SIZE on phones, a 4:3 screen and a tablet, and the run's HUD
  * and banners, are drawn in it: no line leaves the screen, no two lines overlap, and the font has a
  * glyph for every letter drawn.
@@ -86,9 +87,36 @@ class PseudoLocaleTest {
         return g
     }
 
+    /**
+     * The screens that don't fit en-XA yet (#17), by [EveryScreen] name: today's layouts, made for English,
+     * that a longer language would crowd. A ratchet: a screen not listed must fit, and a listed one that
+     * fits now must come off the list, so the list only shrinks. Each is to be fixed with English drawn
+     * as before.
+     */
+    private val knownMenus = setOf<String>()
+
+    /** The run's views that don't fit en-XA yet, as [knownMenus]. */
+    private val knownRuns = setOf<String>()
+
+    /** Fails on a screen in [problems] that [known] doesn't list, and on one [known] lists that fits now. */
+    private fun ratchet(problems: Map<String, List<String>>, known: Set<String>, all: Set<String>) {
+        val misfit = problems.filterValues { it.isNotEmpty() }.keys
+        val new = misfit - known
+        val fits = known - misfit
+        val report = StringBuilder()
+        if (new.isNotEmpty()) {
+            report.append("${new.size} screens don't fit en-XA:\n")
+            for (n in new.sorted()) problems.getValue(n).take(4).forEach { report.append("  ").append(it).append('\n') }
+        }
+        if (fits.isNotEmpty()) report.append("these fit en-XA now (or don't exist): take them off the list: ${fits.sorted()}\n")
+        if (report.isNotEmpty()) report.append("The list as it should be: ${misfit.sorted().joinToString(", ") { "\"$it\"" }}\n")
+        assertTrue(report.isEmpty(), report.toString())
+        assertTrue(all.containsAll(known), "listed screens that aren't drawn: ${known - all}")
+    }
+
     @Test
     fun everyMenuScreenFitsInEnXa() = speaking {
-        val bad = ArrayList<String>()
+        val found = LinkedHashMap<String, MutableList<String>>()
         val seen = HashSet<String>()
         for ((w, h) in sizes) for (t in TextSize.entries) for (e in EveryScreen.all(textSize = t)) {
             if (e.name.startsWith("results")) continue
@@ -96,15 +124,15 @@ class PseudoLocaleTest {
             m.tick(30)
             val s = shoot(e.name, t, w, h) { r, c -> r.drawMenu(c, m) }
             if (s.boxes.isNotEmpty()) seen += e.name
-            bad += problems(s)
+            found.getOrPut(e.name) { ArrayList() } += problems(s)
         }
-        assertTrue(bad.isEmpty(), "${bad.size} problems in en-XA:\n" + bad.take(120).joinToString("\n"))
         assertTrue(seen.size >= 100, "only ${seen.size} screens drew text")
+        ratchet(found, knownMenus, found.keys)
     }
 
     @Test
     fun theRunsHudAndBannersFitInEnXa() = speaking {
-        val bad = ArrayList<String>()
+        val found = LinkedHashMap<String, MutableList<String>>()
         for ((w, h) in sizes) {
             val runs = listOf(
                 "stage start" to Game.stage("1-1"),
@@ -113,9 +141,9 @@ class PseudoLocaleTest {
                 "iron over" to leftAlone(Game.stage("1-1", iron = true), Phase.GAME_OVER),
                 "zen fall" to leftAlone(Game.zen(7L), Phase.RESPAWNING),
             )
-            for ((name, g) in runs) bad += problems(shoot(name, TextSize.NORMAL, w, h) { r, c -> r.draw(c, g, demo = false) })
+            for ((name, g) in runs) found.getOrPut(name) { ArrayList() } += problems(shoot(name, TextSize.NORMAL, w, h) { r, c -> r.draw(c, g, demo = false) })
         }
-        assertTrue(bad.isEmpty(), "${bad.size} problems in en-XA:\n" + bad.take(120).joinToString("\n"))
+        ratchet(found, knownRuns, found.keys)
     }
 
     @Test
