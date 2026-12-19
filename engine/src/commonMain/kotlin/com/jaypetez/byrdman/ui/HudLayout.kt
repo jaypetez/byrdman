@@ -1,5 +1,6 @@
 package com.jaypetez.byrdman.ui
 
+import com.jaypetez.byrdman.text.Names
 import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.core.Bonus
 import com.jaypetez.byrdman.core.Content
@@ -117,8 +118,8 @@ object HudLayout {
      * ("IRON 1-3" on an Iron run). Each fits in [LABEL_CHARS].
      */
     fun stageLabel(stageId: String, iron: Boolean, content: Content = Content.default): String = when {
-        Credits.isCredits(stageId) -> (content.credits?.name ?: Text["hud_credits_fallback"]).uppercase()
-        Bonus.isBonus(stageId) -> Bonus.worldOf(stageId)?.let { content.bonusFor(it) }?.let { Text.format("bonus_card_open", it.name.uppercase()) } ?: Text["hud_bonus"]
+        Credits.isCredits(stageId) -> (content.credits?.let(Names::of) ?: Text["hud_credits_fallback"]).uppercase()
+        Bonus.isBonus(stageId) -> Bonus.worldOf(stageId)?.let { content.bonusFor(it) }?.let { Text.format("bonus_card_open", Names.of(it).uppercase()) } ?: Text["hud_bonus"]
         iron -> Text.format("hud_iron_stage", stageId)
         else -> Text.format("hud_stage", stageId)
     }

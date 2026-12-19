@@ -10,6 +10,7 @@ import com.jaypetez.byrdman.draw.LinearGradient
 import com.jaypetez.byrdman.draw.Paint
 import com.jaypetez.byrdman.draw.PixelFont
 import com.jaypetez.byrdman.draw.Rect
+import com.jaypetez.byrdman.text.Names
 import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.draw.RectF
 import com.jaypetez.byrdman.draw.Shader
@@ -3854,7 +3855,7 @@ class GameRenderer(images: ImageLoader) {
     private fun drawBonusCard(c: Canvas, b: Button, menu: Menu, u: Float) {
         val world = b.id.removePrefix("bonus:").toIntOrNull() ?: return
         val open = b.enabled
-        val name = Content.default.bonusFor(world)?.name ?: Text["bonus_name_fallback"]
+        val name = Content.default.bonusFor(world)?.let(Names::of) ?: Text["bonus_name_fallback"]
         val title = if (open) Text.format("bonus_card_open", name.uppercase()) else Text["bonus_card_secret"]
         var line = if (open) BonusRules.bestLine(world, menu.progress) else BonusRules.hint(world, menu.worldName(world), menu.progress)
         dst.set(b.left, b.top, b.right, b.bottom)
@@ -3890,7 +3891,7 @@ class GameRenderer(images: ImageLoader) {
         text.textSize = 10 * u
         menuLine(c, Text["bonus_clear"], w / 2, 22 * u, w)
         text.textSize = 4.5f * u
-        menuLine(c, Content.default.bonusFor(o.world)?.name ?: Text["bonus_stage_fallback"], w / 2, 28.5f * u, w)
+        menuLine(c, Content.default.bonusFor(o.world)?.let(Names::of) ?: Text["bonus_stage_fallback"], w / 2, 28.5f * u, w)
         // The icon and the count centred as one group: the count starts past the icon (BonusRules.coinLine).
         val label = "${o.coins} / ${o.total}"
         text.textSize = BonusRules.COIN_TEXT * u

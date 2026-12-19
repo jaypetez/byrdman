@@ -20,12 +20,19 @@ object Text {
     /**
      * The table the game speaks from. Set once by the shell at launch, before any menu is made (as
      * [com.jaypetez.byrdman.billing.StoreBrand.current] is); [English] until then. A test that swaps
-     * it puts it back.
+     * it puts it back. A table never changes its words in place: a new language is a new table
+     * object, as what is built once per table ([com.jaypetez.byrdman.ui.CreditsRoll.LINES]) relies on.
      */
     var strings: Strings = English
 
     /** The text for [key]: from [strings], else [English], else the key itself (a test keeps that from shipping). */
     operator fun get(key: String): String = strings.lookup(key) ?: English.lookup(key) ?: key
+
+    /**
+     * [key]'s text in [strings] alone, or null: for words whose English is kept elsewhere, as `:core`'s
+     * names are in the level files ([Names]).
+     */
+    fun lookup(key: String): String? = strings.lookup(key)
 
     /** [key]'s text with `%1$s`, `%2$d`... filled by [args] in order, and `%%` said as `%`. */
     fun format(key: String, vararg args: Any?): String = fill(get(key), *args)

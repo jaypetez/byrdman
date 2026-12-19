@@ -1,12 +1,13 @@
 package com.jaypetez.byrdman.ui
 
 import com.jaypetez.byrdman.core.Content
+import com.jaypetez.byrdman.text.Names
 
 /**
  * A boss stage's name, shown as its boss wakes (batch 15, #207): "THE GIANT CROW" across the top
  * of the screen for a couple of seconds, fading in and out (never flashing). The names come from
- * the stage list (`stages.txt`, `StageDef.name`), so a rename there is the only change a rename
- * needs. Pure Kotlin, so the timing and the words are checked on the JVM.
+ * the stage list (`stages.txt`, `StageDef.name`, or a table's translation: [Names]), so a rename there
+ * is the only change a rename needs. Pure Kotlin, so the timing and the words are checked on the JVM.
  */
 object BossBanner {
     /** How long the banner shows, from the boss waking (2.5 s). */
@@ -24,7 +25,7 @@ object BossBanner {
      * stage list in capitals, or "" for a stage that isn't there or has no name. The renderer draws this.
      */
     fun forStage(content: Content, id: String): String {
-        val name = content.stages.firstOrNull { it.id == id }?.name
+        val name = content.stages.firstOrNull { it.id == id }?.let(Names::of)
         return if (name.isNullOrBlank()) "" else name.uppercase()
     }
 
