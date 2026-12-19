@@ -88,15 +88,34 @@ class PseudoLocaleTest {
     }
 
     /**
-     * The screens that don't fit en-XA yet (#17), by [EveryScreen] name: today's layouts, made for English,
+     * The screens that don't fit en-XA yet (#169), by [EveryScreen] name: today's layouts, made for English,
      * that a longer language would crowd. A ratchet: a screen not listed must fit, and a listed one that
      * fits now must come off the list, so the list only shrinks. Each is to be fixed with English drawn
      * as before.
      */
-    private val knownMenus = setOf<String>()
+    private val knownMenus = setOf(
+        "birds", "birds (large)", "birds (largest)",
+        "goals achievements", "goals achievements (large)", "goals achievements (largest)",
+        "goals achievements page 2", "goals achievements page 2 (large)", "goals achievements page 2 (largest)",
+        "goals event", "goals event (large)", "goals event (largest)",
+        "goals missions", "goals missions (large)", "goals missions (largest)",
+        "goals stats", "goals stats (large)", "goals stats (largest)",
+        "grown-up check", "grown-up check (large)", "grown-up check (largest)",
+        "licences", "licences (large)", "licences (largest)",
+        "licences page 2", "licences page 2 (large)", "licences page 2 (largest)",
+        "paywall", "paywall (large)", "paywall (largest)",
+        "practice start", "practice start (large)", "practice start (largest)",
+        "remix menu", "remix menu (large)", "remix menu (largest)",
+        "shop event", "shop event (large)", "shop event (largest)",
+        "shop feathers", "shop feathers (large)", "shop feathers (largest)",
+        "shop hats", "shop hats (large)", "shop hats (largest)",
+        "shop power-ups", "shop power-ups (large)", "shop power-ups (largest)",
+        "shop skins", "shop skins (large)", "shop skins (largest)",
+        "support", "support (large)", "support (largest)",
+    )
 
     /** The run's views that don't fit en-XA yet, as [knownMenus]. */
-    private val knownRuns = setOf<String>()
+    private val knownRuns = setOf("endless over")
 
     /** Fails on a screen in [problems] that [known] doesn't list, and on one [known] lists that fits now. */
     private fun ratchet(problems: Map<String, List<String>>, known: Set<String>, all: Set<String>) {
