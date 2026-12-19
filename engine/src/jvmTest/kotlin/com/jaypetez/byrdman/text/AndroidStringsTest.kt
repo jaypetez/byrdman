@@ -49,6 +49,23 @@ class AndroidStringsTest {
     }
 
     @Test
+    fun `the file is well-formed XML and every placeholder is positional`() {
+        val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        fun texts(tag: String) = doc.getElementsByTagName(tag).let { l -> (0 until l.length).map { l.item(it).textContent } }
+        val all = texts("string") + texts("item")
+        assertEquals("every entry parsed", AndroidStrings.entries.size, all.size)
+        val loose = Regex("%(?!\\d+\\$[sd])")
+        for (t in all) assertTrue("only %N\$s, %N\$d and %% in: $t", loose.find(t.replace("%%", "")) == null)
+    }
+
+    @Test
+    fun `the read-back folds raw spaces as aapt does`() {
+        assertEquals("a b", AndroidStrings.unescape("  a   b  "))
+        assertEquals(" a  b ", AndroidStrings.unescape("\\u0020a \\u0020b\\u0020"))
+        assertEquals("a dropped escape reads back changed", "Daily reward +1", AndroidStrings.unescape("Daily reward  +1"))
+    }
+
+    @Test
     fun `spaces aapt would fold and quotes are escaped`() {
         assertEquals("\\u0020a \\u0020b\\u0020", AndroidStrings.escape(" a  b "))
         assertEquals("it\\'s \\\"x\\\" &amp; &lt;b&gt;", AndroidStrings.escape("it's \"x\" & <b>"))

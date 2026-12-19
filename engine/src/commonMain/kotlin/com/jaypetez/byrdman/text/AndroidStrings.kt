@@ -79,23 +79,33 @@ object AndroidStrings {
         return b.toString()
     }
 
-    /** The reverse of [escape], for the test that reads the file back. */
+    /**
+     * The text aapt reads from [text], for the test that reads the file back: raw whitespace folds to
+     * one space and is dropped at either end, as aapt does, and escapes are read as they come. So a
+     * space [escape] failed to protect reads back changed.
+     */
     fun unescape(text: String): String {
         val b = StringBuilder()
         var i = 0
+        var space = false
         val s = text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+        fun put(c: Char) {
+            if (space && b.isNotEmpty()) b.append(' ')
+            space = false
+            b.append(c)
+        }
         while (i < s.length) {
             val c = s[i]
             if (c == '\\' && i + 1 < s.length) {
                 when (val n = s[i + 1]) {
-                    'n' -> b.append('\n')
-                    't' -> b.append('\t')
-                    'u' -> { b.append(s.substring(i + 2, i + 6).toInt(16).toChar()); i += 4 }
-                    else -> b.append(n)
+                    'n' -> put('\n')
+                    't' -> put('\t')
+                    'u' -> { put(s.substring(i + 2, i + 6).toInt(16).toChar()); i += 4 }
+                    else -> put(n)
                 }
                 i += 2
             } else {
-                b.append(c)
+                if (c == ' ' || c == '\n' || c == '\t') space = true else put(c)
                 i++
             }
         }
