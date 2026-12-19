@@ -13,6 +13,9 @@ package com.jaypetez.byrdman.text
 fun interface Strings {
     /** The text for [key] in this table, or null when it has none (then [English]'s is said). */
     fun lookup(key: String): String?
+
+    /** The plural category [n] takes in this table's language ([Text.count]); English's unless a table says. */
+    fun plural(n: Int): Plural = Plural.english(n)
 }
 
 /** Where the rules get their words. */
@@ -33,6 +36,19 @@ object Text {
      * names are in the level files ([Names]).
      */
     fun lookup(key: String): String? = strings.lookup(key)
+
+    /**
+     * [n] counted with [key]'s words, and [more] after it (`%1$d` is [n], `%2$s` the first of [more]).
+     * The table's `<key>_<category>` for [n] ([Strings.plural]), else its `<key>_other`, else its
+     * plain [key]; then [English]'s the same way. A counted entry needs only the forms its language has.
+     */
+    fun count(key: String, n: Int, vararg more: Any?): String {
+        val text = forms(strings, key, n) ?: forms(English, key, n) ?: key
+        return fill(text, n, *more)
+    }
+
+    private fun forms(table: Strings, key: String, n: Int): String? =
+        table.lookup("${key}_${table.plural(n).suffix}") ?: table.lookup("${key}_other") ?: table.lookup(key)
 
     /** [key]'s text with `%1$s`, `%2$d`... filled by [args] in order, and `%%` said as `%`. */
     fun format(key: String, vararg args: Any?): String = fill(get(key), *args)

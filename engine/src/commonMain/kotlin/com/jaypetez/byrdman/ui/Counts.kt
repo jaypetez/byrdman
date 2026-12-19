@@ -25,9 +25,6 @@ object Counts {
     /** "N tile(s)". */
     fun tiles(n: Int) = counted(n, "count_tiles")
 
-    /**
-     * [n] with [key]'s noun from the table (#17): `<key>_one` for exactly one, else `<key>_other` (zero is
-     * plural), the names Android's plurals use.
-     */
-    private fun counted(n: Int, key: String) = Text.format(if (n == 1) "${key}_one" else "${key}_other", n)
+    /** [n] with [key]'s noun from the table, in the form [n] takes in its language ([Text.count]). */
+    private fun counted(n: Int, key: String) = Text.count(key, n)
 }
