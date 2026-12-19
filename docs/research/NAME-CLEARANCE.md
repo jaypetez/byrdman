@@ -125,7 +125,7 @@ These are reputation points rather than registered rights:
 
 ## Store title (30 characters or fewer)
 
-The owner picked **Byrdman: Run and Jump** (21 characters) on 2026-12-03, in `store/listing.md`. Play Console has used it since 2026-12-04 (PUBLISHING.md). The search doesn't touch the subtitle: any risk is in the word "Byrdman" and its likeness to BIRDMAN, so a different subtitle wouldn't lower it.
+The owner picked **Byrdman: Run and Jump** (21 characters) on 2026-12-03, in `store/listing.md`, and confirmed it on 2026-12-18 after reading this search. Play Console has used it since 2026-12-04 (PUBLISHING.md). The search doesn't touch the subtitle: any risk is in the word "Byrdman" and its likeness to BIRDMAN, so a different subtitle wouldn't lower it.
 
 Drafts, if the owner wants a different one. Each names no other game, and has no "free" and no emoji:
 
@@ -148,4 +148,4 @@ Drafts, if the owner wants a different one. Each names no other game, and has no
    - rename.
    
    It doesn't touch the US, where no BIRDMAN mark covers game software.
-2. **The title:** keep *Byrdman: Run and Jump*, or pick another from the table.
+2. **The title:** settled. The owner kept *Byrdman: Run and Jump* (2026-12-18).
