@@ -9,7 +9,7 @@ counts are against Play's limits (see [Counts](#counts)).
 
 ## Owner decisions (#141, 2026-12-03)
 
-- Title: **Byrdman: Run and Jump**. Name clearance (#140) is still the owner's.
+- Title: **Byrdman: Run and Jump**. The knockout search is done (#12: `docs/research/NAME-CLEARANCE.md`). Its one open point, the EU and UK BIRDMAN mark in class 28, is the owner's to decide.
 - The "$4.99 in the US" line is **dropped**. The description names the purchase and says Google
   Play shows the price; it gives no figure.
 - The full description **leads with the parent pitch**: "One price. No ads, no subscription,
@@ -54,8 +54,8 @@ Byrdman: Run and Jump
 ```
 
 The owner's pick (2026-12-03). It says what the game is in plain words a child can read. The form
-is "Byrdman: \<subtitle\>" (LAUNCH.md decision 9). The name clearance search (#140) is still the
-owner's; if it turns something up, the other drafted options were `Byrdman: Bird Platform Runner`
+is "Byrdman: \<subtitle\>" (LAUNCH.md decision 9). The name clearance search (#12, 2026-12-18:
+`docs/research/NAME-CLEARANCE.md`) leaves one open point for the owner. If they want another title, the other drafts were `Byrdman: Bird Platform Runner`
 (29), `Byrdman: Little Bird, Big Run` (29), `Byrdman: Ten Worlds Adventure` (29) and
 `Byrdman: A Bird's Big Run` (25).
 
