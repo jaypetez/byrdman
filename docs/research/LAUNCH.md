@@ -20,7 +20,7 @@ Sources are listed at the end, all read on 2026-12-01. Anything not confirmed on
 | 6 | Countries: everywhere except Japan for now. Japan's seller authorization was due 2026-12-01, and missing it holds payments globally [S8]. | #142 | Not recorded before |
 | 7 | English at launch. Moving the text into `strings.xml` comes after launch. | #148 | — |
 | 8 | The privacy policy lives at `jaypetez.github.io/work/byrdman/privacy` (the public Astro site repo) and is linked from the listing and from inside the game. | #138 | — |
-| 9 | Store title "Byrdman: \<subtitle\>", chosen after a free USPTO/EUIPO knockout search. The search: [`NAME-CLEARANCE.md`](NAME-CLEARANCE.md) (2026-12-18). | #140 (here #12) | — |
+| 9 | Store title "Byrdman: \<subtitle\>": picked 2026-12-03, kept after the free USPTO/EUIPO knockout search. The search: [`NAME-CLEARANCE.md`](NAME-CLEARANCE.md) (2026-12-18). | #140 (here #12) | — |
 | 10 | Rename the World 6 boss "The Storm Eagle" to **"The Thunder Hawk"**. Confirmed 2026-12-01: World 3's "The Snow Hawk" stays too (two hawks, snowy and stormy). Shipped in Launch batch 14. | #139 | — |
 | 11 | Achievements: pages of 8 (4×2) with arrows, grouped by world, plus a test that the text fits each card. | #133 | A 4-column grid with no paging |
 | 12 | Phones and tablets, with `android:appCategory="game"`. | #136 | Phone-only layout checks |

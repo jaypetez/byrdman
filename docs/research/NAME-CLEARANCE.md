@@ -18,7 +18,7 @@ Owners who are private individuals are described here, not named. Their names ar
   - It was registered in 2001, and it runs to 2029-10-29.
   - A comparable UK mark comes from it: **UK00901364280**.
   - An individual holds both. The same owner's US registration lost its game and toy goods at renewal. That suggests, but does not show, that the mark isn't used for games.
-  - **This is the one finding for the owner to decide on, before the game is listed in the EU or the UK.** The choices are to ask a trademark lawyer, to accept the risk, or to rename.
+  - **This is the one finding for the owner to decide on, before the production release in the EU or the UK.** The closed test has run in both since 2026-12-05. The choices are to ask a trademark lawyer, to accept the risk, or to rename.
 - **Other BIRDMAN marks in these classes are for other trades:**
   - golf clubs and baseball bats (class 28);
   - live bird shows (class 41);
@@ -71,8 +71,8 @@ Nothing at all turned up in classes 9 or 28 for BYRDMAN, BYRD MAN or BYRDMEN.
 | HARVEY BIRDMAN, ATTORNEY AT LAW | Cartoon Network | Live (800) | 28 | Action figures. Games were deleted | 2002-12-17 / 2006-03-28 | SN 78195144, Reg. 3074203 | As above. |
 | BIRDMAN | Konami Corporation | Dead (601) | 9, 16, 28 | Video game programs and game machines | 2001-05-04 / never registered | SN 76251591 | Dead. Of note only because a game publisher once wanted the name. |
 | BIRDMAN | CPG Products Corp. | Dead (710) | 28 | Toy vehicles and action figures | 1985 | Reg. 1374066 | Dead. |
-| BIRDMAN | An individual (a basketball player) | Dead (606) | 41, and others | Appearances and a website | 2013 / never registered | SN 86029139 | Dead. |
-| BIRDMAN RACING STABLES, BIRDMAN OF LAS VEGAS, CHAN THE BIRDMAN | Individuals | Dead | 41, and others | Horse racing, bird shows, pet training | — | SN 76648075, Reg. 2989027, SN 90050776 | Dead. |
+| BIRDMAN | An individual | Dead (606) | 41, and others | Appearances and a website | 2013 / never registered | SN 86029139 | Dead. |
+| BIRDMAN RACING STABLES, BIRDMAN OF LAS VEGAS, and one more | Individuals | Dead | 41, and others | Horse racing, bird shows, pet training | — | SN 76648075, Reg. 2989027, SN 90050776 | Dead. |
 
 BIRD MAN, as two words, had one US hit: THE BIRD MAN, in class 21 (Reg. 3638451). It doesn't matter here. Other live US BIRDMAN marks are in unrelated classes (supplements, food, wine, marketing, restaurants), so they're left out.
 
@@ -84,7 +84,7 @@ BIRDMAN and BIRD MAN in classes 9, 28 and 41:
 
 | Mark | Owner | Office | Status | Classes | Goods or services | Filed / registered | Number | Risk |
 |---|---|---|---|---|---|---|---|---|
-| **BIRDMAN (word)** | An individual (Finland) | EUIPO | **Registered, to 2029-10-29** | 25, 28 | 28: "Pelit ja leikkikalut; voimistelu- ja urheiluvälineet…" (games and playthings; gymnastic and sporting articles). 25: clothing | 1999-10-29 / 2001-03-06 | **EUTM 001364280** | **The closest hit.** A live word mark one letter from ours, for games. In EU practice, class 28 games are close to class 9 game software. **Medium risk in the EU and UK.** The US twin lost its game goods, which hints that the mark isn't used for games (unconfirmed). A mark registered over five years ago and not used for games may be open to a non-use challenge; a lawyer would say. |
+| **BIRDMAN (word)** | An individual (Finland) | EUIPO | **Registered, to 2029-10-29** | 25, 28 | 28: "Pelit ja leikkikalut; voimistelu- ja urheiluvälineet…" (games and playthings; gymnastic and sporting articles). 25: clothing | 1999-10-29 / 2001-03-06 | **EUTM 001364280** | **The closest hit.** A live word mark one letter from ours, for games. In the agent's reading, EU practice treats class 28 games as close to class 9 game software (unchecked). **Medium risk in the EU and UK.** The US twin lost its game goods, which hints that the mark isn't used for games (unconfirmed). A mark registered over five years ago and not used for games may be open to a non-use challenge; a lawyer would say. |
 | BIRDMAN (word) | The same individual | UK IPO | Registered, to 2029-10-29 (a comparable mark, from the EU mark) | 25, 28 | As the EU mark | 1999-10-29 / 2001-03-06 | UK00901364280 | As above, for the UK. Medium. |
 | Birdman RECORDS (with a logo) | Green Garlic Management | Greece | Registered | 9, 35, 41 | Audio-visual equipment; music shows and festivals | 2024-04-04 / 2024-07-29 | N285611 | A record label, in Greece only. Low to medium. |
 | THE BIRDMAN HOTEL | Green Garlic Management | Greece | Registered | 35, 41, 43 | A hotel | 2023 | N280668 | Low. |
@@ -114,7 +114,7 @@ On 2026-12-01, LAUNCH.md §3 noted a Play game called *Birdman GO!*. This search
 These are reputation points rather than registered rights:
 - *Birdman* (2014), the Best Picture film. No live mark from the studio was found.
 - *Harvey Birdman, Attorney at Law*: the cartoon, and Capcom's 2008 game of it.
-- A rapper's stage name, and a basketball player's nickname. Their US filings are dead.
+- Nicknames of two individuals, whose US filings are dead.
 
 ## Limits
 
@@ -125,7 +125,7 @@ These are reputation points rather than registered rights:
 
 ## Store title (30 characters or fewer)
 
-The owner picked **Byrdman: Run and Jump** (21 characters) on 2026-12-03, in `store/listing.md`, and confirmed it on 2026-12-18 after reading this search. Play Console has used it since 2026-12-04 (PUBLISHING.md). The search doesn't touch the subtitle: any risk is in the word "Byrdman" and its likeness to BIRDMAN, so a different subtitle wouldn't lower it.
+The owner picked **Byrdman: Run and Jump** (21 characters) on 2026-12-03, in `store/listing.md`, and confirmed it on 2026-12-18 after reading this search. Play Console has used it since 2026-12-04 (PUBLISHING.md). In this reading, the subtitle doesn't matter: any risk is in the word "Byrdman" and its likeness to BIRDMAN, so a different subtitle would likely not lower it.
 
 Drafts, if the owner wants a different one. Each names no other game, and has no "free" and no emoji:
 
@@ -143,9 +143,9 @@ Drafts, if the owner wants a different one. Each names no other game, and has no
 ## For the owner
 
 1. **The EU and UK BIRDMAN mark in class 28** (EUTM 001364280 and UK00901364280). Choose one:
-   - ask a trademark lawyer before the game is listed in the EU or the UK;
+   - ask a trademark lawyer before the production release in the EU or the UK (the closed test there has run since 2026-12-05);
    - accept the risk;
    - rename.
    
-   It doesn't touch the US, where no BIRDMAN mark covers game software.
+   In the US, this search found no BIRDMAN mark for game software; *Harvey Birdman*'s class 9 mark (Reg. 3579604) covers downloadable video for handheld devices.
 2. **The title:** settled. The owner kept *Byrdman: Run and Jump* (2026-12-18).
