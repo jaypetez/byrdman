@@ -93,8 +93,11 @@ enum class MissionKind(val stat: Stat? = null, val singleRun: Boolean = false, v
  * such a mission is dealt only while that world can be played ([needsFullFlight]).
  */
 class MissionDef(val kind: MissionKind, val goal: Int, val reward: Int, val textKey: String, val world: Int = 0) {
-    /** Its words for [goal], from the string table (#17): `%1$d` is the goal and `%2$s` its world's name. */
-    fun text(goal: Int) = Text.format(textKey, goal, if (world > 0) Words.badgeWorld(world) else "")
+    /**
+     * Its words for [goal], from the string table (#17): `%1$d` is the goal and `%2$s` its world's name.
+     * Counted ([Text.count]): a table may give `<key>_one`, `_few` and so on; English has one form.
+     */
+    fun text(goal: Int) = Text.count(textKey, goal, if (world > 0) Words.badgeWorld(world) else "")
 
     /** Only a mission of a world that needs Full Flight does. Every event mission is free (#155). */
     val needsFullFlight get() = world > 0 && FullFlightRules.needsFullFlight(world)

@@ -9,15 +9,18 @@ package com.jaypetez.byrdman.text
  * toasts, and the Full Flight rules. Stage 2 moved every other word the game draws: the renderer's
  * own copy, the HUD and banners, the catalogues (skins, hats, birds, power-ups, events, the
  * tutorial and ride prompts), the missions, the store's notes, counts (`<noun>_one` and `_other`)
- * and dates. Still to come: `:core`'s content (stage, bonus and credits-flight names) and the
- * credits roll (stage 3), then the plural rules beyond one and other, the missions' counted
- * forms, and the Android and iOS tables (stage 4).
+ * and dates. Stage 3 moved the credits roll; `:core`'s names stay in the level files ([Names]).
+ * Stage 4 counts through each table's plural rule ([Text.count], [Plural]), the missions too, and
+ * generates Android's table from this one ([AndroidStrings]). Still to come: the iOS table.
  */
 object English : Strings {
     override fun lookup(key: String): String? = TABLE[key]
 
     /** Every key this table has. */
     val keys: Set<String> get() = TABLE.keys
+
+    /** Every entry, in the order written here (the generated Android table follows it: [AndroidStrings]). */
+    val all: Map<String, String> get() = TABLE
 
     private val TABLE: Map<String, String> = mapOf(
         // Words said on many rows.
