@@ -41,6 +41,7 @@ import com.jaypetez.byrdman.ui.Settings
 import com.jaypetez.byrdman.ui.TouchTargets
 import com.jaypetez.byrdman.ui.Tutorial
 import com.jaypetez.byrdman.ui.Viewport
+import com.jaypetez.byrdman.ui.WindowControls
 import kotlin.math.abs
 
 /**
@@ -154,6 +155,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     var bandScale = 1f
         private set
     private var windowSafe = SafeArea.NONE
+    private var windowControls = WindowControls.NONE
     private var density = 2f
 
     init {
@@ -165,17 +167,22 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     // ------------------------------------------------------------------ layout
 
     /**
-     * The window is [w] × [h] pixels at [scale] pixels a point, with the system's safe insets in pixels.
+     * The window is [w] × [h] pixels at [scale] pixels a point, with the system's safe insets in pixels
+     * and the window's own [controls] (iPadOS 26's close, minimise and full-screen buttons, #157), if any.
      * Call before each frame (it is cheap when nothing changed): the layout follows the window.
      */
-    fun layout(w: Int, h: Int, scale: Float, safeLeft: Float = 0f, safeTop: Float = 0f, safeRight: Float = 0f, safeBottom: Float = 0f) {
+    fun layout(
+        w: Int, h: Int, scale: Float, safeLeft: Float = 0f, safeTop: Float = 0f, safeRight: Float = 0f, safeBottom: Float = 0f,
+        controls: WindowControls = WindowControls.NONE,
+    ) {
         val newSafe = if (safeLeft == windowSafe.left && safeTop == windowSafe.top && safeRight == windowSafe.right && safeBottom == windowSafe.bottom) windowSafe
         else SafeArea(safeLeft, safeTop, safeRight, safeBottom)
-        if (w == windowWidth && h == windowHeight && scale == density && newSafe === windowSafe) return
+        if (w == windowWidth && h == windowHeight && scale == density && newSafe === windowSafe && controls == windowControls) return
         windowWidth = w
         windowHeight = h
         density = scale
         windowSafe = newSafe
+        windowControls = controls
         bandScale = minOf(1f, w / (Viewport.MIN_WIDTH_PT * scale), h / (Viewport.MIN_HEIGHT_PT * scale))
         val fw = w / bandScale
         val fh = h / bandScale
@@ -193,7 +200,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
             top = maxOf(0f, safeTop - bandTop),
             right = maxOf(0f, safeRight - (fw - bandLeft - bandWidth)),
             bottom = maxOf(0f, safeBottom - (fh - bandTop - bandHeight)),
-        )
+        ).let { controls.clear(it, bandLeft, bandTop, bandWidth, bandHeight, bandScale) }
         renderer.safe = safe
         menu.safe = safe
         val unit = HudLayout.minUnit(scale)

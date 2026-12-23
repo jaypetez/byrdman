@@ -337,6 +337,16 @@ layout tests at 1280x800, 2560x1600 and 2208x1840, the title narrowed on near-sq
 - **Pause on focus loss**, and a resize **re-lays out mid-run** (the menus already lay out from
   `(w, h)`; the run keeps going under the pause). TN3192 suggests `isInteractivelyResizing` to
   re-lay out only when a drag ends.
+- **Window controls (#157, 2026-12-22).** In a resizable window, iPadOS 26 puts the close, minimise
+  and full-screen buttons over the window's top-leading corner, inside the plain safe area, where
+  BACK and GOALS sit. UIKit (iOS/iPadOS 26.0+) doesn't report their rectangle, only safe areas adapted
+  round it: `edgeInsets(for: .safeArea(cornerAdaptation: .horizontal))` (beside them) and
+  `.vertical` (below them), on `UIView.LayoutRegion`. The shell takes the corner those two leave out
+  of `safeAreaInsets` (`WindowControlsArea.swift`) and the engine lowers the menus' and the HUD's safe
+  top below it while it reaches into the game's band (`WindowControls.kt`), as UIKit itself does for
+  apps not built for iPadOS 26 (WWDC25 session 208). **Decision (owner):** fix it without a device,
+  tested with stand-in insets (CI's simulators run full screen); #157 stays open for a check on a
+  real iPad in Windowed Apps mode.
 - **One universal app.** Full Flight bought on iPhone unlocks iPad and back (StoreKit
   entitlements follow the Apple Account). Saves stay per device; iCloud sync is parked (#39).
 - **Testing without an iPad.** iPad simulators in CI for layout, screenshots and frame times
@@ -537,6 +547,12 @@ closed test.
 ---
 
 ## Sources
+
+New on 2026-12-22 (#157; Apple's two reference pages fetched that day, the forum thread and the session found by search):
+- Apple, `UIView.LayoutRegion` (iOS 26.0+; `safeArea(cornerAdaptation:)`, `margins(cornerAdaptation:)`): https://developer.apple.com/documentation/uikit/uiview/layoutregion
+- Apple, `UIView.edgeInsets(for:)` (iOS 26.0+): https://developer.apple.com/documentation/uikit/uiview/edgeinsets(for:)
+- Apple Developer Forums, the window controls' frame and insets on iPadOS 26: https://developer.apple.com/forums/thread/790994
+- WWDC25 session 208, Elevate the design of your iPad app (window controls, safe area for apps not updated): https://developer.apple.com/videos/play/wwdc2025/208
 
 New on 2026-12-11 (#35, each fetched that day):
 - Apple, SKTestSession (StoreKitTest: Ask to Buy, refunds, simulated errors): https://developer.apple.com/documentation/storekittest/sktestsession

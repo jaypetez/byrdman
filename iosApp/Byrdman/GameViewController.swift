@@ -232,8 +232,11 @@ final class GameViewController: UIViewController {
         guard w > 0, h > 0 else { return }
         let size = CGSize(width: w, height: h)
         if gameView.metalLayer.drawableSize != size { gameView.metalLayer.drawableSize = size }
-        // The safe area inside the game's view, in pixels.
+        // The safe area inside the game's view, in pixels, and the window's own controls (iPadOS 26, #157).
         let insets = gameView.safeAreaInsets
+        let controls = WindowControlsArea.rect(in: gameView)
+        game.windowControls(left: Float(controls.minX * scale), top: Float(controls.minY * scale),
+                            right: Float(controls.maxX * scale), bottom: Float(controls.maxY * scale))
         let t0 = CACurrentMediaTime()
         game.step(nanos: Int64(link.timestamp * 1_000_000_000), width: Int32(w), height: Int32(h), scale: Float(scale),
                   safeLeft: Float(insets.left * scale), safeTop: Float(insets.top * scale),

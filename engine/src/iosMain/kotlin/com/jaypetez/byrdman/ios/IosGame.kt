@@ -28,6 +28,7 @@ import com.jaypetez.byrdman.ui.Licences
 import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.Viewport
+import com.jaypetez.byrdman.ui.WindowControls
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.FloatVar
@@ -160,12 +161,25 @@ class IosGame(private val clock: BootClock, store: Store?) {
     val minWidthPoints: Float get() = Viewport.MIN_WIDTH_PT
     val minHeightPoints: Float get() = Viewport.MIN_HEIGHT_PT
 
+    private var controls = WindowControls.NONE
+
+    /**
+     * Where iPadOS 26 puts the window's close, minimise and full-screen buttons (#157), in drawable pixels
+     * from its top left: an empty rectangle when there are none. Set before each [step]; the game's
+     * buttons keep clear of it ([WindowControls.clear]).
+     */
+    fun windowControls(left: Float, top: Float, right: Float, bottom: Float) {
+        val c = controls
+        if (c.left == left && c.top == top && c.right == right && c.bottom == bottom) return
+        controls = WindowControls(left, top, right, bottom)
+    }
+
     /**
      * One display refresh at [nanos] (monotonic) in a [width] × [height] pixel drawable at [scale] pixels
      * a point, with the safe insets in pixels: plays the frame's ticks, records it, and builds [gpu].
      */
     fun step(nanos: Long, width: Int, height: Int, scale: Float, safeLeft: Float, safeTop: Float, safeRight: Float, safeBottom: Float) {
-        host.layout(width, height, scale, safeLeft, safeTop, safeRight, safeBottom)
+        host.layout(width, height, scale, safeLeft, safeTop, safeRight, safeBottom, controls)
         host.frame(nanos)
         builder.build(host.canvas.list, host.bandOriginX, host.bandOriginY, width, height, host.bandScale)
     }
