@@ -16,10 +16,21 @@ import kotlin.test.Test
  * timing builds have (`TEST_HOOKS`), printed to the simulator's console for `frame-times.sh`.
  * Android's sources have `NoNetworkTest`; this is the same rule for the iOS ones.
  * It also keeps the privacy manifest true: no file's dates and no disk space are read.
+ *
+ * Together these back the App Store's "Data Not Collected" answer (#38, #179): no iCloud (CloudKit or
+ * the iCloud key-value store, the #39 path), no Game Center, no MetricKit reports, no notifications,
+ * no App Store app-transaction ID, and outside the code no Swift package, no entitlement, no
+ * permission prompt (a `*UsageDescription` key) and a privacy manifest that declares nothing collected.
  */
 class IosNoNetworkTest {
     private val rules = listOf(
-        "an account token with a purchase" to Regex("""appAccountToken"""),
+        // `AppTransaction` and its `appTransactionID` identify the buyer's account to the app (#179);
+        // StoreKit's `Transaction` (a purchase of Full Flight) is allowed.
+        "an account token with a purchase" to Regex("""appAccountToken|\b(AppTransaction|appTransactionID)\b"""),
+        "iCloud" to Regex("""\b(CloudKit|NSUbiquitousKeyValueStore|CK[A-Z][a-z]\w*)\b|ubiquityIdentityToken|URLForUbiquityContainerIdentifier|url\(forUbiquityContainerIdentifier"""),
+        "Game Center" to Regex("""\b(GameKit|GK[A-Z][a-z]\w*)\b"""),
+        "MetricKit reports" to Regex("""\b(MetricKit|MX[A-Z][a-z]\w*)\b"""),
+        "notifications" to Regex("""\b(UserNotifications|UN\w*Notification\w*)\b|registerForRemoteNotifications"""),
         "a network API" to Regex("""\b(URLSession|CFStream|NSURLConnection|NSURLSession|NW[A-Z]\w*)\b|\bimport\s+Network\b|\bplatform\.Network\b"""),
         "loading from a URL" to Regex("""\bcontentsOf\s*:|ContentsOfURL\b"""),
         "a web view" to Regex("""\b(WKWebView|UIWebView|SFSafariViewController|ASWebAuthenticationSession|SafariServices|WebKit)\b"""),
@@ -70,6 +81,72 @@ class IosNoNetworkTest {
     fun `the iOS sources send nothing of ours and log nothing`() {
         val found = sources().flatMap { f -> offending(f.readText()).map { "${f.name}: $it" } }
         assertEquals("iOS code that could send or log something, or that the privacy manifest leaves out", emptyList<String>(), found)
+    }
+
+    /** `project.yml` adds no Swift package (an SDK that could collect) and no entitlement (iCloud, Game Center, push). */
+    private fun projectProblems(yml: String): List<String> = yml.lines()
+        .map { it.substringBefore("#") }
+        .filter { Regex("""^\s*(-\s*)?packages?\s*:""").containsMatchIn(it) || Regex("""(?i)entitlements""").containsMatchIn(it) }
+        .map { it.trim() }
+
+    /** `Info.plist` asks for no permission: no camera, microphone, location, contacts, tracking... (`*UsageDescription`). */
+    private fun infoPlistProblems(plist: String): List<String> =
+        Regex("""<key>\s*(\w*UsageDescription\w*)\s*</key>""").findAll(noXmlComments(plist)).map { it.groupValues[1] }.toList()
+
+    /** The privacy manifest says no tracking, no tracking domains and no data collected. */
+    private fun manifestProblems(manifest: String): List<String> {
+        val m = noXmlComments(manifest)
+        val empty = """\s*(<array\s*/>|<array>\s*</array>)"""
+        return listOfNotNull(
+            if (Regex("""<key>NSPrivacyTracking</key>\s*<false\s*/>""").containsMatchIn(m)) null else "NSPrivacyTracking is not false",
+            if (Regex("""<key>NSPrivacyTrackingDomains</key>$empty""").containsMatchIn(m)) null else "NSPrivacyTrackingDomains is not empty",
+            if (Regex("""<key>NSPrivacyCollectedDataTypes</key>$empty""").containsMatchIn(m)) null else "NSPrivacyCollectedDataTypes is not empty",
+        )
+    }
+
+    private fun noXmlComments(xml: String) = xml.replace(Regex("""<!--[\s\S]*?-->"""), "")
+
+    @Test
+    fun `the iOS project adds no package or entitlement, asks for no permission, and its privacy manifest collects nothing - issue 179`() {
+        val yml = File("../iosApp/project.yml").readText()
+        assertTrue("found project.yml", "INFOPLIST_FILE: Byrdman/Info.plist" in yml)
+        assertEquals("Swift packages or entitlements in iosApp/project.yml", emptyList<String>(), projectProblems(yml))
+        val plist = File("../iosApp/Byrdman/Info.plist").readText()
+        assertTrue("found Info.plist", "CFBundleIdentifier" in plist)
+        assertEquals("permission prompts in Info.plist", emptyList<String>(), infoPlistProblems(plist))
+        val manifest = File("../iosApp/Byrdman/PrivacyInfo.xcprivacy").readText()
+        assertTrue("found the privacy manifest", "NSPrivacyAccessedAPITypes" in manifest)
+        assertEquals("the privacy manifest", emptyList<String>(), manifestProblems(manifest))
+    }
+
+    @Test
+    fun `the project, Info-plist and manifest checks catch each kind of change`() {
+        assertEquals(1, projectProblems("packages:\n  Firebase:\n    url: https://example.com/firebase").size)
+        assertEquals(1, projectProblems("    dependencies:\n      - package: Firebase").size)
+        assertEquals("the key and its file", 2, projectProblems("    entitlements:\n      path: Byrdman/Byrdman.entitlements").size)
+        assertEquals(1, projectProblems("        CODE_SIGN_ENTITLEMENTS: Byrdman/Byrdman.entitlements").size)
+        assertEquals("a comment", 0, projectProblems("# no packages: and no entitlements here").size)
+        assertEquals(0, projectProblems("    dependencies:\n      - target: Byrdman").size)
+
+        assertEquals(listOf("NSCameraUsageDescription"), infoPlistProblems("<key>NSCameraUsageDescription</key>\n<string>To take a picture</string>"))
+        assertEquals(listOf("NSUserTrackingUsageDescription"), infoPlistProblems("\t<key>NSUserTrackingUsageDescription</key>"))
+        assertEquals("a comment", 0, infoPlistProblems("<!-- <key>NSMicrophoneUsageDescription</key> -->").size)
+        assertEquals(0, infoPlistProblems("<key>UIStatusBarHidden</key>\n<true/>").size)
+
+        val clean = "<key>NSPrivacyTracking</key>\n\t<false/>\n\t<key>NSPrivacyTrackingDomains</key>\n\t<array/>\n" +
+            "\t<key>NSPrivacyCollectedDataTypes</key>\n\t<array/>"
+        assertEquals(emptyList<String>(), manifestProblems(clean))
+        assertEquals(emptyList<String>(), manifestProblems(clean.replace("<array/>", "<array>\n\t</array>")))
+        assertEquals(listOf("NSPrivacyTracking is not false"), manifestProblems(clean.replace("<false/>", "<true/>")))
+        assertEquals(
+            listOf("NSPrivacyTrackingDomains is not empty"),
+            manifestProblems(clean.replaceFirst("<array/>", "<array>\n\t\t<string>example.com</string>\n\t</array>")),
+        )
+        val collected = "<array>\n\t\t<dict>\n\t\t\t<key>NSPrivacyCollectedDataType</key>\n" +
+            "\t\t\t<string>NSPrivacyCollectedDataTypeGameplayContent</string>\n\t\t</dict>\n\t</array>"
+        val i = clean.lastIndexOf("<array/>")
+        assertEquals(listOf("NSPrivacyCollectedDataTypes is not empty"), manifestProblems(clean.substring(0, i) + collected))
+        assertEquals("a key only in a comment", 3, manifestProblems("<!-- <key>NSPrivacyTracking</key><false/> -->").size)
     }
 
     @Test
@@ -127,5 +204,31 @@ class IosNoNetworkTest {
         assertEquals(0, offending("val unlock = BackupExcludedFiles.open(UNLOCK_FILE)").size)
         assertEquals("reading a file of ours", 0, offending("NSString.stringWithContentsOfFile(file, NSUTF8StringEncoding, null)").size)
         assertEquals(1, offending("println(\"bought\")").size)
+    }
+
+    @Test
+    fun `the check catches iCloud, Game Center, MetricKit, notifications and the app-transaction ID - issue 179`() {
+        assertEquals(1, offending("let t = try await AppTransaction.shared").size)
+        assertEquals(1, offending("let id = app.appTransactionID").size)
+        assertEquals(1, offending("import CloudKit").size)
+        assertEquals(1, offending("val db = platform.CloudKit.CKContainer.defaultContainer()").size)
+        assertEquals(1, offending("let c = CKContainer.default()").size)
+        assertEquals(1, offending("NSUbiquitousKeyValueStore.default.set(best, forKey: \"best\")").size)
+        assertEquals(1, offending("let token = FileManager.default.ubiquityIdentityToken").size)
+        assertEquals(1, offending("import GameKit").size)
+        assertEquals(1, offending("GKLocalPlayer.local.authenticateHandler = { vc, error in }").size)
+        assertEquals(1, offending("GKLeaderboard.submitScore(s, context: 0, player: p, leaderboardIDs: ids) { _ in }").size)
+        assertEquals(1, offending("import MetricKit").size)
+        assertEquals(1, offending("MXMetricManager.shared.add(self)").size)
+        assertEquals(1, offending("import UserNotifications").size)
+        assertEquals(1, offending("UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }").size)
+        assertEquals(1, offending("UIApplication.shared.registerForRemoteNotifications()").size)
+        // StoreKit's own purchases, and our own names, are not these.
+        assertEquals(0, offending("for await result in StoreKit.Transaction.updates {").size)
+        assertEquals(0, offending("@MainActor func storePurchases(from result: VerificationResult<StoreKit.Transaction>) async -> [StorePurchase] {").size)
+        assertEquals(0, offending("if let latest = await StoreKit.Transaction.latest(for: id), case .verified(let t) = latest {").size)
+        assertEquals(0, offending("let id = t.originalID").size)
+        assertEquals(0, offending("val unlock = BackupExcludedFiles.open(UNLOCK_FILE)").size)
+        assertEquals(0, offending("val CKSUM = 1").size)
     }
 }
