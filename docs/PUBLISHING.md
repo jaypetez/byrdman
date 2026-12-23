@@ -9,6 +9,8 @@ before relying on them.
 > parts of this checklist: Full Flight is $4.99 and gates World 3 and up, all but World 3's first stage (#130, #131, #277), and
 > the Supporter Pack is off sale for launch (#132). The app follows them since PR launch/01 (2026-12-01).
 
+iOS (App Store and TestFlight): see [iOS and TestFlight](#ios-and-testflight-34).
+
 ## Progress
 
 - [x] Account type chosen: **personal**
@@ -652,3 +654,73 @@ found, and what changed. Answer from the feedback form and the issues filed from
 "<N> testers, family and friends plus developers from Reddit tester-swap communities (through a
 Google Group), tested 1.0.0 for 14 days on phones and tablets. They reported
 <findings>. We fixed <issues> in <version>." `/play-console` production walks through it.
+
+## iOS and TestFlight (#34)
+
+The iOS app (epic #25, decisions 6 and 10) goes to TestFlight from the `testflight` workflow
+(`.github/workflows/testflight.yml`). It runs on a GitHub-hosted Mac on every push to main that touches
+`iosApp/`, `engine/`, `core/` or the game's assets, and when started by hand (Actions, testflight,
+Run workflow, on main). It archives a Release build for a device, signs it with Xcode's automatic
+signing through an App Store Connect API key, and uploads it to App Store Connect.
+
+Until the four secrets below exist, the workflow stops at its first step with a notice ("No TestFlight
+upload") and stays green. Each pull request's `ci` run (job `ios-app`) archives the same build unsigned,
+so a broken archive shows up before it reaches main.
+
+### Owner steps, one at a time
+
+- [ ] **Enrol** in the Apple Developer Program ($99/yr) as an individual, the same as the Play
+  account. Note the **Team ID** (Membership details).
+- [ ] **Register the bundle ID** `com.jaypetez.byrdman` (Certificates, Identifiers & Profiles,
+  Identifiers, App IDs; explicit, the same id as Android). Then create the **app record** in App Store
+  Connect (Apps, +, New App: iOS, that bundle ID, name "Byrdman", SKU of your choosing).
+- [ ] **Create the `testflight` environment** in GitHub (repo Settings, Environments, New environment,
+  name `testflight`):
+  - Deployment branches and tags: **Selected branches**, add `main` only.
+  - Required reviewers: **the owner**. Each upload then waits for your approval (Actions shows
+    "Review deployments").
+- [ ] **Create an App Store Connect API key** (Users and Access, Integrations, App Store Connect API,
+  Team Keys, +), role **App Manager**. Download the `.p8` (Apple lets you download it once). Add four
+  **environment secrets** to `testflight` (not repository secrets), with exactly these names:
+
+  | Secret | Value |
+  |---|---|
+  | `APP_STORE_CONNECT_API_KEY_ID` | the key's Key ID |
+  | `APP_STORE_CONNECT_API_ISSUER_ID` | the Issuer ID shown above the keys list |
+  | `APP_STORE_CONNECT_API_KEY_P8` | the whole text of the `.p8` file, from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----` |
+  | `APPLE_TEAM_ID` | the Team ID from the first step |
+
+  The key goes **only** there: never in the repo, an issue, a PR, a chat or a log. Delete the
+  downloaded `.p8` once it is stored (or keep it only in your password manager). If it leaks, revoke
+  the key in App Store Connect first, then make a new one.
+- [ ] **Create an internal TestFlight group** (the app, TestFlight, Internal Testing, +), add your
+  Apple ID, and install **TestFlight** on the iPhone.
+- [ ] **Run it**: Actions, testflight, Run workflow (branch main), approve the deployment. When the run
+  is green, App Store Connect processes the build (minutes); add it to the internal group if it isn't
+  added by itself, and install it from TestFlight.
+- [ ] Play a stage on the iPhone, and record the device frame times in #34.
+
+If the archive or export step fails with a cloud-signing or permission error, the API key's role may
+not be allowed to make a distribution certificate: use a key with the **Admin** role instead (a new key,
+then replace `APP_STORE_CONNECT_API_KEY_ID` and `APP_STORE_CONNECT_API_KEY_P8`). That is the owner's call.
+
+### Build numbers
+
+- The marketing version (`CFBundleShortVersionString`) is `MARKETING_VERSION` in
+  `iosApp/project.yml` (1.0 today). Raise it there for a new App Store version.
+- The build number (`CFBundleVersion`) of an upload is **100 + the workflow's run number**, set by
+  `iosApp/scripts/archive.sh`. Run numbers only go up, so builds do too. Every other build (local,
+  simulator, CI tests) stays at project.yml's `1`.
+- A **re-run** of the same run makes the same build number, which App Store Connect refuses: start
+  a new run (Run workflow) instead.
+
+### Why a fork can't upload
+
+- The workflow's only triggers are a push to `main` and a manual run; never `pull_request` or
+  `pull_request_target`. A fork's PR runs `ci` with a read-only token and no secrets, and never this
+  workflow. The job also skips itself on any branch but main.
+- The secrets live only in the `testflight` environment, which accepts `main` only and waits for the
+  owner's approval.
+- `iosApp/scripts/test-testflight-workflow.sh` (in `ci`'s `build-test` job) fails if the triggers,
+  the main-only guard, the environment, the GitHub-hosted runner, the read-only token or the key's
+  handling (written owner-only, deleted at the end, never echoed, no `set -x`) change.
