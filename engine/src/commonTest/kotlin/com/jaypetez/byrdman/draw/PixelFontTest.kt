@@ -181,4 +181,17 @@ class PixelFontTest {
         assertEquals(16f, l.floats[2] - l.floats[0], 0f)
         assertEquals(100f - p.measureText("H") / 2 + (PixelFont.BOLD.inkLeft('H'.code) - 1) * 2, l.floats[0], 0f)
     }
+
+    /** #169: how far a line's ink reaches past the baseline, so a layout can keep an accent or a cedilla clear of the next line. */
+    @Test
+    fun inkAboveAndBelowFollowTheLettersDrawn() {
+        val f = PixelFont.BOLD
+        assertEquals(PixelFont.CAP, PixelFont.above(f, "CAP 100"))
+        assertEquals(0, PixelFont.below(f, "CAP 100"))
+        assertEquals(12, PixelFont.above(f, "[ÇÁP"))
+        assertEquals(13, PixelFont.above(f, "Å"))
+        assertEquals(3, PixelFont.below(f, "[ÇÁP"))
+        assertEquals(0, PixelFont.above(f, "   "))
+        assertEquals(0, PixelFont.below(f, ""))
+    }
 }

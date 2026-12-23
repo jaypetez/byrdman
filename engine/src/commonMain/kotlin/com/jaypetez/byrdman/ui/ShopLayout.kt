@@ -16,6 +16,9 @@ object ShopLayout {
 
     val TABS = ShopKind.entries.map { it.tab }
 
+    /** The tabs' bottom (units of h/100): the power-up preview's name stays under it (#169). */
+    const val TABS_BOTTOM = 30f
+
     /** Items per row of the grid. */
     const val COLUMNS = 3
 
@@ -60,7 +63,7 @@ object ShopLayout {
         val tabsLeft = w / 2 - (shelves.size * tabW + (shelves.size - 1) * tabGap) / 2
         val tabs = shelves.mapIndexed { i, t ->
             val x = tabsLeft + i * (tabW + tabGap)
-            Button("shop:$t", x, 20 * u, x + tabW, 30 * u, label = Text[tabKey(t)])
+            Button("shop:$t", x, 20 * u, x + tabW, TABS_BOTTOM * u, label = Text[tabKey(t)])
         }
         val p = preview(w, h)
         val act = action?.let { Button("shopAction", p.left, 83 * u, p.right, 95 * u, enabled = actionEnabled, label = it) }
