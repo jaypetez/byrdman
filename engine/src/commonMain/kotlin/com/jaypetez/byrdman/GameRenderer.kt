@@ -5038,9 +5038,12 @@ class GameRenderer(images: ImageLoader) {
      * the wallet can pay it, a lock and the number when it can't (#145: a shape, not a dimmer number,
      * which also kept it under 4.5:1, #147).
      */
-    private fun drawPrice(c: Canvas, price: Int, affordable: Boolean, cx: Float, baseline: Float, u: Float) {
+    private fun drawPrice(c: Canvas, price: Int, affordable: Boolean, cx: Float, baseline: Float, u: Float) =
+        drawPrice(c, "$price", affordable, cx, baseline, u)
+
+    /** [drawPrice] for a price already written out as [label]. */
+    private fun drawPrice(c: Canvas, label: String, affordable: Boolean, cx: Float, baseline: Float, u: Float) {
         text.textSize = menuSize(3f * u)
-        val label = "$price"
         val icon = 3.2f * u
         val wide = icon + 0.6f * u + text.measureText(label)
         val left = cx - wide / 2
@@ -5141,6 +5144,12 @@ class GameRenderer(images: ImageLoader) {
     /** The height (units) under a power-up's pips for its details, down to a unit above the card's bottom. */
     private val UPGRADE_DETAILS = 11f
 
+    /** The power-up preview's blurb cut short to one row (#169), and the text, size and room it was cut for. */
+    private var cutBlurb = ""
+    private var cutBlurbFrom: String? = null
+    private var cutBlurbSize = -1f
+    private var cutBlurbRoom = -1f
+
     /** Tests: the power-up preview's ring radius the last frame drew, in pixels (0: none, under [PREVIEW_RING_MIN]). */
     @Volatile var previewRing = 0f
         private set
@@ -5186,6 +5195,33 @@ class GameRenderer(images: ImageLoader) {
     private fun lastRowStart(label: String, rows: Int): Int {
         val at = TextFit.splitAt(label)
         return if (rows == 1 || at < 0) 0 else at + 1
+    }
+
+    /**
+     * The baseline for line [upper] (at [size]) over line [lower] (at [lowerSize], its baseline at [below]): [want], or
+     * higher when only that keeps [upper]'s ink clear of [lower]'s, measured from the letters drawn (#169). The fixed
+     * pitches above assume capitals end at [PixelFont.CAP] and names have no descenders: in a longer language an accent
+     * over a capital and a cedilla under one reach past them. English, which fits them, never moves.
+     */
+    private fun inkClear(want: Float, upper: String, size: Float, lower: String, lowerSize: Float, below: Float, lowerRimmed: Boolean = false): Float =
+        minOf(want, floor(below + 0.5f) - inkAbove(lower, lowerSize, lowerRimmed) - inkBelow(upper, size) - 1f)
+
+    /** How far [s]'s ink reaches above its baseline at [size], in pixels, with the rim when [rimmed] (#169). */
+    private fun inkAbove(s: String, size: Float, rimmed: Boolean = false): Float =
+        ((PixelFont.above(PixelFont.faceOf(text), s) + if (rimmed) 1 else 0) * PixelFont.scaleOf(size)).toFloat()
+
+    /** How far [s]'s ink reaches below its baseline at [size], in pixels, as [inkAbove]. */
+    private fun inkBelow(s: String, size: Float, rimmed: Boolean = false): Float =
+        ((PixelFont.below(PixelFont.faceOf(text), s) + if (rimmed) 1 else 0) * PixelFont.scaleOf(size)).toFloat()
+
+    /**
+     * Row [row] (0: the first) of [label] as the [fitText] just before laid it out in [rows] rows: call it before
+     * another [fitText], which may clear what it keeps.
+     */
+    private fun fitRow(label: String, rows: Int, row: Int): String {
+        if (rows < 2) return label
+        val f = wrapped[label]?.fit ?: return label
+        return if (row == 0) f.first else f.second ?: f.first
     }
 
     /**
@@ -5804,19 +5840,39 @@ class GameRenderer(images: ImageLoader) {
             if (last > maxLast) lineFirst -= last - maxLast
             pipsY = minOf(pipsY, lineFirst - (PixelFont.CAP + 1 + 1) * PixelFont.scaleOf(lineSize) - 1.3f * u)
         }
-        val blurbRows = fitText(c, chosen.blurb, cx, 0f, room, 3.2f * u, draw = false)
+        var blurb = chosen.blurb
+        var blurbRows = fitText(c, blurb, cx, 0f, room, 3.2f * u, draw = false)
         val blurbSize = fitSize
         val blurbLast = minOf(p.top + 28.5f * u - lift, pipsY - 1.3f * u - (PixelFont.DESCENT + 1 + 1) * PixelFont.scaleOf(blurbSize))
         val label = chosen.label.uppercase()
         val nameRows = fitText(c, label, cx, 0f, room, 4.6f * u, draw = false)
         val nameSize = fitSize
-        val nameLast = clearAbove(p.top + 24 * u - lift, nameSize, wrapFirst(blurbLast, blurbRows, blurbSize), blurbSize)
+        var nameLast = clearAbove(p.top + 24 * u - lift, nameSize, wrapFirst(blurbLast, blurbRows, blurbSize), blurbSize)
+        var blurbCut = false
+        // #169: a name pushed up into the tabs has the blurb cut short to one row instead: in a longer language the
+        // magnet's at 854 x 480 (its details take four rows, its name and blurb two each), and in English the magnet's on
+        // screens 417 to 464 px tall, where its blurb wraps at the text floor and the name would reach the tabs.
+        val nameTop = wrapFirst(nameLast, nameRows, nameSize)
+        if (blurbRows > 1 && floor(nameTop + 0.5f) - inkAbove(fitRow(label, nameRows, 0), nameSize) < ShopLayout.TABS_BOTTOM * u) {
+            // Worked out once per text, size and room (no frame allocates).
+            if (blurb != cutBlurbFrom || blurbSize != cutBlurbSize || room != cutBlurbRoom) {
+                cutBlurbFrom = blurb
+                cutBlurbSize = blurbSize
+                cutBlurbRoom = room
+                cutBlurb = TextFit.cut(blurb, blurbSize, room, measureInked)
+            }
+            blurb = cutBlurb
+            blurbRows = 1
+            blurbCut = true
+            nameLast = clearAbove(p.top + 24 * u - lift, nameSize, blurbLast, blurbSize)
+        }
         val shift = (p.top + 24 * u - lift) - wrapFirst(nameLast, nameRows, nameSize)
         val ringR = 8 * u - lift / 2 - shift / 2
         previewRing = if (ringR >= PREVIEW_RING_MIN * u) ringR else 0f
         if (previewRing > 0f) drawRing(c, ringOf(chosen), cx, p.top + 11 * u - lift / 2 - shift / 2, ringR, 1f)
         fitText(c, label, cx, wrapCentre(nameLast, nameRows, nameSize), room, 4.6f * u)
-        fitText(c, chosen.blurb, cx, wrapCentre(blurbLast, blurbRows, blurbSize), room, 3.2f * u)
+        // A cut blurb is drawn at the size it was cut for.
+        fitText(c, blurb, cx, wrapCentre(blurbLast, blurbRows, blurbSize), room, if (blurbCut) blurbSize else 3.2f * u, scaled = !blurbCut)
         levelPips(c, level, cx, pipsY, 2.6f * u)
         if (reach != null) {
             // Single lines keep their old baselines (37.5 and 41.5); wrapped ones fill the room under the pips.
@@ -5887,9 +5943,14 @@ class GameRenderer(images: ImageLoader) {
         val itemName = item.name.uppercase()
         val stateRows = fitText(c, state, cx, 0f, room, 3.6f * u, draw = false)
         val stateSize = fitSize
+        val stateTop = fitRow(state, stateRows, 0)
         val nameRows = fitText(c, itemName, cx, 0f, room, 5 * u, draw = false)
         val nameSize = fitSize
-        val nameLast = clearAbove(p.top + 37 * u, nameSize, wrapFirst(p.top + 43 * u, stateRows, stateSize), stateSize)
+        val stateFirst = wrapFirst(p.top + 43 * u, stateRows, stateSize)
+        val nameLast = inkClear(
+            clearAbove(p.top + 37 * u, nameSize, stateFirst, stateSize),
+            fitRow(itemName, nameRows, nameRows - 1), nameSize, stateTop, stateSize, stateFirst,
+        )
         val nameFirst = wrapFirst(nameLast, nameRows, nameSize)
         drawBird(c, tryOn(menu, item), runFrame(), cx, nameFirst - 7 * u, 16 * u)
         fitText(c, itemName, cx, wrapCentre(nameLast, nameRows, nameSize), room, 5 * u)
@@ -5925,13 +5986,23 @@ class GameRenderer(images: ImageLoader) {
             val tagFoot = b.bottom - 1.6f * u
             val tagRows = if (tag != null) fitText(c, tag, bcx, 0f, bw - 2 * u, 3f * u, draw = false) else 1
             val tagSize = fitSize
+            // What the name sits over (#169): the tag's first row, or the price's number (the coin beside it is lower).
+            val priceLabel = if (tag == null) "${it.price}" else ""
+            val under = if (tag != null) fitRow(tag, tagRows, 0) else priceLabel
+            val underSize = if (tag != null) tagSize else menuSize(3f * u)
             val tagTop = wrapFirst(tagFoot, tagRows, tagSize) - PixelFont.lineHeight(menuSize(3f * u)) * 10 / 14
-            val labelY = minOf(ShopLayout.labelBaseline(b, height, power = false), tagTop - PixelFont.scaleOf(labelSize))
             val nameRows = fitText(c, name, bcx, 0f, bw - 2 * u, ShopLayout.LABEL_SIZE * u, draw = false)
             val nameSize = fitSize
+            val labelY = inkClear(
+                minOf(ShopLayout.labelBaseline(b, height, power = false), tagTop - PixelFont.scaleOf(labelSize)),
+                fitRow(name, nameRows, nameRows - 1), nameSize, under, underSize, wrapFirst(tagFoot, tagRows, tagSize),
+                lowerRimmed = tag != null && wardrobe.isEquipped(it),
+            )
+            val nameTop = wrapFirst(labelY, nameRows, nameSize)
             val artBottom = minOf(
                 ShopLayout.artBottom(b, height, power = false),
-                wrapFirst(labelY, nameRows, nameSize) - PixelFont.lineHeight(labelSize) * 10 / 14,
+                nameTop - PixelFont.lineHeight(labelSize) * 10 / 14,
+                floor(nameTop + 0.5f) - inkAbove(fitRow(name, nameRows, 0), nameSize),
             )
             // Shorter cards (a third row, when the Supporter Pack adds its items) get a smaller bird.
             val birdW = maxOf(0f, minOf(bw * 0.42f, 9.5f * u, artBottom - b.top - 1 * u))
@@ -5941,7 +6012,7 @@ class GameRenderer(images: ImageLoader) {
             when {
                 tag == null -> {
                     // A coin and the price, centred; dimmed when the wallet can't pay it.
-                    drawPrice(c, it.price, wardrobe.canBuy(it, menu.progress.goals), bcx, tagFoot, u)
+                    drawPrice(c, priceLabel, wardrobe.canBuy(it, menu.progress.goals), bcx, tagFoot, u)
                 }
                 wardrobe.isEquipped(it) -> {
                     text.color = Color.rgb(99, 199, 77)
