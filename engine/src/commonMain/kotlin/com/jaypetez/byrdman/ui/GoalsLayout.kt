@@ -406,14 +406,14 @@ object GoalsLayout {
         }
         // The first line's ink (the rim included) above its baseline: a capital's for English.
         fun rise(ls: List<String>, size: Float, b: Boolean) =
-            ((PixelFont.above(face(b), ls.firstOrNull() ?: "") + 1) * PixelFont.scaleOf(size)).toFloat()
+            ((PixelFont.lineAbove(face(b), ls.firstOrNull() ?: "") + 1) * PixelFont.scaleOf(size)).toFloat()
         // Each line's distance below the first's baseline: one [pitch] a line for English, more where accents reach higher.
         fun drops(ls: List<String>, size: Float, b: Boolean): List<Float> {
             val s = PixelFont.scaleOf(size)
             val out = ArrayList<Float>(ls.size)
             var d = 0
             for (i in ls.indices) {
-                if (i > 0) d += (PixelFont.below(face(b), ls[i - 1]) + 1 + 1 + PixelFont.above(face(b), ls[i]) + 1) * s
+                if (i > 0) d += (PixelFont.lineBelow(face(b), ls[i - 1]) + 1 + 1 + PixelFont.lineAbove(face(b), ls[i]) + 1) * s
                 out += d.toFloat()
             }
             return out
@@ -422,7 +422,7 @@ object GoalsLayout {
         fun stripHeight(size: Float) = PixelFont.lineHeight(PixelFont.BOLD, tag ?: "", size) + 2 * TAG_PAD * u
         fun stripWidth(size: Float, iconOnly: Boolean = false) =
             if (iconOnly) TAG_LOCK * stripHeight(size) + 2 * TAG_SIDE * u else TAG_LOCK * stripHeight(size) + TAG_LOCK_GAP * u + bold(tag ?: "", size) + 2 * TAG_SIDE * u
-        fun tagCap(size: Float) = ((PixelFont.above(PixelFont.BOLD, tag ?: "") + 1) * PixelFont.scaleOf(size)).toFloat()
+        fun tagCap(size: Float) = ((PixelFont.lineAbove(PixelFont.BOLD, tag ?: "") + 1) * PixelFont.scaleOf(size)).toFloat()
 
         // One try: null when a line is too wide or the stack too tall ([cut]: the description is cut to fit instead).
         fun attempt(nameSize: Float, nameBold: Boolean, size: Float, descBold: Boolean, breakNames: Boolean, tagSize: Float, rewardSize: Float, besideReward: Boolean, cut: Boolean, iconOnly: Boolean = false, drop: Boolean = false): BadgeCard? {
@@ -435,7 +435,7 @@ object GoalsLayout {
             }
             val rewardWide = bold(reward, rewardSize)
             // The reward's ink above its baseline, the rim included: a capital's for English.
-            val rewardCap = ((PixelFont.above(PixelFont.BOLD, reward) + 1) * PixelFont.scaleOf(rewardSize)).toFloat()
+            val rewardCap = ((PixelFont.lineAbove(PixelFont.BOLD, reward) + 1) * PixelFont.scaleOf(rewardSize)).toFloat()
             // The tag beside the reward: the two side by side, centred.
             if (tag != null && besideReward && stripWidth(tagSize, iconOnly) + BESIDE_GAP * u + rewardWide > room) return null
             // A strip across the card whose words don't fit it (#169: a longer language) holds its lock alone instead.

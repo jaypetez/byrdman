@@ -207,40 +207,19 @@ object PixelFont {
     fun lineHeight(size: Float): Float = ((CAP + 1 + DESCENT + 1) * scaleOf(size)).toFloat()
 
     /**
-     * How far [s]'s ink reaches above its baseline in [face], in font pixels, rim left out: at least a capital's
-     * [CAP], more where an accent sits on a capital or a tall letter (`É` is 12; #169: a translation's lines,
-     * stacked a capital apart, ran into each other). English letters and digits never reach past [CAP].
+     * How far a line of [s] reaches above its baseline in [face], in font pixels, rim left out: [above], but never
+     * less than a capital's [CAP], so English lays out as it always did and accents (`É` is 12) reach higher (#169).
      */
-    fun above(face: Face, s: CharSequence): Int {
-        var a = CAP
-        for (k in s.indices) {
-            val cp = map(s[k])
-            if (cp < 0) continue
-            var i = face.index(cp)
-            if (i < 0) i = face.index(FALLBACK.code)
-            if (face.h[i] > 0 && face.top[i] > a) a = face.top[i]
-        }
-        return a
-    }
+    fun lineAbove(face: Face, s: CharSequence): Int = maxOf(CAP, above(face, s))
 
-    /** How far [s]'s ink reaches below its baseline in [face], in font pixels, rim left out: at least [DESCENT]. */
-    fun below(face: Face, s: CharSequence): Int {
-        var b = DESCENT
-        for (k in s.indices) {
-            val cp = map(s[k])
-            if (cp < 0) continue
-            var i = face.index(cp)
-            if (i < 0) i = face.index(FALLBACK.code)
-            if (face.h[i] > 0 && face.h[i] - face.top[i] > b) b = face.h[i] - face.top[i]
-        }
-        return b
-    }
+    /** How far a line of [s] reaches below its baseline in [face], rim left out: [below], but never less than [DESCENT]. */
+    fun lineBelow(face: Face, s: CharSequence): Int = maxOf(DESCENT, below(face, s))
 
     /**
      * [s]'s line as drawn at [size] in [face], the rim included: [lineHeight] for a line whose ink stays within a
      * capital and a descender (every English one), taller for one whose accents reach higher (#169).
      */
-    fun lineHeight(face: Face, s: CharSequence, size: Float): Float = ((above(face, s) + 1 + below(face, s) + 1) * scaleOf(size)).toFloat()
+    fun lineHeight(face: Face, s: CharSequence, size: Float): Float = ((lineAbove(face, s) + 1 + lineBelow(face, s) + 1) * scaleOf(size)).toFloat()
 
     /** The smallest text size at least [min] tall when drawn: [min] rounded up to a whole scale (#16's floors). */
     fun atLeast(min: Float): Float = sizeOf(maxOf(1, ceil(min / EM - 1e-4f).toInt()))

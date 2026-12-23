@@ -3720,9 +3720,9 @@ class GameRenderer(images: ImageLoader) {
         val headScale = maxOf(rewardScale, PixelFont.scaleOf(fitSize))
         // How far the top row's ink reaches above and below its baseline, in font pixels: a capital and a descender for English.
         val face = PixelFont.faceOf(text)
-        val headAbove = maxOf(PixelFont.above(face, head), PixelFont.above(face, reward))
-        val headBelow = maxOf(PixelFont.below(face, head), PixelFont.below(face, reward))
-        val countAbove = PixelFont.above(face, count)
+        val headAbove = maxOf(PixelFont.lineAbove(face, head), PixelFont.lineAbove(face, reward))
+        val headBelow = maxOf(PixelFont.lineBelow(face, head), PixelFont.lineBelow(face, reward))
+        val countAbove = PixelFont.lineAbove(face, count)
         val least = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
         var countSize = menuSize(3.2f * u)
         var noteSize = menuSize(3f * u)
@@ -3737,7 +3737,7 @@ class GameRenderer(images: ImageLoader) {
             var rows = fitText(c, said[0], 0f, 0f, noteRoom, noteSize, scaled = false, draw = false)
             while (rows > 1 && k < said.lastIndex) rows = fitText(c, said[++k], 0f, 0f, noteRoom, noteSize, scaled = false, draw = false)
             note = said[k]
-            val lowTop = low - (rows - 1) * fitSize * TextFit.LINE_GAP / 2 - maxOf(countAbove * countScale, PixelFont.above(face, note) * PixelFont.scaleOf(fitSize))
+            val lowTop = low - (rows - 1) * fitSize * TextFit.LINE_GAP / 2 - maxOf(countAbove * countScale, PixelFont.lineAbove(face, note) * PixelFont.scaleOf(fitSize))
             y = minOf(b.top + 6.5f * u, floor(lowTop) - headBelow * headScale - headHalf)
             if (y - headHalf - headAbove * headScale >= b.top + 0.5f * u) break
             val lower = maxOf(PixelFont.scaleOf(countSize), PixelFont.scaleOf(noteSize)) - 1
@@ -5500,7 +5500,7 @@ class GameRenderer(images: ImageLoader) {
         val min = PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f)
         val face = PixelFont.faceOf(text)
         // English letters reach no further than a capital and a descender: such a line, on one row, draws as it always did.
-        val plain = PixelFont.above(face, label) == PixelFont.CAP && PixelFont.below(face, label) == PixelFont.DESCENT
+        val plain = PixelFont.lineAbove(face, label) == PixelFont.CAP && PixelFont.lineBelow(face, label) == PixelFont.DESCENT
         var size = 3.4f * u
         var scaled = true
         while (true) {
@@ -5527,7 +5527,7 @@ class GameRenderer(images: ImageLoader) {
         val face = PixelFont.faceOf(text)
         val base = floor(y + 0.5f)
         val k = PixelFont.scaleOf(size)
-        return base - PixelFont.above(face, s) * k >= top && base + PixelFont.below(face, s) * k <= bottom
+        return base - PixelFont.lineAbove(face, s) * k >= top && base + PixelFont.lineBelow(face, s) * k <= bottom
     }
 
     /** Each badge card laid out ([GoalsLayout.badgeCard]), and the card size, text scale and tag it was laid out for. */
@@ -5726,7 +5726,7 @@ class GameRenderer(images: ImageLoader) {
             var below = 0f
             for ((i, row) in calendarRows.withIndex()) {
                 // Each row's ink (capitals, descenders and the rim) in the middle of its share of the panel.
-                val rise = (step - lineTall) / 2 + (PixelFont.above(face, row) + 1) * PixelFont.scaleOf(calendarSize)
+                val rise = (step - lineTall) / 2 + (PixelFont.lineAbove(face, row) + 1) * PixelFont.scaleOf(calendarSize)
                 fitText(c, row, (first.left + first.right) / 2, first.top + step * i + (below + rise), room, calendarSize, rimmed = true, scaled = false)
                 below += PixelFont.lineHeight(face, row, calendarSize) - lineTall
             }
