@@ -83,11 +83,22 @@ class IosNoNetworkTest {
         assertEquals("iOS code that could send or log something, or that the privacy manifest leaves out", emptyList<String>(), found)
     }
 
-    /** `project.yml` adds no Swift package (an SDK that could collect) and no entitlement (iCloud, Game Center, push). */
+    /**
+     * `project.yml` adds no Swift package or linked binary (an SDK that could collect: `packages:`,
+     * `localPackages:`, `- package:`, `- framework:`, `- carthage:`), no entitlement (iCloud, Game Center,
+     * push) and no Info.plist key of its own (`INFOPLIST_KEY_*` or an `info:` block could bring in a
+     * `*UsageDescription` the committed Info.plist doesn't show).
+     */
     private fun projectProblems(yml: String): List<String> = yml.lines()
         .map { it.substringBefore("#") }
-        .filter { Regex("""^\s*(-\s*)?packages?\s*:""").containsMatchIn(it) || Regex("""(?i)entitlements""").containsMatchIn(it) }
+        .filter { line -> projectRules.any { it.containsMatchIn(line) } }
         .map { it.trim() }
+
+    private val projectRules = listOf(
+        Regex("""^\s*(-\s*)?(packages?|localPackages|framework|carthage)\s*:"""),
+        Regex("""(?i)entitlements"""),
+        Regex("""UsageDescription|INFOPLIST_KEY_|^\s*info\s*:"""),
+    )
 
     /** `Info.plist` asks for no permission: no camera, microphone, location, contacts, tracking... (`*UsageDescription`). */
     private fun infoPlistProblems(plist: String): List<String> =
@@ -127,6 +138,17 @@ class IosNoNetworkTest {
         assertEquals(1, projectProblems("        CODE_SIGN_ENTITLEMENTS: Byrdman/Byrdman.entitlements").size)
         assertEquals("a comment", 0, projectProblems("# no packages: and no entitlements here").size)
         assertEquals(0, projectProblems("    dependencies:\n      - target: Byrdman").size)
+        assertEquals(1, projectProblems("localPackages:\n  - ../Analytics").size)
+        assertEquals(1, projectProblems("    dependencies:\n      - framework: Vendor/Analytics.xcframework").size)
+        assertEquals(1, projectProblems("    dependencies:\n      - carthage: Analytics").size)
+        assertEquals(1, projectProblems("        INFOPLIST_KEY_NSCameraUsageDescription: To take a picture").size)
+        assertEquals(1, projectProblems("        INFOPLIST_KEY_UIStatusBarHidden: YES").size)
+        assertEquals(1, projectProblems("    info:\n      path: Byrdman/Info.plist").size)
+        assertEquals(1, projectProblems("          NSMicrophoneUsageDescription: To hear you").size)
+        assertEquals("the build settings the project has", 0, projectProblems(
+            "        FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]: \"x\"\n        INFOPLIST_FILE: Byrdman/Info.plist\n" +
+                "        OTHER_LDFLAGS: [\"-framework\", \"ByrdmanEngine\", \"-lc++\"]",
+        ).size)
 
         assertEquals(listOf("NSCameraUsageDescription"), infoPlistProblems("<key>NSCameraUsageDescription</key>\n<string>To take a picture</string>"))
         assertEquals(listOf("NSUserTrackingUsageDescription"), infoPlistProblems("\t<key>NSUserTrackingUsageDescription</key>"))
@@ -215,6 +237,8 @@ class IosNoNetworkTest {
         assertEquals(1, offending("let c = CKContainer.default()").size)
         assertEquals(1, offending("NSUbiquitousKeyValueStore.default.set(best, forKey: \"best\")").size)
         assertEquals(1, offending("let token = FileManager.default.ubiquityIdentityToken").size)
+        assertEquals(1, offending("let box = FileManager.default.url(forUbiquityContainerIdentifier: nil)").size)
+        assertEquals(1, offending("val box = NSFileManager.defaultManager.URLForUbiquityContainerIdentifier(null)").size)
         assertEquals(1, offending("import GameKit").size)
         assertEquals(1, offending("GKLocalPlayer.local.authenticateHandler = { vc, error in }").size)
         assertEquals(1, offending("GKLeaderboard.submitScore(s, context: 0, player: p, leaderboardIDs: ids) { _ in }").size)
