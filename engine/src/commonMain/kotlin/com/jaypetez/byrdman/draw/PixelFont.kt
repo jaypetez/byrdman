@@ -286,32 +286,6 @@ object PixelFont {
     fun measure(paint: Paint, text: CharArray, start: Int, count: Int): Float =
         (advance(faceOf(paint), text, start, count) * scaleOf(paint.textSize)).toFloat()
 
-    /**
-     * How far the letters of [text] from [start] to [end] reach above the baseline in [face], in font pixels (0
-     * with none): a capital's [CAP], more for an accented capital (#169: a translation's "É" stands over an "E").
-     * Only letters: the layouts already allow for the marks they draw ("$").
-     */
-    fun letterRise(face: Face, text: CharSequence, start: Int = 0, end: Int = text.length): Int {
-        var most = 0
-        for (k in start until end) {
-            if (!text[k].isLetter()) continue
-            val i = face.index(map(text[k]))
-            if (i >= 0 && face.h[i] > 0) most = maxOf(most, face.top[i])
-        }
-        return most
-    }
-
-    /** As [letterRise], below the baseline: a descender's [DESCENT], and a cedilla's ("ç"). */
-    fun letterDrop(face: Face, text: CharSequence, start: Int = 0, end: Int = text.length): Int {
-        var most = 0
-        for (k in start until end) {
-            if (!text[k].isLetter()) continue
-            val i = face.index(map(text[k]))
-            if (i >= 0 && face.h[i] > 0) most = maxOf(most, face.h[i] - face.top[i])
-        }
-        return most
-    }
-
     // ------------------------------------------------------------------ drawing
 
     /**
@@ -347,9 +321,12 @@ object PixelFont {
      * How many font pixels [text]'s ink reaches above its baseline in [face] (an accent over a capital
      * reaches past [CAP]; #169), as [box] has it without the rim. 0 when nothing would be drawn.
      */
-    fun above(face: Face, text: CharSequence): Int {
+    fun above(face: Face, text: CharSequence): Int = above(face, text, 0, text.length)
+
+    /** [above] for [text]'s characters from [start] to [end] (one row of a wrapped line, without a substring). */
+    fun above(face: Face, text: CharSequence, start: Int, end: Int): Int {
         var most = 0
-        for (k in text.indices) {
+        for (k in start until end) {
             val cp = map(text[k])
             if (cp < 0) continue
             var i = face.index(cp)
@@ -360,9 +337,12 @@ object PixelFont {
     }
 
     /** How many font pixels [text]'s ink reaches below its baseline in [face] (a descender, a cedilla), as [above]. */
-    fun below(face: Face, text: CharSequence): Int {
+    fun below(face: Face, text: CharSequence): Int = below(face, text, 0, text.length)
+
+    /** [below] for [text]'s characters from [start] to [end], as [above]'s. */
+    fun below(face: Face, text: CharSequence, start: Int, end: Int): Int {
         var most = 0
-        for (k in text.indices) {
+        for (k in start until end) {
             val cp = map(text[k])
             if (cp < 0) continue
             var i = face.index(cp)
