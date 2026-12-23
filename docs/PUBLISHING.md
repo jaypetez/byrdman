@@ -660,8 +660,10 @@ Google Group), tested 1.0.0 for 14 days on phones and tablets. They reported
 The iOS app (epic #25, decisions 6 and 10) goes to TestFlight from the `testflight` workflow
 (`.github/workflows/testflight.yml`). It runs on a GitHub-hosted Mac on every push to main that touches
 `iosApp/`, `engine/`, `core/` or the game's assets, and when started by hand (Actions, testflight,
-Run workflow, on main). It archives a Release build for a device, signs it with Xcode's automatic
-signing through an App Store Connect API key, and uploads it to App Store Connect.
+Run workflow, on main). It archives a Release build for a device (unsigned), then exports it for the App
+Store, signed by Xcode's **cloud-managed distribution signing** through an App Store Connect API key,
+and uploads it to App Store Connect. Nothing is signed for development, so no device has to be
+registered and no certificate or private key is kept on the runner or in a secret beyond the API key.
 
 Until the four secrets below exist, the workflow stops at its first step with a notice ("No TestFlight
 upload") and stays green. Each pull request's `ci` run (job `ios-app`) archives the same build unsigned,
@@ -674,14 +676,20 @@ so a broken archive shows up before it reaches main.
 - [ ] **Register the bundle ID** `com.jaypetez.byrdman` (Certificates, Identifiers & Profiles,
   Identifiers, App IDs; explicit, the same id as Android). Then create the **app record** in App Store
   Connect (Apps, +, New App: iOS, that bundle ID, name "Byrdman", SKU of your choosing).
-- [ ] **Create the `testflight` environment** in GitHub (repo Settings, Environments, New environment,
-  name `testflight`):
+- [ ] **Set the rules of the `testflight` environment** in GitHub (repo Settings, Environments). The
+  workflow's first run on main (when #34's PR merged) made the environment by itself, with **no
+  rules**: open `testflight`, or create it (New environment, name `testflight`) if it is missing.
   - Deployment branches and tags: **Selected branches**, add `main` only.
   - Required reviewers: **the owner**. Each upload then waits for your approval (Actions shows
     "Review deployments").
+  - Save both rules **before** adding any secret: a secret added to an environment with no rules is
+    open to any branch's run of the workflow.
 - [ ] **Create an App Store Connect API key** (Users and Access, Integrations, App Store Connect API,
-  Team Keys, +), role **App Manager**. Download the `.p8` (Apple lets you download it once). Add four
-  **environment secrets** to `testflight` (not repository secrets), with exactly these names:
+  Team Keys, +), role **Admin**. Admin, not App Manager: cloud-managed distribution signing with an
+  API key needs it (developers report App Manager keys failing with "Cloud signing permission error",
+  and a key can't be given the cloud-certificate access a user can). Admin is a powerful key, which
+  is why it lives only in the protected environment. Download the `.p8` (Apple lets you download it
+  once). Add four **environment secrets** to `testflight` (not repository secrets), with exactly these names:
 
   | Secret | Value |
   |---|---|
@@ -700,9 +708,14 @@ so a broken archive shows up before it reaches main.
   added by itself, and install it from TestFlight.
 - [ ] Play a stage on the iPhone, and record the device frame times in #34.
 
-If the archive or export step fails with a cloud-signing or permission error, the API key's role may
-not be allowed to make a distribution certificate: use a key with the **Admin** role instead (a new key,
-then replace `APP_STORE_CONNECT_API_KEY_ID` and `APP_STORE_CONNECT_API_KEY_P8`). That is the owner's call.
+If the export step fails with "Cloud signing permission error", check the key's role is **Admin**.
+If it isn't, make a new Admin key, replace `APP_STORE_CONNECT_API_KEY_ID` and
+`APP_STORE_CONNECT_API_KEY_P8`, and revoke the old key.
+
+**One upload at a time.** A run waiting for your approval holds the workflow's queue: a newer push or
+manual run waits behind it (one waiting run at most; the newest replaces any other), and approving the
+older run uploads the older commit first. To upload only the newest main, **reject** the older run's
+deployment ("Review deployments", Reject); the newest then starts and asks for approval.
 
 ### Build numbers
 
@@ -722,5 +735,6 @@ then replace `APP_STORE_CONNECT_API_KEY_ID` and `APP_STORE_CONNECT_API_KEY_P8`).
 - The secrets live only in the `testflight` environment, which accepts `main` only and waits for the
   owner's approval.
 - `iosApp/scripts/test-testflight-workflow.sh` (in `ci`'s `build-test` job) fails if the triggers,
-  the main-only guard, the environment, the GitHub-hosted runner, the read-only token or the key's
-  handling (written owner-only, deleted at the end, never echoed, no `set -x`) change.
+  the main-only guard, the environment, the GitHub-hosted runner, the read-only token, the key's
+  handling (written owner-only, deleted at the end, never echoed, no `set -x`), distribution-only
+  signing or the commit-SHA pin of every third-party action change.

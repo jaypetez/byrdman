@@ -8,8 +8,9 @@
 # marketing version (CFBundleShortVersionString) stays project.yml's MARKETING_VERSION.
 #
 # Needs, from the repo root: the device framework (`./gradlew :engine:linkReleaseFrameworkIosArm64`) and
-# the generated project (`xcodegen generate` in iosApp/). Extra arguments go to xcodebuild as they are:
-# none, or CODE_SIGNING_ALLOWED=NO, for an unsigned archive; the signing settings for the upload.
+# the generated project (`xcodegen generate` in iosApp/). Extra arguments go to xcodebuild as they are.
+# Both workflows archive unsigned (CODE_SIGNING_ALLOWED=NO); the upload adds its team, and its export
+# step signs the archive for distribution.
 #
 # Usage: archive.sh <archive path> <run number> [xcodebuild arguments...]
 set -euo pipefail

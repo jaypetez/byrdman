@@ -3,7 +3,8 @@
 # .github/workflows/testflight.yml runs only on a push to main or a manual run (never pull_request or
 # pull_request_target, so a fork's PR can't start it or reach its secrets), skips itself off main, runs in
 # the `testflight` environment on a GitHub-hosted macOS runner, with a read-only token, no `set -x`, no
-# secret echoed, and deletes the key file in an always() step. Each rule is also checked against a copy of
+# secret echoed, signs for distribution only (never an Apple Development identity), pins every third-party
+# action to a full commit SHA, and deletes the key file in an always() step. Each rule is also checked against a copy of
 # the workflow broken on purpose, so a rule that can't fail is caught too.
 #
 # Usage: test-testflight-workflow.sh [workflow]   (default: .github/workflows/testflight.yml)
@@ -43,6 +44,14 @@ problems() { # <workflow file>
   # A secret is read only into a step's env (NAME: \${{ secrets.X }}), never pasted into a script.
   printf '%s\n' "$code" | grep 'secrets\.' | grep -Evq '^ +[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}$' \
     && out+="a secret used outside a step's env"$'\n'
+  # Distribution signing only (cloud-managed, at export): development signing needs a registered device
+  # and makes a development certificate on every fresh runner.
+  printf '%s\n' "$code" | grep -Eq 'Apple Development|iPhone Developer|iOS Developer' \
+    && out+="development signing (an Apple Development identity)"$'\n'
+  # A third-party action (anything not actions/*) runs beside the key: pinned to a full commit SHA.
+  local unpinned; unpinned=$(printf '%s\n' "$code" | grep -E '^[ -]*uses:' | sed -E 's/^[ -]*uses:[[:space:]]*//; s/[[:space:]]+$//' \
+    | grep -Ev '^actions/' | grep -Ev '^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$' || true)
+  [ -z "$unpinned" ] || out+="a third-party action not pinned to a commit SHA: $(printf '%s' "$unpinned" | tr '\n' ' ')"$'\n'
   # The key file: written owner-only, deleted in an always() step.
   printf '%s\n' "$code" | grep -q 'umask 077' || out+="the key file isn't written with umask 077"$'\n'
   printf '%s\n' "$code" | grep -B1 -E 'run: rm -f "\$RUNNER_TEMP/asc-api-key\.p8"' | grep -Eq '^ +if: always\(\)$' \
@@ -75,6 +84,10 @@ broken "a secret echoed" 's/^          umask 077$/          echo "$KEY_ID"\n    
 broken "a secret in a script" 's/^          umask 077$/          k="${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}"\n          umask 077/'
 broken "no umask" '/^          umask 077$/d'
 broken "cleanup not always" '/^        if: always\(\)$/d'
+broken "development signing" 's/CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM=/CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=/'
+broken "setup-gradle on a tag" 's/^(      - uses: gradle\/actions\/setup-gradle)@[0-9a-f]{40}.*$/\1@v5/'
+broken "setup-gradle on a short SHA" 's/^(      - uses: gradle\/actions\/setup-gradle@[0-9a-f]{7})[0-9a-f]{33}(.*)$/\1\2/'
+broken "another third-party action on a tag" 's/^(      - uses: actions\/checkout@v7)$/      - uses: someone\/some-action@v1\n\1/'
 
 echo
 if [ "$fails" -gt 0 ]; then echo "$fails failed"; exit 1; fi
