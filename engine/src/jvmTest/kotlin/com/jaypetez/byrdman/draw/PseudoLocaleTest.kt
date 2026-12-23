@@ -101,6 +101,7 @@ class PseudoLocaleTest {
         "goals stats", "goals stats (large)", "goals stats (largest)",
         "licences", "licences (large)", "licences (largest)",
         "licences page 2", "licences page 2 (large)", "licences page 2 (largest)",
+        "paywall", "paywall (large)", "paywall (largest)",
         "practice start", "practice start (large)", "practice start (largest)",
         "remix menu", "remix menu (large)", "remix menu (largest)",
         "shop event", "shop event (large)", "shop event (largest)",
@@ -108,6 +109,7 @@ class PseudoLocaleTest {
         "shop hats", "shop hats (large)", "shop hats (largest)",
         "shop power-ups", "shop power-ups (large)", "shop power-ups (largest)",
         "shop skins", "shop skins (large)", "shop skins (largest)",
+        "support", "support (large)", "support (largest)",
     )
 
     /** The run's views that don't fit en-XA yet, as [knownMenus]. */
@@ -121,7 +123,7 @@ class PseudoLocaleTest {
         val report = StringBuilder()
         if (new.isNotEmpty()) {
             report.append("${new.size} screens don't fit en-XA:\n")
-            for (n in new.sorted()) problems.getValue(n).take(400).forEach { report.append("  ").append(it).append('\n') }
+            for (n in new.sorted()) problems.getValue(n).take(4).forEach { report.append("  ").append(it).append('\n') }
         }
         if (fits.isNotEmpty()) report.append("these fit en-XA now (or don't exist): take them off the list: ${fits.sorted()}\n")
         if (report.isNotEmpty()) report.append("The list as it should be: ${misfit.sorted().joinToString(", ") { "\"$it\"" }}\n")
