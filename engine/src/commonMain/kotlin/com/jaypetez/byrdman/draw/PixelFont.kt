@@ -354,6 +354,35 @@ object PixelFont {
     }
 
     /**
+     * How many font pixels [text]'s ink reaches above its baseline in [face] (an accent over a capital
+     * reaches past [CAP]; #169), as [box] has it without the rim. 0 when nothing would be drawn.
+     */
+    fun above(face: Face, text: CharSequence): Int {
+        var most = 0
+        for (k in text.indices) {
+            val cp = map(text[k])
+            if (cp < 0) continue
+            var i = face.index(cp)
+            if (i < 0) i = face.index(FALLBACK.code)
+            if (face.h[i] > 0) most = maxOf(most, face.top[i])
+        }
+        return most
+    }
+
+    /** How many font pixels [text]'s ink reaches below its baseline in [face] (a descender, a cedilla), as [above]. */
+    fun below(face: Face, text: CharSequence): Int {
+        var most = 0
+        for (k in text.indices) {
+            val cp = map(text[k])
+            if (cp < 0) continue
+            var i = face.index(cp)
+            if (i < 0) i = face.index(FALLBACK.code)
+            if (face.h[i] > 0) most = maxOf(most, face.h[i] - face.top[i])
+        }
+        return most
+    }
+
+    /**
      * The ink box (left, top, right, bottom into [out]) [draw] fills for the same text: the glyphs' own
      * pixels, grown by the rim for a stroked paint. False when nothing would be drawn (spaces only).
      */
