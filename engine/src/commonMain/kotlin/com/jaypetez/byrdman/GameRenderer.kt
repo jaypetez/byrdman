@@ -5252,23 +5252,51 @@ class GameRenderer(images: ImageLoader) {
             gateWhyAsked = asked
             gateWhyRoom = room
             gateWhyQuestion = question
-            gateWhyFit = TextFit.fitTwo(why, asked, room, PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f), measureInked)
-            val f = gateWhyFit!!
-            if (f.second != null) {
-                // #169: the letters measured, so an accented capital (over a capital's height) or a cedilla (under the
-                // baseline) keeps clear too; in English no letter passes a capital or a descender, so all is as it was.
-                val face = PixelFont.faceOf(text)
+            val min = PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f)
+            val face = PixelFont.faceOf(text)
+            // The title is capitals: nothing under its baseline but the rim.
+            val titleFoot = 14 * u + PixelFont.scaleOf(9 * u)
+            val questionTop = 36 * u - (maxOf(PixelFont.CAP, PixelFont.letterRise(face, question)) + 1) * PixelFont.scaleOf(7 * u)
+            // Two rows [f] between the title and the question: true (and [gateWhyY] set) when they fit there.
+            // #169: the letters measured, so an accented capital (over a capital's height) or a cedilla (under the
+            // baseline) keeps clear too; in English no letter passes a capital or a descender, so all is as it was.
+            fun place(f: TextFit.Fit): Boolean {
+                val second = f.second ?: return false
                 val s = PixelFont.scaleOf(f.size)
                 val rise = (maxOf(PixelFont.CAP, PixelFont.letterRise(face, f.first)) + 1) * s
-                val drop = (maxOf(PixelFont.DESCENT, PixelFont.letterDrop(face, f.second)) + 1) * s
+                val drop = (maxOf(PixelFont.DESCENT, PixelFont.letterDrop(face, second)) + 1) * s
                 val pitch = gateWhyPitch(f)
-                // The title is capitals: nothing under its baseline but the rim.
-                val top = 14 * u + PixelFont.scaleOf(9 * u) + 0.5f * u + rise
-                val questionRise = (maxOf(PixelFont.CAP, PixelFont.letterRise(face, question)) + 1) * PixelFont.scaleOf(7 * u)
-                val bottom = 36 * u - questionRise - 0.5f * u - drop - pitch
+                val top = titleFoot + 0.5f * u + rise
+                val bottom = questionTop - 0.5f * u - drop - pitch
                 gateWhyY = maxOf(24 * u - pitch / 2, top)
-                if (gateWhyY > bottom) gateWhyFit = null
+                return gateWhyY <= bottom
             }
+            val asTwo = TextFit.fitTwo(why, asked, room, min, measureInked)
+            var f: TextFit.Fit? = if (asTwo.second != null && !place(asTwo)) null else asTwo
+            if (f == null) {
+                // What [fitText] would draw instead (one line, or two about 24 units). #171 review: where those two rows
+                // would run into the title or the question (a longer language), they go between them, a step smaller
+                // at a time while they don't fit, down to the floor. Never cut: that is [fitText]'s last resort.
+                val fb = TextFit.fit(why, asked, room, min, measureInked)
+                val second = fb.second
+                if (second != null && !fb.cut) {
+                    val s0 = PixelFont.scaleOf(fb.size)
+                    val gap = fb.size * TextFit.LINE_GAP / 2
+                    val clashes = 24 * u - gap - (maxOf(PixelFont.CAP, PixelFont.letterRise(face, fb.first)) + 1) * s0 < titleFoot ||
+                        24 * u + gap + (maxOf(PixelFont.DESCENT, PixelFont.letterDrop(face, second)) + 1) * s0 > questionTop
+                    var size = fb.size
+                    while (clashes) {
+                        val two = TextFit.Fit(fb.first, second, size, true, false)
+                        if (measureInked(fb.first, size) <= room && measureInked(second, size) <= room && place(two)) {
+                            f = two
+                            break
+                        }
+                        if (PixelFont.scaleOf(size) <= PixelFont.scaleOf(min)) break
+                        size = PixelFont.sizeOf(PixelFont.scaleOf(size) - 1)
+                    }
+                }
+            }
+            gateWhyFit = f
         }
         val f = gateWhyFit
         if (f == null || f.second == null) {
