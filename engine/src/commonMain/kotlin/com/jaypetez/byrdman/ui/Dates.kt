@@ -4,7 +4,7 @@ import com.jaypetez.byrdman.text.Text
 import kotlin.time.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
@@ -22,7 +22,7 @@ object Dates {
     private val DAYS = List(7) { "day_short_${it + 1}" }
 
     /** Today on the phone's calendar, in its time zone (`LocalDate.now()`). */
-    fun today(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
+    fun today(): LocalDate = Clock.System.todayIn(TimeZoneContext.System.currentTimeZone())
 
     /** "Nov" for 11: the English short month name (`TextStyle.SHORT`, `Locale.ENGLISH`). */
     fun monthShort(month: Int): String = Text[MONTHS[month - 1]]
