@@ -38,7 +38,7 @@ final class WindowControlsTests: XCTestCase {
     /// The app's own game in its real window, through the real UIKit reads (`edgeInsets(for:)`) and the frame's
     /// wiring: on CI's full-screen iPhone and iPad simulators there are no window controls, so the rectangle is
     /// empty and the game is handed none (its layout then is the system safe area's, as before #157).
-    func testAFullScreenWindowHasNoControlsAndTheGameIsGivenNone() throws {
+    @MainActor func testAFullScreenWindowHasNoControlsAndTheGameIsGivenNone() throws {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
         let vc = try XCTUnwrap(windows.compactMap { $0.rootViewController as? GameViewController }.first, "the app's own game")
         let view = try XCTUnwrap(vc.view)
