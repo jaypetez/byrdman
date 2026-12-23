@@ -106,11 +106,6 @@ class PseudoLocaleTest {
         "paywall", "paywall (large)", "paywall (largest)",
         "practice start", "practice start (large)", "practice start (largest)",
         "remix menu", "remix menu (large)", "remix menu (largest)",
-        "shop event", "shop event (large)", "shop event (largest)",
-        "shop feathers", "shop feathers (large)", "shop feathers (largest)",
-        "shop hats", "shop hats (large)", "shop hats (largest)",
-        "shop power-ups", "shop power-ups (large)", "shop power-ups (largest)",
-        "shop skins", "shop skins (large)", "shop skins (largest)",
         "support", "support (large)", "support (largest)",
     )
 
