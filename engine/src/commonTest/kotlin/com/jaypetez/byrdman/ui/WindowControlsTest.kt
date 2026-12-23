@@ -38,6 +38,7 @@ class WindowControlsTest {
                 for (b in m.buttons(bw, bh)) {
                     if (b.id == "back") backs++
                     if (b.id == "goals") goals++
+                    if (!m.safe.holds(b, bw, bh)) bad += "${entry.name} ${w.toInt()}x${h.toInt()} ${if (left) "left" else "right"}: ${b.id} outside the safe area ${m.safe} at $b"
                     if (overlaps(b, c.left - bl, c.top - bt, c.right - bl, c.bottom - bt)) {
                         bad += "${entry.name} ${w.toInt()}x${h.toInt()} ${if (left) "left" else "right"}: ${b.id} at $b"
                     }

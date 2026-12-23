@@ -35,6 +35,30 @@ final class WindowControlsTests: XCTestCase {
                        CGRect(x: 0, y: 0, width: 640, height: 38))
     }
 
+    /// The app's own game in its real window, through the real UIKit reads (`edgeInsets(for:)`) and the frame's
+    /// wiring: on CI's full-screen iPhone and iPad simulators there are no window controls, so the rectangle is
+    /// empty and the game is handed none (its layout then is the system safe area's, as before #157).
+    func testAFullScreenWindowHasNoControlsAndTheGameIsGivenNone() throws {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        let vc = try XCTUnwrap(windows.compactMap { $0.rootViewController as? GameViewController }.first, "the app's own game")
+        let view = try XCTUnwrap(vc.view)
+        XCTAssertNotNil(view.window, "the game's view is in its window")
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        // A few frames, so the display link has stepped the game with what the window reports now.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let plain = view.safeAreaInsets
+        let beside = view.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal))
+        let below = view.edgeInsets(for: .safeArea(cornerAdaptation: .vertical))
+        let seen = "window \(view.bounds.size), plain \(plain), beside \(beside), below \(below)"
+        print("WindowControlsTests: \(seen)")
+        XCTAssertEqual(WindowControlsArea.rect(in: view), .zero, seen)
+        for sub in view.subviews where sub is MetalView {
+            XCTAssertEqual(WindowControlsArea.rect(in: sub), .zero, "the game's view: \(seen)")
+        }
+        XCTAssertTrue(vc.game.status().contains(" controls=0,0,0,0"), vc.game.status())
+    }
+
     /// BACK is under a stand-in for the controls (86 x 38 pt at the top left of the smallest window, 2 px a
     /// point) until the game is told of them; then it moves clear, and so does every other button.
     func testTheGameMovesBackClearOfTheControlsItIsGiven() {

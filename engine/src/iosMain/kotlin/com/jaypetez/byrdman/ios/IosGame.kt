@@ -368,7 +368,7 @@ class IosGame(private val clock: BootClock, store: Store?) {
 
     fun press(id: String) = host.pressId(id)
 
-    /** "screen=… runs=… ticks=… paused=… band=l,t,w,h": what the UI tests read. */
+    /** "screen=… runs=… ticks=… paused=… band=l,t,w,h … controls=l,t,r,b": what the UI tests read. */
     fun status(): String {
         val s = host.menu.screen
         val name = s::class.simpleName ?: "?"
@@ -379,7 +379,8 @@ class IosGame(private val clock: BootClock, store: Store?) {
             "jumps=${host.jumpsSeen} slides=${host.slidesSeen} throws=${host.throwsSeen} hidden=${if (host.touchButtonsHidden) 1 else 0} " +
             "drawn=${host.renderer.buttonsDrawn} distance=${host.game.distance.toInt()} kb=${if (gcDelivered) "gc" else if (gcKeyboard) "gc-silent" else "ui"} gcKeys=$gcKeys uiKeys=$uiKeys escPresses=$escPresses escCommands=$escCommands " +
             "padKeys=$padKeys padSticks=$padSticks padLost=$padLost " +
-            "touchDowns=$touchDowns touchUps=$touchUps touchCancels=$touchCancels"
+            "touchDowns=$touchDowns touchUps=$touchUps touchCancels=$touchCancels " +
+            "controls=${controls.left.toInt()},${controls.top.toInt()},${controls.right.toInt()},${controls.bottom.toInt()}"
     }
 
     private var buttons: List<Button> = emptyList()
