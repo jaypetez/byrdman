@@ -8,6 +8,9 @@ import com.jaypetez.byrdman.text.AndroidStrings
 import com.jaypetez.byrdman.text.PseudoLocale
 import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.ui.EveryScreen
+import com.jaypetez.byrdman.ui.ParentGate
+import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.TextFit
 import com.jaypetez.byrdman.ui.TextSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,11 +59,13 @@ class PseudoLocaleTest {
         return if (x > 0f && y > 0f) x * y else 0f
     }
 
-    private fun problems(s: Shot): List<String> {
+    /** [s]'s lines that leave the screen or overlap; with [uncut], also those cut short with [TextFit.ELLIPSIS]. */
+    private fun problems(s: Shot, uncut: Boolean = false): List<String> {
         val bad = ArrayList<String>()
         val ls = lines(s.boxes)
         for (b in ls) {
             if (b.left < -0.5f || b.top < -0.5f || b.right > s.w + 0.5f || b.bottom > s.h + 0.5f) bad += "${s.name}: '${b.text}' leaves the screen"
+            if (uncut && b.text.contains(TextFit.ELLIPSIS)) bad += "${s.name}: '${b.text}' is cut short"
         }
         for (i in ls.indices) for (j in i + 1 until ls.size) {
             if (overlap(ls[i], ls[j]) > 0f) bad += "${s.name}: '${ls[i].text}' overlaps '${ls[j].text}'"
@@ -99,6 +104,7 @@ class PseudoLocaleTest {
         "goals event", "goals event (large)", "goals event (largest)",
         "goals missions", "goals missions (large)", "goals missions (largest)",
         "goals stats", "goals stats (large)", "goals stats (largest)",
+        "grown-up check", "grown-up check (large)", "grown-up check (largest)",
         "licences", "licences (large)", "licences (largest)",
         "licences page 2", "licences page 2 (large)", "licences page 2 (largest)",
         "paywall", "paywall (large)", "paywall (largest)",
@@ -111,6 +117,32 @@ class PseudoLocaleTest {
         "shop skins", "shop skins (large)", "shop skins (largest)",
         "support", "support (large)", "support (largest)",
     )
+
+    /**
+     * Screens in [knownMenus] that don't fit only at these sizes ("854x480"): at every other size they must fit
+     * (#171 review), so a fix there is checked though the screen stays listed.
+     */
+    private val knownOnlyAt = mapOf(
+        "support" to setOf("854x480"), "support (large)" to setOf("854x480"), "support (largest)" to setOf("854x480"),
+        "grown-up check" to setOf("854x480", "960x720"), "grown-up check (large)" to setOf("854x480", "960x720"),
+        "grown-up check (largest)" to setOf("854x480", "960x720"),
+    )
+
+    /**
+     * Screens whose words are never cut short with an ellipsis, as well as fitting (#171 review): what a grown-up
+     * reads before a purchase or a link out of the game. Shrunk or wrapped, never cut.
+     */
+    private fun uncut(name: String) = name.startsWith("grown-up check") || name.startsWith("paywall") || name.startsWith("support")
+
+    /** The problems of a screen [knownOnlyAt] lists, at a size it doesn't list: each must fit there. */
+    private fun outsideListedSizes(outside: List<String>) {
+        assertTrue(knownMenus.containsAll(knownOnlyAt.keys), "knownOnlyAt lists screens knownMenus doesn't: ${knownOnlyAt.keys - knownMenus}")
+        assertTrue(
+            outside.isEmpty(),
+            "${outside.size} problems at sizes knownOnlyAt doesn't list for their screen (fix them, or list the size):\n" +
+                outside.take(40).joinToString("\n") { "  $it" },
+        )
+    }
 
     /** The run's views that don't fit en-XA yet, as [knownMenus]. */
     private val knownRuns = setOf("endless over")
@@ -134,6 +166,7 @@ class PseudoLocaleTest {
     @Test
     fun everyMenuScreenFitsInEnXa() = speaking {
         val found = LinkedHashMap<String, MutableList<String>>()
+        val outside = ArrayList<String>()
         val seen = HashSet<String>()
         for ((w, h) in sizes) for (t in TextSize.entries) for (e in EveryScreen.all(textSize = t)) {
             if (e.name.startsWith("results")) continue
@@ -141,10 +174,36 @@ class PseudoLocaleTest {
             m.tick(30)
             val s = shoot(e.name, t, w, h) { r, c -> r.drawMenu(c, m) }
             if (s.boxes.isNotEmpty()) seen += e.name
-            found.getOrPut(e.name) { ArrayList() } += problems(s)
+            val p = problems(s, uncut(e.name))
+            found.getOrPut(e.name) { ArrayList() } += p
+            if (knownOnlyAt[e.name]?.contains("${w}x$h") == false) outside += p
         }
         assertTrue(seen.size >= 100, "only ${seen.size} screens drew text")
         ratchet(found, knownMenus, found.keys)
+        outsideListedSizes(outside)
+    }
+
+    /**
+     * #171 review: every grown-up check (Full Flight, the Supporter Pack, a restore, erasing, the privacy link), each
+     * with a few questions (times tables, sums, and the harder set's three-digit sums and sums in words), at every
+     * TEXT SIZE on every size [knownOnlyAt] doesn't list for it: no line leaves the screen, overlaps or is cut short.
+     */
+    @Test
+    fun everyGrownUpCheckFitsInEnXa() = speaking {
+        val bad = ArrayList<String>()
+        var drawn = 0
+        for ((w, h) in sizes) for (t in TextSize.entries) {
+            val name = "grown-up check" + if (t == TextSize.NORMAL) "" else " (${t.name.lowercase()})"
+            if (name in knownMenus && knownOnlyAt[name]?.contains("${w}x$h") != false) continue
+            for (gateFor in ParentGate.For.entries) for (set in ParentGate.Questions.entries) for (seed in 0..3) {
+                val m = EveryScreen.gate(gateFor, t, kotlin.random.Random(seed), set)
+                m.tick(30)
+                bad += problems(shoot("$name $gateFor ${(m.screen as Screen.ParentGate).question.text}", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut = true)
+                drawn++
+            }
+        }
+        assertTrue(drawn > 0, "no grown-up check drawn")
+        assertTrue(bad.isEmpty(), "${bad.size} problems on the grown-up check in en-XA:\n" + bad.take(40).joinToString("\n") { "  $it" })
     }
 
     @Test

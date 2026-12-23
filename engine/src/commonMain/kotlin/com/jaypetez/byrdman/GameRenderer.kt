@@ -3345,7 +3345,7 @@ class GameRenderer(images: ImageLoader) {
                 overlay(c, w)
                 overlay(c, w)
                 // Clear of BACK's label (#169: a longer language's title ran into it); English fits as it was.
-                fitText(c, Text["gate_title"], w / 2, 14 * u, w - 2 * BACK_LABEL_CLEAR * u, 9 * u, rimmed = true)
+                fitText(c, Text["gate_title"], w / 2, 14 * u, titleRoomClearOfBack(menu, w, u), 9 * u, rimmed = true)
                 // Its words come from the engine (#32: no price or product name before the check).
                 drawGateWhy(c, com.jaypetez.byrdman.ui.ParentGate.why(s.gateFor), s.question.text, w, u)
                 text.color = Color.rgb(255, 214, 92)
@@ -3762,11 +3762,17 @@ class GameRenderer(images: ImageLoader) {
     val WORLD_TITLE_CLEAR = 23f
 
     /**
-     * A centred title keeps this far (units of h/100) from each side to clear BACK's label (#169): the label keeps
-     * [com.jaypetez.byrdman.ui.ButtonText.PAD] inside BACK's right edge (22 units), plus a unit. On a 4:3 screen
-     * every English title still fits at its size.
+     * The room for a title centred on a screen [w] wide that keeps clear of BACK's label (#169): the label's end as
+     * BACK draws it on [menu]'s screen (its words in the language shown, at its own size), and a quarter unit more,
+     * each side. Measured, not a flat margin (#171 review): an English title that cleared the label keeps its size.
      */
-    val BACK_LABEL_CLEAR = 22f - com.jaypetez.byrdman.ui.ButtonText.PAD + 1f
+    private fun titleRoomClearOfBack(menu: Menu, w: Float, u: Float): Float {
+        val shown = menu.layout(w, height)
+        val back = shown.firstOrNull { it.id == "back" } ?: return w - 8 * u
+        val size = ButtonText.rowSize(back, shown, u, labelOf, measureAt, menuScale)
+        val end = (back.left + back.right) / 2 + measureAt(ButtonText.labelFor(back), size) / 2
+        return w - 2 * (end + 0.25f * u)
+    }
 
     /** [s]'s width in pixels at [size] pixels, in the menu text's paint (tests: does a line fit unshrunk, #152). */
     fun menuTextWidth(s: String, size: Float): Float = measureAt(s, size)
@@ -4555,7 +4561,7 @@ class GameRenderer(images: ImageLoader) {
         // Room for three lines under it on the shortest screen (#147); clear of BACK's label (#169: a longer language's
         // title ran into it), shrunk only when it doesn't fit there.
         val title = Text["support_title"]
-        val titleRows = fitText(c, title, w / 2, 13 * u, w - 2 * BACK_LABEL_CLEAR * u, 9 * u, rimmed = true)
+        val titleRows = fitText(c, title, w / 2, 13 * u, titleRoomClearOfBack(menu, w, u), 9 * u, rimmed = true)
         val titleFoot = floor(13 * u + (titleRows - 1) * fitSize * TextFit.LINE_GAP / 2 + 0.5f) + below(title, titleRows) * PixelFont.scaleOf(fitSize)
         val gold = Color.rgb(255, 214, 92)
         // Three parts, each clear of the next however its lines wrap or grow (#142): what it is, under the title; the
@@ -5155,27 +5161,31 @@ class GameRenderer(images: ImageLoader) {
      * The baseline for a line at [size] that sits over a line at [belowSize] whose first row's baseline is
      * [below]: [want], or higher when only that keeps the upper line's descenders and rim clear of the lower
      * line's capitals and rim (#16: at 854 x 480 the pixel font's 25 px floor is taller than a 4 unit pitch).
-     * Given the upper line's last row [upper] and the lower line's first row [lower], their letters are measured
-     * too (#169: an accented capital stands over a capital's height, a cedilla under the baseline); in English
-     * no letter passes a capital or a descender, so the gap is as it was.
+     * Given the upper line [upper] (drawn in [upperRows] rows) and the lower line [lower] ([lowerRows] rows), the
+     * upper's last row's letters and the lower's first row's are measured too (#169: an accented capital stands over
+     * a capital's height, a cedilla under the baseline); in English no letter passes a capital or a descender, so the
+     * gap is as it was.
      */
-    private fun clearAbove(want: Float, size: Float, below: Float, belowSize: Float, upper: String = "", lower: String = ""): Float {
+    private fun clearAbove(
+        want: Float, size: Float, below: Float, belowSize: Float,
+        upper: String = "", upperRows: Int = 1, lower: String = "", lowerRows: Int = 1,
+    ): Float {
         val face = PixelFont.faceOf(text)
-        val rise = maxOf(PixelFont.CAP, PixelFont.letterRise(face, lower)) + 1
-        val drop = maxOf(PixelFont.DESCENT, PixelFont.letterDrop(face, upper)) + 1
+        val rise = maxOf(PixelFont.CAP, PixelFont.letterRise(face, lower, 0, firstRowEnd(lower, lowerRows))) + 1
+        val drop = maxOf(PixelFont.DESCENT, PixelFont.letterDrop(face, upper, lastRowStart(upper, upperRows), upper.length)) + 1
         return minOf(want, below - rise * PixelFont.scaleOf(belowSize) - drop * PixelFont.scaleOf(size))
     }
 
-    /** The first row of [label] drawn in [rows] rows by [fitText] (split at [TextFit.splitAt]; uncut). */
-    private fun firstRow(label: String, rows: Int): String {
+    /** Where the first row of [label] drawn in [rows] rows by [fitText] ends (split at [TextFit.splitAt]; uncut). */
+    private fun firstRowEnd(label: String, rows: Int): Int {
         val at = TextFit.splitAt(label)
-        return if (rows == 1 || at < 0) label else label.substring(0, at)
+        return if (rows == 1 || at < 0) label.length else at
     }
 
-    /** The last row of [label] drawn in [rows] rows by [fitText] (uncut). */
-    private fun lastRow(label: String, rows: Int): String {
+    /** Where the last row of [label] drawn in [rows] rows by [fitText] starts (uncut). */
+    private fun lastRowStart(label: String, rows: Int): Int {
         val at = TextFit.splitAt(label)
-        return if (rows == 1 || at < 0) label else label.substring(at + 1)
+        return if (rows == 1 || at < 0) 0 else at + 1
     }
 
     /**
@@ -5951,13 +5961,13 @@ class GameRenderer(images: ImageLoader) {
         val blurbSize = fitSize
         val blurbLast = clearAbove(
             p.top + ShopLayout.BIRD_BLURB_Y * u, blurbSize, wrapFirst(stateY, stateRows, stateSize), stateSize,
-            lastRow(shown.blurb, blurbRows), firstRow(state, stateRows),
+            shown.blurb, blurbRows, state, stateRows,
         )
         val nameRows = fitText(c, birdName, cx, 0f, room, 5 * u, draw = false)
         val nameSize = fitSize
         val nameLast = clearAbove(
             p.top + ShopLayout.BIRD_NAME_Y * u, nameSize, wrapFirst(blurbLast, blurbRows, blurbSize), blurbSize,
-            lastRow(birdName, nameRows), firstRow(shown.blurb, blurbRows),
+            birdName, nameRows, shown.blurb, blurbRows,
         )
         val nameFirst = wrapFirst(nameLast, nameRows, nameSize)
         drawBird(c, outfit, runFrame(), cx, nameFirst - (ShopLayout.BIRD_NAME_Y - 30) * u, 16 * u, s.selected)
@@ -5991,11 +6001,11 @@ class GameRenderer(images: ImageLoader) {
             if (tag != null) {
                 tagRows = fitText(c, tag, bcx, 0f, bw - 2 * u, 3f * u, draw = false)
                 tagSize = fitSize
-                tagTop = minOf(tagTop, wrapFirst(tagY, tagRows, tagSize) - (maxOf(PixelFont.CAP, PixelFont.letterRise(PixelFont.faceOf(text), firstRow(tag, tagRows))) + 1) * PixelFont.scaleOf(tagSize))
+                tagTop = minOf(tagTop, wrapFirst(tagY, tagRows, tagSize) - (maxOf(PixelFont.CAP, PixelFont.letterRise(PixelFont.faceOf(text), tag, 0, firstRowEnd(tag, tagRows))) + 1) * PixelFont.scaleOf(tagSize))
             }
             val nameRows = fitText(c, name, bcx, 0f, bw - 2 * u, 3.2f * u, draw = false)
             val nameSize = fitSize
-            val nameDrop = maxOf(0, PixelFont.letterDrop(PixelFont.faceOf(text), lastRow(name, nameRows))) + 1
+            val nameDrop = maxOf(0, PixelFont.letterDrop(PixelFont.faceOf(text), name, lastRowStart(name, nameRows), name.length)) + 1
             val nameLast = minOf(b.bottom - 5.5f * u, tagTop - nameDrop * PixelFont.scaleOf(nameSize))
             val nameFirst = wrapFirst(nameLast, nameRows, nameSize)
             val artBottom = nameFirst - 4.5f * u
