@@ -103,9 +103,12 @@ jobs:
             exit 0
           fi
           git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          # The diff runs as a statement of its own, so that an error in it (no origin/<base>, say) fails
+          # this job under bash -e and the macOS jobs run, instead of reading as "nothing changed".
           changed() { # <output> <paths...>: true if the PR changes any of the paths
-            local out=$1; shift
-            if git diff --name-only "origin/${{ github.base_ref }}" HEAD -- "$@" | grep -q .; then
+            local out=$1 files; shift
+            files=$(git diff --name-only "origin/${{ github.base_ref }}" HEAD -- "$@")
+            if [ -n "$files" ]; then
               echo "$out=true" | tee -a "$GITHUB_OUTPUT"
             else
               echo "$out=false" | tee -a "$GITHUB_OUTPUT"
