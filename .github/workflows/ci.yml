@@ -5,9 +5,11 @@ name: ci
 # and graphics, the licence generator, the in-app products walkthrough), and any font file anywhere (the
 # repository hygiene check bans them outside store/graphics/tools/fonts/, #31). The job name `build-test` is
 # the required check in branch protection: keep it. `core-ios` runs :core's common tests on the iOS
-# simulator (#28) and `engine-ios` :engine's (#29); each filters on its own module's paths in a step, so it
-# always reports (it can be required). `ios-app` builds and tests the iOS app (#33) on the simulator; it is not
-# a required check.
+# simulator (#28) and `engine-ios` :engine's (#29); both are required checks too, so keep their names.
+# `ios-app` builds and tests the iOS app (#33) on the simulator; it is not a required check. The three
+# macOS jobs each have their own path filter, worked out on Linux by the `changes` job (#183): a job whose
+# paths a PR doesn't touch is skipped without taking a macOS runner, and GitHub counts a skipped required
+# check as passed. A push to main runs all three.
 on:
   pull_request:
     paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml"]
@@ -52,6 +54,9 @@ jobs:
       # What counts as a passed run there (#127): an expected late rotation, never a missing, skipped or failed test.
       - name: iOS test-run pass check
         run: bash iosApp/scripts/test-ui-run-passed.sh
+      # The macOS jobs' path filter (#183): the `changes` job's lists, and each macOS job's `needs` and `if`.
+      - name: CI macOS path filter guard
+        run: bash scripts/test-ci-mac-filter.sh
       # The release variant is compiled too (#262): a release-only compile error, or a fake billing
       # store compiled into release, fails here instead of at upload time. No key, no APK: cheaper
       # than assembleRelease.
@@ -75,36 +80,59 @@ jobs:
             engine/build/reports/tests
             androidApp/build/reports/lint-results-debug.html
 
+  # Which macOS jobs this run needs (#183), decided on Linux so that a PR touching none of a job's paths
+  # never waits for a macOS runner. Each path list is what that job builds from (:engine includes :core;
+  # the iOS app includes both and the Android assets). A push to main runs all three. Each macOS job runs
+  # unless its output is 'false', so if this job fails they run rather than silently skip.
+  # scripts/test-ci-mac-filter.sh checks the lists and the jobs' `needs` and `if`.
+  changes:
+    # GitHub-hosted only (see build-test).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      core: ${{ steps.paths.outputs.core }}
+      engine: ${{ steps.paths.outputs.engine }}
+      app: ${{ steps.paths.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Changed files that the macOS jobs build from
+        id: paths
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            { echo "core=true"; echo "engine=true"; echo "app=true"; } | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          changed() { # <output> <paths...>: true if the PR changes any of the paths
+            local out=$1; shift
+            if git diff --name-only "origin/${{ github.base_ref }}" HEAD -- "$@" | grep -q .; then
+              echo "$out=true" | tee -a "$GITHUB_OUTPUT"
+            else
+              echo "$out=false" | tee -a "$GITHUB_OUTPUT"
+            fi
+          }
+          changed core core gradle '*.gradle.kts' gradle.properties gradlew .github/workflows/ci.yml
+          changed engine engine core gradle '*.gradle.kts' gradle.properties gradlew .github/workflows/ci.yml
+          changed app iosApp engine core androidApp/src/main/assets gradle '*.gradle.kts' gradle.properties gradlew .github/workflows/ci.yml
+
   # :core's common tests on the iOS simulator (#28): the same golden hashes and stamps as on the JVM.
   # GitHub-hosted macOS (free on a public repo); a Mac is the only host that runs the simulator.
-  # Its own path filter: only what :core's build reads.
+  # Its own path filter (the `changes` job): only what :core's build reads.
   core-ios:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.core != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - name: Changed files that :core builds from
-        id: paths
-        run: |
-          if [ "${{ github.event_name }}" = "push" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          if git diff --name-only "origin/${{ github.base_ref }}" HEAD -- core gradle '*.gradle.kts' gradle.properties gradlew .github/workflows/ci.yml | grep -q .; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-java@v6
-        if: steps.paths.outputs.run == 'true'
         with:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v5
-        if: steps.paths.outputs.run == 'true'
       - name: Core common tests on the iOS simulator
-        if: steps.paths.outputs.run == 'true'
         run: ./gradlew --no-daemon :core:iosSimulatorArm64Test
       - name: Check tests actually ran
-        if: steps.paths.outputs.run == 'true'
         run: |
           ios=$(grep -ho 'tests="[0-9]*"' core/build/test-results/iosSimulatorArm64Test/*.xml | grep -o '[0-9]*' | paste -sd+ - | bc)
           failed=$(grep -ho 'failures="[0-9]*"' core/build/test-results/iosSimulatorArm64Test/*.xml | grep -o '[0-9]*' | paste -sd+ - | bc)
@@ -112,41 +140,29 @@ jobs:
           test "$ios" -gt 0
           test "$failed" -eq 0
       - uses: actions/upload-artifact@v7
-        if: always() && steps.paths.outputs.run == 'true'
+        if: always()
         with:
           name: core-ios-reports
           path: core/build/reports/tests
 
   # :engine's common tests on the iOS simulator (#29): the save goldens and the menus' rules, as on the
-  # JVM. A job of its own beside core-ios, so the two run at once. Its own path filter: what :engine
-  # builds from, which includes :core.
+  # JVM. A job of its own beside core-ios, so the two run at once. Its own path filter (the `changes`
+  # job): what :engine builds from, which includes :core.
   engine-ios:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.engine != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - name: Changed files that :engine builds from
-        id: paths
-        run: |
-          if [ "${{ github.event_name }}" = "push" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          if git diff --name-only "origin/${{ github.base_ref }}" HEAD -- engine core gradle '*.gradle.kts' gradle.properties gradlew .github/workflows/ci.yml | grep -q .; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-java@v6
-        if: steps.paths.outputs.run == 'true'
         with:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v5
-        if: steps.paths.outputs.run == 'true'
       - name: Engine common tests on the iOS simulator
-        if: steps.paths.outputs.run == 'true'
         run: ./gradlew --no-daemon :engine:iosSimulatorArm64Test
       - name: Check tests actually ran
-        if: steps.paths.outputs.run == 'true'
         run: |
           ios=$(grep -ho 'tests="[0-9]*"' engine/build/test-results/iosSimulatorArm64Test/*.xml | grep -o '[0-9]*' | paste -sd+ - | bc)
           failed=$(grep -ho 'failures="[0-9]*"' engine/build/test-results/iosSimulatorArm64Test/*.xml | grep -o '[0-9]*' | paste -sd+ - | bc)
@@ -154,7 +170,7 @@ jobs:
           test "$ios" -gt 0
           test "$failed" -eq 0
       - uses: actions/upload-artifact@v7
-        if: always() && steps.paths.outputs.run == 'true'
+        if: always()
         with:
           name: engine-ios-reports
           path: engine/build/reports/tests
@@ -163,8 +179,10 @@ jobs:
   # (XcodeGen), the Metal backend's golden frames and the UI tests on an iPhone and two iPads (11-inch
   # and 13-inch iPad Pro), then frame times from a Release build, with the default GC and with
   # `kotlin.native.binary.gc=noop`. Screenshots, golden frames and frame times are uploaded. Simulator
-  # builds only: no signing, no secrets. Not a required check. Its own path filter.
+  # builds only: no signing, no secrets. Not a required check. Its own path filter (the `changes` job).
   ios-app:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: macos-26
     timeout-minutes: 180
     env:
@@ -179,25 +197,12 @@ jobs:
       XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
     steps:
       - uses: actions/checkout@v7
-      - name: Changed files that the iOS app builds from
-        id: paths
-        run: |
-          if [ "${{ github.event_name }}" = "push" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          if git diff --name-only "origin/${{ github.base_ref }}" HEAD -- iosApp engine core androidApp/src/main/assets gradle '*.gradle.kts' gradle.properties gradlew .github/workflows/ci.yml | grep -q .; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-java@v6
-        if: steps.paths.outputs.run == 'true'
         with:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v5
-        if: steps.paths.outputs.run == 'true'
       - name: Xcode and the simulators
-        if: steps.paths.outputs.run == 'true'
         id: sims
         run: |
           if [ ! -d "$XCODE_APP" ]; then
@@ -208,13 +213,11 @@ jobs:
           xcodebuild -version
           bash iosApp/scripts/pick-simulators.sh
       - name: Engine framework (Kotlin/Native, release)
-        if: steps.paths.outputs.run == 'true'
         run: ./gradlew --no-daemon :engine:linkReleaseFrameworkIosSimulatorArm64
       # iOS can't play Ogg Vorbis (#36): the sounds are converted to CAF here (oggdec decodes, afconvert
       # encodes: AAC for the music loops, its priming in the CAF's packet table; 16-bit PCM for the effects). Generated, not committed;
       # the app target's first build phase runs the same script again and finds them up to date.
       - name: Sounds for iOS (Ogg to CAF)
-        if: steps.paths.outputs.run == 'true'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -223,7 +226,6 @@ jobs:
           bash iosApp/scripts/convert-audio.sh
           du -sh iosApp/build/audio/music iosApp/build/audio/sfx
       - name: Generate the Xcode project
-        if: steps.paths.outputs.run == 'true'
         run: |
           curl -sSLf -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
           echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
@@ -231,7 +233,6 @@ jobs:
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
           cd iosApp && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Build for testing (Debug, with the test hooks)
-        if: steps.paths.outputs.run == 'true'
         run: |
           # Ad-hoc signed ("-", no certificate): StoreKitTest serves no products to an unsigned app (#35).
           set -o pipefail
@@ -242,7 +243,6 @@ jobs:
           [ -f "$app/Assets.car" ] || { echo "::error::$app has no Assets.car (no asset catalog, no app icon)"; exit 1; }
           plutil -extract CFBundleIcons xml1 -o - "$app/Info.plist" || { echo "::error::$app/Info.plist has no CFBundleIcons"; exit 1; }
       - name: Golden frames and UI tests on the iPhone, the 11-inch and the 13-inch iPad; StoreKit tests
-        if: steps.paths.outputs.run == 'true'
         run: |
           mkdir -p build/results
           status=0
@@ -325,7 +325,7 @@ jobs:
           done
           exit $status
       - name: Frame times (Release, default GC)
-        if: always() && steps.paths.outputs.run == 'true'
+        if: always()
         run: |
           set -o pipefail
           xcodebuild build -project iosApp/Byrdman.xcodeproj -scheme Byrdman -configuration Release \
@@ -339,7 +339,7 @@ jobs:
           done
           exit $status
       - name: Frame times (Release, noop GC)
-        if: always() && steps.paths.outputs.run == 'true'
+        if: always()
         run: |
           set -o pipefail
           ./gradlew --no-daemon :engine:linkReleaseFrameworkIosSimulatorArm64 -Pkotlin.native.binary.gc=noop
@@ -353,7 +353,7 @@ jobs:
           done
           exit $status
       - name: Frame-time table
-        if: always() && steps.paths.outputs.run == 'true'
+        if: always()
         run: |
           f=build/frame-times/frame-times.jsonl
           [ -f "$f" ] || exit 0
@@ -367,17 +367,17 @@ jobs:
             jq -r '"| \(.stage) | \(.gc) | \(.mode // "-") | \(.collections // "-") | \(.frames // "-") | \(.cpuP99 // "-") | \(.cpuWorst // "-") | \(.gpuP99 // "-") | \(.gpuWorst // "-") | \(.frameP99 // "-") | \(.frameWorst // "-") | \(.frameMean // "-") |"' "$f"
           } | tee build/frame-times/frame-times.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
-        if: always() && steps.paths.outputs.run == 'true'
+        if: always()
         with:
           name: ios-app-screenshots
           path: build/attachments
       - uses: actions/upload-artifact@v7
-        if: always() && steps.paths.outputs.run == 'true'
+        if: always()
         with:
           name: ios-app-frame-times
           path: build/frame-times
       - uses: actions/upload-artifact@v7
-        if: failure() && steps.paths.outputs.run == 'true'
+        if: failure()
         with:
           name: ios-app-results
           path: build/results
