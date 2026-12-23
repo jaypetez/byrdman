@@ -5016,9 +5016,12 @@ class GameRenderer(images: ImageLoader) {
      * the wallet can pay it, a lock and the number when it can't (#145: a shape, not a dimmer number,
      * which also kept it under 4.5:1, #147).
      */
-    private fun drawPrice(c: Canvas, price: Int, affordable: Boolean, cx: Float, baseline: Float, u: Float) {
+    private fun drawPrice(c: Canvas, price: Int, affordable: Boolean, cx: Float, baseline: Float, u: Float) =
+        drawPrice(c, "$price", affordable, cx, baseline, u)
+
+    /** [drawPrice] for a price already written out as [label]. */
+    private fun drawPrice(c: Canvas, label: String, affordable: Boolean, cx: Float, baseline: Float, u: Float) {
         text.textSize = menuSize(3f * u)
-        val label = "$price"
         val icon = 3.2f * u
         val wide = icon + 0.6f * u + text.measureText(label)
         val left = cx - wide / 2
@@ -5118,6 +5121,12 @@ class GameRenderer(images: ImageLoader) {
 
     /** The height (units) under a power-up's pips for its details, down to a unit above the card's bottom. */
     private val UPGRADE_DETAILS = 11f
+
+    /** The power-up preview's blurb cut short to one row (#169), and the text, size and room it was cut for. */
+    private var cutBlurb = ""
+    private var cutBlurbFrom: String? = null
+    private var cutBlurbSize = -1f
+    private var cutBlurbRoom = -1f
 
     /** Tests: the power-up preview's ring radius the last frame drew, in pixels (0: none, under [PREVIEW_RING_MIN]). */
     @Volatile var previewRing = 0f
@@ -5747,11 +5756,19 @@ class GameRenderer(images: ImageLoader) {
         val nameSize = fitSize
         var nameLast = clearAbove(p.top + 24 * u - lift, nameSize, wrapFirst(blurbLast, blurbRows, blurbSize), blurbSize)
         var blurbCut = false
-        // #169: a name pushed up into the tabs (in a longer language the magnet's details take four rows at 854 x 480,
-        // and its name and blurb two each) has the blurb cut short to one row instead. English never gets there.
+        // #169: a name pushed up into the tabs has the blurb cut short to one row instead: in a longer language the
+        // magnet's at 854 x 480 (its details take four rows, its name and blurb two each), and in English the magnet's on
+        // screens 417 to 464 px tall, where its blurb wraps at the text floor and the name would reach the tabs.
         val nameTop = wrapFirst(nameLast, nameRows, nameSize)
         if (blurbRows > 1 && floor(nameTop + 0.5f) - inkAbove(fitRow(label, nameRows, 0), nameSize) < ShopLayout.TABS_BOTTOM * u) {
-            blurb = TextFit.cut(blurb, blurbSize, room, measureInked)
+            // Worked out once per text, size and room (no frame allocates).
+            if (blurb != cutBlurbFrom || blurbSize != cutBlurbSize || room != cutBlurbRoom) {
+                cutBlurbFrom = blurb
+                cutBlurbSize = blurbSize
+                cutBlurbRoom = room
+                cutBlurb = TextFit.cut(blurb, blurbSize, room, measureInked)
+            }
+            blurb = cutBlurb
             blurbRows = 1
             blurbCut = true
             nameLast = clearAbove(p.top + 24 * u - lift, nameSize, blurbLast, blurbSize)
@@ -5877,7 +5894,8 @@ class GameRenderer(images: ImageLoader) {
             val tagRows = if (tag != null) fitText(c, tag, bcx, 0f, bw - 2 * u, 3f * u, draw = false) else 1
             val tagSize = fitSize
             // What the name sits over (#169): the tag's first row, or the price's number (the coin beside it is lower).
-            val under = if (tag != null) fitRow(tag, tagRows, 0) else "${it.price}"
+            val priceLabel = if (tag == null) "${it.price}" else ""
+            val under = if (tag != null) fitRow(tag, tagRows, 0) else priceLabel
             val underSize = if (tag != null) tagSize else menuSize(3f * u)
             val tagTop = wrapFirst(tagFoot, tagRows, tagSize) - PixelFont.lineHeight(menuSize(3f * u)) * 10 / 14
             val nameRows = fitText(c, name, bcx, 0f, bw - 2 * u, ShopLayout.LABEL_SIZE * u, draw = false)
@@ -5901,7 +5919,7 @@ class GameRenderer(images: ImageLoader) {
             when {
                 tag == null -> {
                     // A coin and the price, centred; dimmed when the wallet can't pay it.
-                    drawPrice(c, it.price, wardrobe.canBuy(it, menu.progress.goals), bcx, tagFoot, u)
+                    drawPrice(c, priceLabel, wardrobe.canBuy(it, menu.progress.goals), bcx, tagFoot, u)
                 }
                 wardrobe.isEquipped(it) -> {
                     text.color = Color.rgb(99, 199, 77)
