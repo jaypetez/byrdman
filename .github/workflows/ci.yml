@@ -12,10 +12,10 @@ name: ci
 # check as passed. A push to main runs all three.
 on:
   pull_request:
-    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml"]
+    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml", ".github/workflows/testflight.yml"]
   push:
     branches: [main]
-    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml"]
+    paths: ["core/**", "engine/**", "androidApp/**", "gradle/**", "*.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "docs/**", "store/**", "scripts/**", ".gitattributes", ".claude/skills/play-console/walkthroughs/**", "iosApp/**", ".claude/scripts/check-repo-size.sh", "**/*.ttf", "**/*.otf", "**/*.TTF", "**/*.OTF", ".github/workflows/ci.yml", ".github/workflows/testflight.yml"]
 
 permissions:
   contents: read
@@ -54,7 +54,10 @@ jobs:
       # What counts as a passed run there (#127): an expected late rotation, never a missing, skipped or failed test.
       - name: iOS test-run pass check
         run: bash iosApp/scripts/test-ui-run-passed.sh
-      # The macOS jobs' path filter (#183): the `changes` job's lists, and each macOS job's `needs` and `if`.
+      # The TestFlight workflow's guard rails (#34): main only, never a PR, in the testflight environment.
+      - name: TestFlight workflow rules
+        run: bash iosApp/scripts/test-testflight-workflow.sh
+      # The macOS jobs' path filter (#183): the `changes` job's lists and script, and each macOS job's `needs` and `if`.
       - name: CI macOS path filter guard
         run: bash scripts/test-ci-mac-filter.sh
       # The release variant is compiled too (#262): a release-only compile error, or a fake billing
@@ -181,8 +184,9 @@ jobs:
   # The iOS app (#33) on the simulator: :engine's framework, the app built from iosApp/project.yml
   # (XcodeGen), the Metal backend's golden frames and the UI tests on an iPhone and two iPads (11-inch
   # and 13-inch iPad Pro), then frame times from a Release build, with the default GC and with
-  # `kotlin.native.binary.gc=noop`. Screenshots, golden frames and frame times are uploaded. Simulator
-  # builds only: no signing, no secrets. Not a required check. Its own path filter (the `changes` job).
+  # `kotlin.native.binary.gc=noop`. Screenshots, golden frames and frame times are uploaded. Also an unsigned
+  # Release archive for a device, the one the TestFlight workflow signs and uploads (#34). No signing, no
+  # secrets. Not a required check. Its own path filter (the `changes` job).
   ios-app:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
@@ -245,6 +249,12 @@ jobs:
           app=build/dd/Build/Products/Debug-iphonesimulator/Byrdman.app
           [ -f "$app/Assets.car" ] || { echo "::error::$app has no Assets.car (no asset catalog, no app icon)"; exit 1; }
           plutil -extract CFBundleIcons xml1 -o - "$app/Info.plist" || { echo "::error::$app/Info.plist has no CFBundleIcons"; exit 1; }
+      # The archive the TestFlight upload makes (#34; .github/workflows/testflight.yml runs the same script),
+      # unsigned: a PR proves a Release device build still archives, with the build number the upload sets.
+      - name: Release archive for a device (unsigned)
+        run: |
+          ./gradlew --no-daemon :engine:linkReleaseFrameworkIosArm64
+          bash iosApp/scripts/archive.sh build/archive/Byrdman.xcarchive '${{ github.run_number }}' CODE_SIGNING_ALLOWED=NO
       - name: Golden frames and UI tests on the iPhone, the 11-inch and the 13-inch iPad; StoreKit tests
         run: |
           mkdir -p build/results
