@@ -286,6 +286,32 @@ object PixelFont {
     fun measure(paint: Paint, text: CharArray, start: Int, count: Int): Float =
         (advance(faceOf(paint), text, start, count) * scaleOf(paint.textSize)).toFloat()
 
+    /**
+     * How far the letters of [text] from [start] to [end] reach above the baseline in [face], in font pixels (0
+     * with none): a capital's [CAP], more for an accented capital (#169: a translation's "É" stands over an "E").
+     * Only letters: the layouts already allow for the marks they draw ("$").
+     */
+    fun letterRise(face: Face, text: CharSequence, start: Int = 0, end: Int = text.length): Int {
+        var most = 0
+        for (k in start until end) {
+            if (!text[k].isLetter()) continue
+            val i = face.index(map(text[k]))
+            if (i >= 0 && face.h[i] > 0) most = maxOf(most, face.top[i])
+        }
+        return most
+    }
+
+    /** As [letterRise], below the baseline: a descender's [DESCENT], and a cedilla's ("ç"). */
+    fun letterDrop(face: Face, text: CharSequence, start: Int = 0, end: Int = text.length): Int {
+        var most = 0
+        for (k in start until end) {
+            if (!text[k].isLetter()) continue
+            val i = face.index(map(text[k]))
+            if (i >= 0 && face.h[i] > 0) most = maxOf(most, face.h[i] - face.top[i])
+        }
+        return most
+    }
+
     // ------------------------------------------------------------------ drawing
 
     /**

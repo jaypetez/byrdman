@@ -2043,14 +2043,20 @@ class GameRenderer(images: ImageLoader) {
 
     /** How far over its first row's baseline [line], drawn in [rows] rows, reaches, in font pixels: the rim, and "$" is taller than a capital. */
     private fun above(line: String, rows: Int): Int {
-        for (i in 0 until if (rows == 1) line.length else TextFit.splitAt(line)) if (line[i] == '$') return PixelFont.CAP + 3
-        return PixelFont.CAP + 1
+        val end = if (rows == 1) line.length else TextFit.splitAt(line)
+        // #169: an accented capital reaches higher still (the letters measured; in English none passes a capital).
+        val letters = PixelFont.letterRise(PixelFont.faceOf(text), line, 0, maxOf(0, end)) + 1
+        for (i in 0 until end) if (line[i] == '$') return maxOf(PixelFont.CAP + 3, letters)
+        return maxOf(PixelFont.CAP + 1, letters)
     }
 
     /** How far under its last row's baseline [line], drawn in [rows] rows, reaches, in font pixels: the rim, and descenders when it has any. */
     private fun below(line: String, rows: Int): Int {
-        for (i in (if (rows == 1) 0 else TextFit.splitAt(line) + 1) until line.length) if (line[i] in "gjpqy,;") return PixelFont.DESCENT + 1
-        return 1
+        val start = if (rows == 1) 0 else TextFit.splitAt(line) + 1
+        // #169: and a cedilla ("ç"), the letters measured (in English none passes a descender).
+        val letters = PixelFont.letterDrop(PixelFont.faceOf(text), line, start, line.length) + 1
+        for (i in start until line.length) if (line[i] in "gjpqy,;") return maxOf(PixelFont.DESCENT + 1, letters)
+        return letters
     }
 
     /** The entities on screen this frame: one list, refilled every frame, so drawing them allocates nothing. */
@@ -3338,10 +3344,10 @@ class GameRenderer(images: ImageLoader) {
             is Screen.ParentGate -> {
                 overlay(c, w)
                 overlay(c, w)
-                text.textSize = 9 * u
-                outlined(c, Text["gate_title"], w / 2, 14 * u)
+                // Clear of BACK's label (#169: a longer language's title ran into it); English fits as it was.
+                fitText(c, Text["gate_title"], w / 2, 14 * u, w - 2 * BACK_LABEL_CLEAR * u, 9 * u, rimmed = true)
                 // Its words come from the engine (#32: no price or product name before the check).
-                drawGateWhy(c, com.jaypetez.byrdman.ui.ParentGate.why(s.gateFor), w, u)
+                drawGateWhy(c, com.jaypetez.byrdman.ui.ParentGate.why(s.gateFor), s.question.text, w, u)
                 text.color = Color.rgb(255, 214, 92)
                 fitText(c, s.question.text, w / 2, 36 * u, w - 8 * u, 7 * u, rimmed = true)
                 // What has been typed, in a box above the keypad.
@@ -3754,6 +3760,13 @@ class GameRenderer(images: ImageLoader) {
 
     /** The world map title keeps this far (units of h/100) from each side: BACK's right edge plus one. */
     val WORLD_TITLE_CLEAR = 23f
+
+    /**
+     * A centred title keeps this far (units of h/100) from each side to clear BACK's label (#169): the label keeps
+     * [com.jaypetez.byrdman.ui.ButtonText.PAD] inside BACK's right edge (22 units), plus a unit. On a 4:3 screen
+     * every English title still fits at its size.
+     */
+    val BACK_LABEL_CLEAR = 22f - com.jaypetez.byrdman.ui.ButtonText.PAD + 1f
 
     /** [s]'s width in pixels at [size] pixels, in the menu text's paint (tests: does a line fit unshrunk, #152). */
     fun menuTextWidth(s: String, size: Float): Float = measureAt(s, size)
@@ -4539,8 +4552,11 @@ class GameRenderer(images: ImageLoader) {
         overlay(c, w)
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
-        text.textSize = 9 * u
-        outlined(c, Text["support_title"], w / 2, 13 * u) // room for three lines under it on the shortest screen (#147)
+        // Room for three lines under it on the shortest screen (#147); clear of BACK's label (#169: a longer language's
+        // title ran into it), shrunk only when it doesn't fit there.
+        val title = Text["support_title"]
+        val titleRows = fitText(c, title, w / 2, 13 * u, w - 2 * BACK_LABEL_CLEAR * u, 9 * u, rimmed = true)
+        val titleFoot = floor(13 * u + (titleRows - 1) * fitSize * TextFit.LINE_GAP / 2 + 0.5f) + below(title, titleRows) * PixelFont.scaleOf(fitSize)
         val gold = Color.rgb(255, 214, 92)
         // Three parts, each clear of the next however its lines wrap or grow (#142): what it is, under the title; the
         // four looks; and what it costs, over the buttons.
@@ -4548,7 +4564,7 @@ class GameRenderer(images: ImageLoader) {
         columnLine(Text["support_pack"], 22.5f * u, 5.5f * u, gold)
         columnLine(Text["support_contents"], 28.5f * u, 3.4f * u)
         columnLine(Text["support_looks_only"], 33.5f * u, 3.4f * u)
-        drawColumn(c, w / 2, floor(13 * u + 0.5f) + PixelFont.scaleOf(9 * u), 39 * u, w - 8 * u)
+        drawColumn(c, w / 2, titleFoot, 39 * u, w - 8 * u)
         // The four looks, each on its own bird: as far apart as the longest name needs on one row.
         val looks = supportLooks
         val pitch = minOf(42 * u, (w - 8 * u) / looks.size)
@@ -5139,9 +5155,28 @@ class GameRenderer(images: ImageLoader) {
      * The baseline for a line at [size] that sits over a line at [belowSize] whose first row's baseline is
      * [below]: [want], or higher when only that keeps the upper line's descenders and rim clear of the lower
      * line's capitals and rim (#16: at 854 x 480 the pixel font's 25 px floor is taller than a 4 unit pitch).
+     * Given the upper line's last row [upper] and the lower line's first row [lower], their letters are measured
+     * too (#169: an accented capital stands over a capital's height, a cedilla under the baseline); in English
+     * no letter passes a capital or a descender, so the gap is as it was.
      */
-    private fun clearAbove(want: Float, size: Float, below: Float, belowSize: Float): Float =
-        minOf(want, below - (PixelFont.CAP + 1) * PixelFont.scaleOf(belowSize) - (PixelFont.DESCENT + 1) * PixelFont.scaleOf(size))
+    private fun clearAbove(want: Float, size: Float, below: Float, belowSize: Float, upper: String = "", lower: String = ""): Float {
+        val face = PixelFont.faceOf(text)
+        val rise = maxOf(PixelFont.CAP, PixelFont.letterRise(face, lower)) + 1
+        val drop = maxOf(PixelFont.DESCENT, PixelFont.letterDrop(face, upper)) + 1
+        return minOf(want, below - rise * PixelFont.scaleOf(belowSize) - drop * PixelFont.scaleOf(size))
+    }
+
+    /** The first row of [label] drawn in [rows] rows by [fitText] (split at [TextFit.splitAt]; uncut). */
+    private fun firstRow(label: String, rows: Int): String {
+        val at = TextFit.splitAt(label)
+        return if (rows == 1 || at < 0) label else label.substring(0, at)
+    }
+
+    /** The last row of [label] drawn in [rows] rows by [fitText] (uncut). */
+    private fun lastRow(label: String, rows: Int): String {
+        val at = TextFit.splitAt(label)
+        return if (rows == 1 || at < 0) label else label.substring(at + 1)
+    }
 
     /**
      * Two lines of text, [first] (asked at [firstSize] in [firstColor]) over [second] ([secondSize],
@@ -5199,20 +5234,28 @@ class GameRenderer(images: ImageLoader) {
      * The two lines sit between the title (baseline 14 units) and the question's capitals (36 units); when
      * they can't, it is one line as [fitText] draws it. Worked out once per text, size and room.
      */
-    private fun drawGateWhy(c: Canvas, why: String, w: Float, u: Float) {
+    private fun drawGateWhy(c: Canvas, why: String, question: String, w: Float, u: Float) {
         val asked = menuSize(3.6f * u)
         val room = w - 8 * u
-        if (why != gateWhyText || asked != gateWhyAsked || room != gateWhyRoom) {
+        if (why != gateWhyText || asked != gateWhyAsked || room != gateWhyRoom || question != gateWhyQuestion) {
             gateWhyText = why
             gateWhyAsked = asked
             gateWhyRoom = room
+            gateWhyQuestion = question
             gateWhyFit = TextFit.fitTwo(why, asked, room, PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f), measureInked)
             val f = gateWhyFit!!
             if (f.second != null) {
-                val pitch = TextFit.pitch(f.size)
+                // #169: the letters measured, so an accented capital (over a capital's height) or a cedilla (under the
+                // baseline) keeps clear too; in English no letter passes a capital or a descender, so all is as it was.
+                val face = PixelFont.faceOf(text)
+                val s = PixelFont.scaleOf(f.size)
+                val rise = (maxOf(PixelFont.CAP, PixelFont.letterRise(face, f.first)) + 1) * s
+                val drop = (maxOf(PixelFont.DESCENT, PixelFont.letterDrop(face, f.second)) + 1) * s
+                val pitch = gateWhyPitch(f)
                 // The title is capitals: nothing under its baseline but the rim.
-                val top = 14 * u + PixelFont.scaleOf(9 * u) + 0.5f * u + PixelFont.lineHeight(f.size) * 10 / 14
-                val bottom = 36 * u - PixelFont.lineHeight(7 * u) * 10 / 14 - 0.5f * u - PixelFont.lineHeight(f.size) * 4 / 14 - pitch
+                val top = 14 * u + PixelFont.scaleOf(9 * u) + 0.5f * u + rise
+                val questionRise = (maxOf(PixelFont.CAP, PixelFont.letterRise(face, question)) + 1) * PixelFont.scaleOf(7 * u)
+                val bottom = 36 * u - questionRise - 0.5f * u - drop - pitch
                 gateWhyY = maxOf(24 * u - pitch / 2, top)
                 if (gateWhyY > bottom) gateWhyFit = null
             }
@@ -5223,7 +5266,7 @@ class GameRenderer(images: ImageLoader) {
             return
         }
         text.textSize = f.size
-        val pitch = TextFit.pitch(f.size)
+        val pitch = gateWhyPitch(f)
         outlined(c, f.first, w / 2, gateWhyY)
         outlined(c, f.second, w / 2, gateWhyY + pitch)
         if (recordFits) {
@@ -5232,6 +5275,18 @@ class GameRenderer(images: ImageLoader) {
         }
     }
     private var gateWhyText: String? = null
+    private var gateWhyQuestion: String? = null
+
+    /**
+     * From the grown-up check's explanation's first baseline to its second: [TextFit.pitch], or more when the first
+     * row's descenders and the second's accents need it (#169); in English never more.
+     */
+    private fun gateWhyPitch(f: TextFit.Fit): Float {
+        val face = PixelFont.faceOf(text)
+        val s = PixelFont.scaleOf(f.size)
+        val inked = (maxOf(PixelFont.DESCENT, PixelFont.letterDrop(face, f.first)) + 1 + maxOf(PixelFont.CAP, PixelFont.letterRise(face, f.second ?: "")) + 1) * s
+        return maxOf(TextFit.pitch(f.size), inked.toFloat())
+    }
     private var gateWhyAsked = -1f
     private var gateWhyRoom = -1f
     private var gateWhyFit: TextFit.Fit? = null
@@ -5894,10 +5949,16 @@ class GameRenderer(images: ImageLoader) {
         val stateSize = fitSize
         val blurbRows = fitText(c, shown.blurb, cx, 0f, room, ShopLayout.BIRD_BLURB_SIZE * u, draw = false)
         val blurbSize = fitSize
-        val blurbLast = clearAbove(p.top + ShopLayout.BIRD_BLURB_Y * u, blurbSize, wrapFirst(stateY, stateRows, stateSize), stateSize)
+        val blurbLast = clearAbove(
+            p.top + ShopLayout.BIRD_BLURB_Y * u, blurbSize, wrapFirst(stateY, stateRows, stateSize), stateSize,
+            lastRow(shown.blurb, blurbRows), firstRow(state, stateRows),
+        )
         val nameRows = fitText(c, birdName, cx, 0f, room, 5 * u, draw = false)
         val nameSize = fitSize
-        val nameLast = clearAbove(p.top + ShopLayout.BIRD_NAME_Y * u, nameSize, wrapFirst(blurbLast, blurbRows, blurbSize), blurbSize)
+        val nameLast = clearAbove(
+            p.top + ShopLayout.BIRD_NAME_Y * u, nameSize, wrapFirst(blurbLast, blurbRows, blurbSize), blurbSize,
+            lastRow(birdName, nameRows), firstRow(shown.blurb, blurbRows),
+        )
         val nameFirst = wrapFirst(nameLast, nameRows, nameSize)
         drawBird(c, outfit, runFrame(), cx, nameFirst - (ShopLayout.BIRD_NAME_Y - 30) * u, 16 * u, s.selected)
         fitText(c, birdName, cx, wrapCentre(nameLast, nameRows, nameSize), room, 5 * u)
@@ -5916,10 +5977,26 @@ class GameRenderer(images: ImageLoader) {
             // with it (#16: at 854 x 480 "QUICK DASHER" wrapped over its price, and "BYRDMAN"'s rim touched PLAYING's).
             // Where the old pitch clears the tag (a 1080-pixel screen), lines keep their baselines.
             val name = info.name.uppercase()
-            val tagTop = b.bottom - 1.6f * u - PixelFont.lineHeight(menuSize(3f * u)) * 10 / 14
+            // The tag's words (none for a price: digits and a coin), its last row on the tag's baseline; a tag that wraps
+            // (#169: a longer language's PLAYING) takes its rows upward, and its accents are measured, as the name's cedillas.
+            val tag = when {
+                birds.chosen == bird -> Words.PLAYING
+                birds.owns(bird) -> Text["owned_tag"]
+                else -> null
+            }
+            val tagY = b.bottom - 1.6f * u
+            var tagRows = 1
+            var tagSize = 0f
+            var tagTop = tagY - PixelFont.lineHeight(menuSize(3f * u)) * 10 / 14
+            if (tag != null) {
+                tagRows = fitText(c, tag, bcx, 0f, bw - 2 * u, 3f * u, draw = false)
+                tagSize = fitSize
+                tagTop = minOf(tagTop, wrapFirst(tagY, tagRows, tagSize) - (maxOf(PixelFont.CAP, PixelFont.letterRise(PixelFont.faceOf(text), firstRow(tag, tagRows))) + 1) * PixelFont.scaleOf(tagSize))
+            }
             val nameRows = fitText(c, name, bcx, 0f, bw - 2 * u, 3.2f * u, draw = false)
             val nameSize = fitSize
-            val nameLast = minOf(b.bottom - 5.5f * u, tagTop - PixelFont.scaleOf(nameSize))
+            val nameDrop = maxOf(0, PixelFont.letterDrop(PixelFont.faceOf(text), lastRow(name, nameRows))) + 1
+            val nameLast = minOf(b.bottom - 5.5f * u, tagTop - nameDrop * PixelFont.scaleOf(nameSize))
             val nameFirst = wrapFirst(nameLast, nameRows, nameSize)
             val artBottom = nameFirst - 4.5f * u
             drawBird(c, outfit, "run1", bcx, artBottom, maxOf(0f, minOf(bw * 0.42f, 9.5f * u, artBottom - b.top - 1 * u)), bird)
@@ -5928,10 +6005,10 @@ class GameRenderer(images: ImageLoader) {
                 birds.chosen == bird -> {
                     text.color = Color.rgb(99, 199, 77)
                     // Rimmed (#16), as WEARING.
-                    fitText(c, Words.PLAYING, bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u, rimmed = true)
+                    fitText(c, Words.PLAYING, bcx, wrapCentre(tagY, tagRows, tagSize), bw - 2 * u, 3f * u, rimmed = true)
                     text.color = Color.WHITE
                 }
-                birds.owns(bird) -> fitText(c, Text["owned_tag"], bcx, b.bottom - 1.6f * u, bw - 2 * u, 3f * u)
+                birds.owns(bird) -> fitText(c, Text["owned_tag"], bcx, wrapCentre(tagY, tagRows, tagSize), bw - 2 * u, 3f * u)
                 else -> {
                     drawPrice(c, info.price, birds.canBuy(bird, menu.progress.goals), bcx, b.bottom - 1.6f * u, u)
                 }
