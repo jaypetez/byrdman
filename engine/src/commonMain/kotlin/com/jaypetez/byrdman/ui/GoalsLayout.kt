@@ -418,10 +418,11 @@ object GoalsLayout {
             }
             return out
         }
-        fun stripHeight(size: Float) = PixelFont.lineHeight(size) + 2 * TAG_PAD * u
+        // The strip as tall as its words' ink (a capital's for English; more for an accented tag, #169).
+        fun stripHeight(size: Float) = PixelFont.lineHeight(PixelFont.BOLD, tag ?: "", size) + 2 * TAG_PAD * u
         fun stripWidth(size: Float, iconOnly: Boolean = false) =
             if (iconOnly) TAG_LOCK * stripHeight(size) + 2 * TAG_SIDE * u else TAG_LOCK * stripHeight(size) + TAG_LOCK_GAP * u + bold(tag ?: "", size) + 2 * TAG_SIDE * u
-        fun cap(size: Float) = ((PixelFont.CAP + 1) * PixelFont.scaleOf(size)).toFloat()
+        fun tagCap(size: Float) = ((PixelFont.above(PixelFont.BOLD, tag ?: "") + 1) * PixelFont.scaleOf(size)).toFloat()
 
         // One try: null when a line is too wide or the stack too tall ([cut]: the description is cut to fit instead).
         fun attempt(nameSize: Float, nameBold: Boolean, size: Float, descBold: Boolean, breakNames: Boolean, tagSize: Float, rewardSize: Float, besideReward: Boolean, cut: Boolean, iconOnly: Boolean = false, drop: Boolean = false): BadgeCard? {
@@ -437,6 +438,12 @@ object GoalsLayout {
             val rewardCap = ((PixelFont.above(PixelFont.BOLD, reward) + 1) * PixelFont.scaleOf(rewardSize)).toFloat()
             // The tag beside the reward: the two side by side, centred.
             if (tag != null && besideReward && stripWidth(tagSize, iconOnly) + BESIDE_GAP * u + rewardWide > room) return null
+            // A strip across the card whose words don't fit it (#169: a longer language) holds its lock alone instead.
+            if (tag != null && !besideReward && !iconOnly) {
+                val inset = 0.04f * (card.bottom - card.top)
+                val words = card.right - card.left - 2 * inset - TAG_LOCK * stripHeight(tagSize) - TAG_LOCK_GAP * u - 2 * TAG_SIDE * u
+                if (bold(tag, tagSize) > words + 0.5f) return null
+            }
             val tagRow = if (tag == null || besideReward) 0f else stripHeight(tagSize)
             val rewardTall = PixelFont.lineHeight(PixelFont.BOLD, reward, rewardSize)
             val lastRow = if (tag != null && besideReward) maxOf(stripHeight(tagSize), rewardTall) else rewardTall
@@ -482,14 +489,14 @@ object GoalsLayout {
                 val left = cx - (sw + BESIDE_GAP * u + rewardWide) / 2
                 val sTop = y + (lastRow - stripHeight(tagSize)) / 2
                 strip = Button("tag", left, sTop, left + sw, sTop + stripHeight(tagSize), enabled = false)
-                tagBase = sTop + TAG_PAD * u + cap(tagSize)
+                tagBase = sTop + TAG_PAD * u + tagCap(tagSize)
                 rewardX = left + sw + BESIDE_GAP * u + rewardWide / 2
                 rewardBase = y + (lastRow - rewardTall) / 2 + rewardCap
             } else {
                 if (tag != null) {
                     val inset = 0.04f * (card.bottom - card.top)
                     strip = Button("tag", card.left + inset, y, card.right - inset, y + stripHeight(tagSize), enabled = false)
-                    tagBase = y + TAG_PAD * u + cap(tagSize)
+                    tagBase = y + TAG_PAD * u + tagCap(tagSize)
                     y += stripHeight(tagSize) + gap + spare
                 }
                 rewardBase = y + rewardCap
@@ -520,7 +527,11 @@ object GoalsLayout {
             ?: either(floor, false, floor, false, true, floor, floor)
             ?: cutDown(true)?.takeIf { it.nameLines.none { l -> l.endsWith(TextFit.ELLIPSIS) } }
             ?: cutDown(false)
-            ?: attempt(floor, false, floor, false, true, floor, floor, false, true, drop = true)!!
+            // The very last resort: no description; the tag beside the reward, or its lock alone, before a row of its own.
+            ?: (if (tag != null) attempt(floor, false, floor, false, true, floor, floor, true, true, drop = true) else null)
+            ?: (if (tag != null) attempt(floor, false, floor, false, true, floor, floor, true, true, iconOnly = true, drop = true) else null)
+            ?: attempt(floor, false, floor, false, true, floor, floor, false, true, drop = true)
+            ?: attempt(floor, false, floor, false, true, floor, floor, false, true, iconOnly = true, drop = true)!!
     }
 
     /**
