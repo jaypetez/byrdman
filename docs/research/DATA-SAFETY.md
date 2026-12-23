@@ -42,6 +42,9 @@ Families commitment badge. This **overrides the 2026-12-01 answer below** (Diagn
   every `launchBillingFlow` call, sent to the Play Store in the buy-intent bundle and logged in
   field 1.6 of that flow's events. The Play answer above is unchanged: whether this changes it
   is the owner's call.
+- **2026-12-22, #170:** `kotlinx-datetime` 0.8.0 → 0.9.0. Same shape: the `-jvm` POM still depends only on
+  `kotlin-stdlib`, no network, no permissions; the new tz-data artifact (`kotlinx-datetime-zoneinfo`) is not
+  used. The answer stays No.
 
 ## Decision (owner, 2026-12-01, on #118; Data safety answer superseded 2026-12-04)
 
