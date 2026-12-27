@@ -194,4 +194,16 @@ class PixelFontTest {
         assertEquals(0, PixelFont.above(f, "   "))
         assertEquals(0, PixelFont.below(f, ""))
     }
+
+    /** #169: a line as the Goals layouts stack it: never shorter than a capital and a descender, so English lays out as before. */
+    @Test
+    fun aLinesHeightIsAtLeastACapitalAndADescender() {
+        val f = PixelFont.BOLD
+        assertEquals(PixelFont.CAP, PixelFont.lineAbove(f, "Coins collected"))
+        assertEquals(PixelFont.DESCENT, PixelFont.lineBelow(f, "Coins collected"))
+        assertEquals(PixelFont.lineHeight(25f), PixelFont.lineHeight(f, "Coins collected", 25f))
+        assertEquals(PixelFont.CAP, PixelFont.lineAbove(f, ""))
+        assertEquals(12, PixelFont.lineAbove(f, "[ÇÁP"))
+        assertEquals(((12 + 1 + 3 + 1) * 2).toFloat(), PixelFont.lineHeight(f, "[ÇÁP", 25f))
+    }
 }
