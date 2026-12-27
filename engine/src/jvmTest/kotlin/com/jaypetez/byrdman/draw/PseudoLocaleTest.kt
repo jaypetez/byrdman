@@ -122,6 +122,12 @@ class PseudoLocaleTest {
      */
     private fun uncut(name: String) = name.startsWith("grown-up check") || name.startsWith("paywall") || name.startsWith("support")
 
+    /** Fails on a size [knownOnlyAt] lists for [screens] where [misfits] has nothing: it fits now, so it must come off (#171 review). */
+    private fun staleSizes(misfits: Map<Pair<String, String>, Int>, screens: Set<String>) {
+        val stale = screens.flatMap { n -> knownOnlyAt.getValue(n).filter { (misfits[n to it] ?: 0) == 0 }.map { "$n at $it" } }
+        assertTrue(stale.isEmpty(), "these fit en-XA now: take the sizes off knownOnlyAt: $stale")
+    }
+
     /** The problems of a screen [knownOnlyAt] lists, at a size it doesn't list: each must fit there. */
     private fun outsideListedSizes(outside: List<String>) {
         assertTrue(knownMenus.containsAll(knownOnlyAt.keys), "knownOnlyAt lists screens knownMenus doesn't: ${knownOnlyAt.keys - knownMenus}")
@@ -155,6 +161,7 @@ class PseudoLocaleTest {
     fun everyMenuScreenFitsInEnXa() = speaking {
         val found = LinkedHashMap<String, MutableList<String>>()
         val outside = ArrayList<String>()
+        val listed = HashMap<Pair<String, String>, Int>()
         val seen = HashSet<String>()
         for ((w, h) in sizes) for (t in TextSize.entries) for (e in EveryScreen.all(textSize = t)) {
             if (e.name.startsWith("results")) continue
@@ -165,33 +172,40 @@ class PseudoLocaleTest {
             val p = problems(s, uncut(e.name))
             found.getOrPut(e.name) { ArrayList() } += p
             if (knownOnlyAt[e.name]?.contains("${w}x$h") == false) outside += p
+            listed[e.name to "${w}x$h"] = p.size
         }
         assertTrue(seen.size >= 100, "only ${seen.size} screens drew text")
         ratchet(found, knownMenus, found.keys)
         outsideListedSizes(outside)
+        // The grown-up check has more words than the one drawn here: everyGrownUpCheckFitsInEnXa has its sizes.
+        staleSizes(listed, knownOnlyAt.keys.filterNot { it.startsWith("grown-up check") }.toSet())
     }
 
     /**
      * #171 review: every grown-up check (Full Flight, the Supporter Pack, a restore, erasing, the privacy link), each
      * with a few questions (times tables, sums, and the harder set's three-digit sums and sums in words), at every
      * TEXT SIZE on every size [knownOnlyAt] doesn't list for it: no line leaves the screen, overlaps or is cut short.
+     * On a size it lists, at least one of them still doesn't fit.
      */
     @Test
     fun everyGrownUpCheckFitsInEnXa() = speaking {
         val bad = ArrayList<String>()
+        val listed = HashMap<Pair<String, String>, Int>()
         var drawn = 0
         for ((w, h) in sizes) for (t in TextSize.entries) {
             val name = "grown-up check" + if (t == TextSize.NORMAL) "" else " (${t.name.lowercase()})"
-            if (name in knownMenus && knownOnlyAt[name]?.contains("${w}x$h") != false) continue
+            val misfits = name in knownMenus && knownOnlyAt[name]?.contains("${w}x$h") != false
             for (gateFor in ParentGate.For.entries) for (set in ParentGate.Questions.entries) for (seed in 0..3) {
                 val m = EveryScreen.gate(gateFor, t, kotlin.random.Random(seed), set)
                 m.tick(30)
-                bad += problems(shoot("$name $gateFor ${(m.screen as Screen.ParentGate).question.text}", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut = true)
+                val p = problems(shoot("$name $gateFor ${(m.screen as Screen.ParentGate).question.text}", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut = true)
+                if (misfits) listed[name to "${w}x$h"] = (listed[name to "${w}x$h"] ?: 0) + p.size else bad += p
                 drawn++
             }
         }
         assertTrue(drawn > 0, "no grown-up check drawn")
         assertTrue(bad.isEmpty(), "${bad.size} problems on the grown-up check in en-XA:\n" + bad.take(40).joinToString("\n") { "  $it" })
+        staleSizes(listed, knownOnlyAt.keys.filter { it.startsWith("grown-up check") }.toSet())
     }
 
     @Test
