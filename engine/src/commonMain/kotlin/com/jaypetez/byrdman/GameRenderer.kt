@@ -5757,7 +5757,8 @@ class GameRenderer(images: ImageLoader) {
      *
      * When even the floor can't hold them (#169: a longer language on 854 x 480), an event too wide for a row takes
      * two, its name over its dates; and when the panel can't hold every event so, it lists the ones to come from
-     * [day] (an epoch day: the one on, else the next), as many as it holds, and always at least the first.
+     * [day] (an epoch day: the one on, else the next), as many as it holds. The first always fits: at the floor the
+     * heading and an event take two rows each at most, under half the panel at any height.
      */
     private fun layoutCalendar(on: SeasonEvent?, room: Float, tall: Float, u: Float, day: Long) {
         if (calendarRows.isNotEmpty() && on == calendarFor && room == calendarRoom && tall == calendarTall && menuScale == calendarScale && day == calendarDay) return
@@ -5803,8 +5804,6 @@ class GameRenderer(images: ImageLoader) {
                 if (rowsTall(more, size) > tall) break
                 rows = more
             }
-            // Never the heading alone: it gives way to one row, cut short, for the first event.
-            if (rows.size == head.size) rows = listOf(TextFit.cut(lines[0], size, room, measureInked)) + entry(from)
         }
         calendarRows = rows
         calendarSize = size
