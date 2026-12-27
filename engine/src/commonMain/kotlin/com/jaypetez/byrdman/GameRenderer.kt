@@ -2908,23 +2908,26 @@ class GameRenderer(images: ImageLoader) {
             }
         } else if (g.mode == Mode.REMIX) {
             val course = g.course!!
-            outlined(c, remixHud(course.pieces), w - pad, pad + 9f * hud)
+            val top = remixHud(course.pieces)
+            outlined(c, top, w - pad, pad + 9f * hud)
             // "TIME 0:23.4" (RemixRecord.format), written into a reused buffer: it changes every tick (#30).
-            var k = NumberText.write(Text["hud_time"], hudChars, 0)
+            val time = Text["hud_time"]
+            var k = NumberText.write(time, hudChars, 0)
             k = writeRemixTime(g.tick, hudChars, k)
             if (g.assist.any) k = NumberText.write(Text["hud_assisted_time"], hudChars, k)
-            outlined(c, hudChars, k, w - pad, pad + 20f * hud)
+            outlined(c, hudChars, k, w - pad, hudSecondLine(top, pad + 9f * hud, time, pad + 20f * hud))
         } else {
             val best = Text[if (g.mode == Mode.DAILY) "hud_daily_best" else "hud_best"]
             // Written into a reused buffer: the score changes all the time (#30).
-            var k = NumberText.write(Text["hud_score"], hudChars, 0)
+            val score = Text["hud_score"]
+            var k = NumberText.write(score, hudChars, 0)
             k = NumberText.write(g.score.toLong(), hudChars, k)
             outlined(c, hudChars, k, w - pad, pad + 9f * hud)
             k = NumberText.write(best, hudChars, 0)
             k = NumberText.write(" ", hudChars, k)
             k = NumberText.write(g.best.toLong(), hudChars, k)
             if (g.assist.any) k = NumberText.write(Text["hud_assisted_score"], hudChars, k)
-            outlined(c, hudChars, k, w - pad, pad + 20f * hud)
+            outlined(c, hudChars, k, w - pad, hudSecondLine(score, pad + 9f * hud, best, pad + 20f * hud))
         }
         if (demo) outlined(c, Text["hud_demo"], w - pad, pad + if (g.featherTier > 0) 50f * hud else 32f * hud)
 
@@ -3028,6 +3031,17 @@ class GameRenderer(images: ImageLoader) {
         c.drawCircle(cx, cy, r, stroke)
         c.drawLine(cx, cy, cx, cy - 0.7f * r, stroke)
         c.drawLine(cx, cy, cx + 0.55f * r, cy, stroke)
+    }
+
+    /**
+     * The baseline of the HUD's second line on the right (BEST, a remix's TIME): [want], or lower when the letters
+     * need it (#169: a cedilla in [upper], on baseline [upperY], over an accented capital in [lower]). English
+     * letters never do, so it is as it was. Measured in place: the frame allocates nothing (#30).
+     */
+    private fun hudSecondLine(upper: String, upperY: Float, lower: String, want: Float): Float {
+        val face = PixelFont.faceOf(text)
+        val room = PixelFont.below(face, upper) + 1 + PixelFont.above(face, lower) + 1
+        return maxOf(want, floor(upperY + 0.5f) + room * PixelFont.scaleOf(text.textSize))
     }
 
     /** The HUD's text written in place (a score, a remix time): reused every frame (#30). */
@@ -4536,8 +4550,8 @@ class GameRenderer(images: ImageLoader) {
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
         text.color = Color.WHITE
-        text.textSize = 7 * u
-        outlined(c, Text["licences_title"], w / 2, 13 * u)
+        // Clear of BACK's label (#169: a longer language's title ran into it); shrunk only when it doesn't fit there.
+        fitText(c, Text["licences_title"], w / 2, 13 * u, titleRoomClearOfBack(menu, w, u), 7 * u, rimmed = true, scaled = false)
         val pages = menu.licencePages
         val page = pages.getOrNull(s.page).orEmpty()
         fill.color = Color.argb(215, 24, 20, 37)

@@ -4,6 +4,7 @@ import com.jaypetez.byrdman.GameRenderer
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Input
 import com.jaypetez.byrdman.core.Phase
+import com.jaypetez.byrdman.core.Remix
 import com.jaypetez.byrdman.text.AndroidStrings
 import com.jaypetez.byrdman.text.PseudoLocale
 import com.jaypetez.byrdman.text.Text
@@ -100,11 +101,7 @@ class PseudoLocaleTest {
      */
     private val knownMenus = setOf(
         "grown-up check", "grown-up check (large)", "grown-up check (largest)",
-        "licences", "licences (large)", "licences (largest)",
-        "licences page 2", "licences page 2 (large)", "licences page 2 (largest)",
         "paywall", "paywall (large)", "paywall (largest)",
-        "practice start", "practice start (large)", "practice start (largest)",
-        "remix menu", "remix menu (large)", "remix menu (largest)",
         "support", "support (large)", "support (largest)",
     )
 
@@ -135,7 +132,7 @@ class PseudoLocaleTest {
     }
 
     /** The run's views that don't fit en-XA yet, as [knownMenus]. */
-    private val knownRuns = setOf("endless over")
+    private val knownRuns = emptySet<String>()
 
     /** Fails on a screen in [problems] that [known] doesn't list, and on one [known] lists that fits now. */
     private fun ratchet(problems: Map<String, List<String>>, known: Set<String>, all: Set<String>) {
@@ -204,6 +201,8 @@ class PseudoLocaleTest {
                 "stage start" to Game.stage("1-1"),
                 "stage" to Game.stage("1-1").also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
                 "endless over" to leftAlone(Game.endless(7L), Phase.GAME_OVER),
+                "daily" to Game.daily(7L).also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
+                "remix" to Game.remix(Remix.Course.of(5L, 5, listOf(1, 2))).also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
                 "iron over" to leftAlone(Game.stage("1-1", iron = true), Phase.GAME_OVER),
                 "zen fall" to leftAlone(Game.zen(7L), Phase.RESPAWNING),
             )
