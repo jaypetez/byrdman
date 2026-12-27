@@ -5,20 +5,29 @@ import UIKit
 /// under them and a child's tap close the window. UIKit doesn't report the rectangle itself; it reports a
 /// safe area adapted round it, either beside it (`.horizontal`) or below it (`.vertical`). The rectangle is
 /// what those two leave out of the plain safe area. The game keeps its buttons clear of it.
+///
+/// UIKit also adapts both areas round the screen's own rounded corners, on every device: a full-screen
+/// iPhone's `.vertical` top is 18 pt with nothing at the sides (CI, iOS 26 simulators), a full-screen iPad's
+/// is 9.5 pt with 9.5 pt at BOTH sides. The controls sit over one corner only, so they are what one side
+/// steps in by more than the other.
 enum WindowControlsArea {
+    /// How much more one side must step in than the other to be the controls (three buttons in a row, far
+    /// wider than this) and not two corners of slightly different radius.
+    static let minExtraWidth: CGFloat = 20
+
     /// The controls' rectangle in a view of `size` points, from its plain safe insets and the insets of its
     /// safe area adapted beside them and below them; `.zero` when there are none (an iPhone, a full-screen
-    /// iPad, or any window without them, where all three are the same).
+    /// iPad, or any window without them, where only the rounded corners are stepped round).
     static func rect(size: CGSize, plain: UIEdgeInsets, beside: UIEdgeInsets, below: UIEdgeInsets) -> CGRect {
         let bottom = below.top
-        // Half a point of slack: insets in fractions of a point are not a window's controls.
-        guard bottom > plain.top + 0.5, size.width > 0 else { return .zero }
-        if beside.left > plain.left + 0.5 { return CGRect(x: 0, y: 0, width: beside.left, height: bottom) }
-        if beside.right > plain.right + 0.5 {
+        guard bottom > plain.top, size.width > 0 else { return .zero }
+        let left = beside.left - plain.left
+        let right = beside.right - plain.right
+        if left - right >= minExtraWidth { return CGRect(x: 0, y: 0, width: beside.left, height: bottom) }
+        if right - left >= minExtraWidth {
             return CGRect(x: size.width - beside.right, y: 0, width: beside.right, height: bottom)
         }
-        // Below them, but not which side they're on: the whole top, to be safe.
-        return CGRect(x: 0, y: 0, width: size.width, height: bottom)
+        return .zero
     }
 
     /// The controls' rectangle in `view`, in its points (the app builds for iOS 26, so the API is always there).

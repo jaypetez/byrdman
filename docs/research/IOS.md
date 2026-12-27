@@ -344,7 +344,10 @@ layout tests at 1280x800, 2560x1600 and 2208x1840, the title narrowed on near-sq
   `.vertical` (below them), on `UIView.LayoutRegion`. The shell takes the corner those two leave out
   of `safeAreaInsets` (`WindowControlsArea.swift`) and the engine lowers the menus' and the HUD's safe
   top below it while it reaches into the game's band (`WindowControls.kt`), as UIKit itself does for
-  apps not built for iPadOS 26 (WWDC25 session 208). **Decision (owner):** fix it without a device,
+  apps not built for iPadOS 26 (WWDC25 session 208). UIKit steps round the screen's rounded corners the
+  same way: CI's full-screen simulators report 18 pt below with nothing at the sides (iPhone) and
+  9.5 pt below and at both sides (iPads). So only a corner that steps in at least 20 pt further than the
+  other side counts as controls. **Decision (owner):** fix it without a device,
   tested with stand-in insets (CI's simulators run full screen); #157 stays open for a check on a
   real iPad in Windowed Apps mode.
 - **One universal app.** Full Flight bought on iPhone unlocks iPad and back (StoreKit

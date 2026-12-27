@@ -29,10 +29,27 @@ final class WindowControlsTests: XCTestCase {
                        CGRect(x: 640 - 86, y: 0, width: 86, height: 38))
     }
 
-    func testControlsOnNeitherSideKeepTheWholeTop() {
+    /// The insets CI's full-screen simulators report (iOS 26): UIKit steps round the screen's rounded corners
+    /// too. Read as controls, they would push every menu down on every device.
+    func testAScreensRoundedCornersAreNotControls() {
+        let phone = UIEdgeInsets(top: 0, left: 62, bottom: 20, right: 62)
+        XCTAssertEqual(WindowControlsArea.rect(size: CGSize(width: 874, height: 402), plain: phone, beside: phone,
+                                               below: UIEdgeInsets(top: 18, left: 62, bottom: 20, right: 62)), .zero)
+        let pad = UIEdgeInsets(top: 0, left: 0, bottom: 20, right: 0)
+        XCTAssertEqual(WindowControlsArea.rect(size: CGSize(width: 834, height: 1210), plain: pad,
+                                               beside: UIEdgeInsets(top: 0, left: 9.5, bottom: 20, right: 9.5),
+                                               below: UIEdgeInsets(top: 9.5, left: 0, bottom: 20, right: 0)), .zero)
+    }
+
+    /// Controls in a window whose other corners are rounded: the side that steps in further has them.
+    func testControlsBesideARoundedCornerAreStillFound() {
         let below = UIEdgeInsets(top: 38, left: 0, bottom: 0, right: 0)
-        XCTAssertEqual(WindowControlsArea.rect(size: size, plain: .zero, beside: .zero, below: below),
-                       CGRect(x: 0, y: 0, width: 640, height: 38))
+        XCTAssertEqual(WindowControlsArea.rect(size: size, plain: .zero,
+                                               beside: UIEdgeInsets(top: 0, left: 86, bottom: 0, right: 9.5), below: below),
+                       CGRect(x: 0, y: 0, width: 86, height: 38))
+        XCTAssertEqual(WindowControlsArea.rect(size: size, plain: .zero,
+                                               beside: UIEdgeInsets(top: 0, left: 9.5, bottom: 0, right: 86), below: below),
+                       CGRect(x: 640 - 86, y: 0, width: 86, height: 38))
     }
 
     /// The app's own game in its real window, through the real UIKit reads (`edgeInsets(for:)`) and the frame's
