@@ -19,7 +19,7 @@ source wins and the file gets fixed.
 | `coppa.md` | COPPA and the 2025 Rule amendments; mixed-audience vs child-directed; internal-operations exception; FTC in-app purchase and dark-pattern cases | 2026-11-28 | 90 | medium |
 | `google-play.md` | Target audience and content; Families policy; Families Self-Certified Ads SDKs (n/a); Teacher Approved; Data safety form; Play Billing and payments; IARC rating; closed-testing rule; Play App Signing; Age Signals API | 2026-11-28 | 60 | high |
 | `uk-eu-children.md` | UK Age Appropriate Design Code (Children's code); DUAA 2025; ICO mobile-games review; GDPR Art 8 age of digital consent (GDPR-K); EU DSA minors | 2026-11-28 | 90 | medium |
-| `iap-parental-gate.md` | What a parental gate must do; IAP copy and pressure rules; refunds; coins vs money; what Byrdman's grown-up check must satisfy; UK advertising (CAP/ASA) and consumer law (DMCC Act s.227) on in-game purchases | 2026-11-28 (UK blocks: 2026-12-27) | 90 | medium |
+| `iap-parental-gate.md` | What a parental gate must do; IAP copy and pressure rules; refunds; coins vs money; what Byrdman's grown-up check must satisfy; UK advertising (CAP/ASA) and consumer law (DMCC Act ss.227, 230) on in-game purchases | 2026-11-28 (UK blocks: 2026-12-27) | 90 | medium |
 
 ## Format every topic file follows
 

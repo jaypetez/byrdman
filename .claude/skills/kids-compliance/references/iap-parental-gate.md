@@ -7,9 +7,10 @@ sources:
   - https://support.google.com/googleplay/android-developer/answer/9893335?hl=en — Families policy: no manipulative tactics for IAP; coins vs money (read 2026-11-28) [primary]
   - https://developer.apple.com/app-store/review/guidelines/ — Apple Kids Category 1.3 parental gates (not re-read 2026-11-28; Apple-only, used as a benchmark) [primary, benchmark]
   - coppa.md "Enforcement themes" — FTC in-app purchase cases [VERIFY there]
-  - https://www.asa.org.uk/static/4028c436-5861-4035-8d98c148d3c66b7e/Guidance-on-advertising-in-game-purchases.pdf — CAP/BCAP, Guidance on advertising in-game purchases (undated PDF, 13 pp; read 2026-12-27) [primary]
+  - https://www.asa.org.uk/static/4028c436-5861-4035-8d98c148d3c66b7e/Guidance-on-advertising-in-game-purchases.pdf — CAP/BCAP, Guidance on advertising in-game purchases (no date shown, PDF created 2021-09-16; 12 pp; read 2026-12-27) [primary]
   - https://www.asa.org.uk/type/non_broadcast/code_section/05.html — CAP Code section 5, Children (read 2026-12-27) [primary]
-  - https://www.legislation.gov.uk/ukpga/2024/13/section/227 — DMCC Act 2024 s.227, misleading omissions (read 2026-12-27) [primary]
+  - https://www.legislation.gov.uk/ukpga/2024/13/section/227 — DMCC Act 2024 s.227, misleading omissions; also /section/225, /section/230 (invitations to purchase) and /schedule/20 para 30 (read 2026-12-27) [primary]
+  - https://www.gov.uk/government/publications/unfair-commercial-practices-cma207/unfair-commercial-practices — CMA207, Unfair commercial practices (updated 2025-11-18; examples seen through a page summary, 2026-12-27) [primary]
   - https://www.gov.uk/government/publications/principles-for-online-and-app-based-games — OFT/CMA, Principles for online and app-based games, OFT1519 (January 2014; page and PDF read 2026-12-27) [primary, pre-DMCC]
 ---
 
@@ -54,49 +55,69 @@ and up plus the ending; #130, #131). The **Supporter Pack** ($2.99) is off sale 
   paywall. [ ] Supporter Pack copy says "looks only: it doesn't change the game".
 
 ### UK advertising: CAP/ASA on in-game purchases
-- **Requirement** (these blocks were verified 2026-12-27, not on the file's `last_verified` date):
+- **Requirement** (this block and the next were verified 2026-12-27, not on the file's `last_verified` date):
   - **Scope:** in-game inducements and purchase mechanics are marketing communications "where they
-    relate to transactional decisions involving real money". A shop using a currency that "can be
-    earned in the game" is out of scope, even if it can also be topped up (guidance, pp. 5–6).
-  - **Price** is material information: "the price of the advertised product, including taxes"
-    (CAP Code 3.3, 3.4.3, as the guidance quotes them).
+    relate to transactional decisions involving real money". So are app store listings (the
+    guidance's table, p. 6). A shop using a currency that "can be earned in the game" is very
+    unlikely to be in scope; remit is case by case (pp. 5–6).
+  - **Price:** where marketing quotes a price, material information includes "the price of the
+    advertised product, including taxes" (CAP Code 3.4.3, as the guidance quotes it). It doesn't make
+    a screen that quotes none (the ASK A GROWN-UP doors) show one. Advertising for a game makes clear
+    that it contains in-game purchasing (p. 10).
   - **Children** (the Code: under 16). Marketing "must not include a direct appeal to children to buy
     an advertised product or persuade their parents or other adults to buy an advertised product for
-    them" (5.4.2, which reflects a banned practice in DMCC Act 2024 Sch 20). "Adult permission must be
-    obtained before children are committed to buying complex or costly products" (5.2.4). It must be
-    "easy for children to judge the size, characteristics and performance" of the product (5.2.3).
+    them" (5.4.2; the same practice is banned outright by DMCC Act 2024 Sch 20 para 30). One with "a direct
+    appeal to buy a product via a direct-response mechanism must not be directly targeted at children"
+    (5.5; a BUY button may be such a mechanism). "[A]dult permission must be obtained before children
+    are committed to buying complex or costly products" (5.2.4), and it must be easy for children to
+    judge the product's "size, characteristics and performance" (5.2.3).
   - **Pressure:** for offers within gameplay, avoid mechanics that put undue pressure on players,
     such as short countdown timers, "implications that a purchase will lead to success", complex
-    offers and significant sums (guidance, p. 9).
+    offers and significant sums (p. 9).
 - **Citation:** the CAP/BCAP guidance and CAP Code section 5, above. The guidance interprets the
   Codes; it does not bind the ASA Council.
-- **Applies?** Yes, in the UK: the Full Flight panel (and the dormant Supporter Pack screen) sells
-  for real money. The coin shop doesn't: coins are earn-only.
+- **Applies?** In the UK, yes, to the Full Flight panel (and the dormant Supporter Pack screen) and to
+  the store listing. The child-facing glimpse and the ASK A GROWN-UP doors may be in scope (counsel,
+  below). The coin shop very probably isn't: coins are earn-only.
 - **Check:** [ ] The panel shows the store's local price, or says real money when offline. [ ] No
-  "buy", "get it now" or "ask your parents to buy" aimed at a child, on any screen before the
-  grown-up check (`NoPriceBeforeGateTest`) or on the panel. [ ] No timer, no offer in a run, no hint
-  that paying helps you win.
+  words that urge a child to buy, or to ask a parent to buy, on any screen. The panel's BUY FOR button,
+  behind the grown-up check, is the payment control, and the coin shop's BUY spends coins: neither is
+  one (`NoPriceBeforeGateTest` covers the screens before the check). [ ] No timer, no offer in a run,
+  no hint that paying helps you win. [ ] The store listing says the game has an in-app purchase.
 - **Open question [ask-counsel, #8]:** next to a price on a screen that opens only after the check, is
-  "Ask a grown-up first" (`full_flight_ask`, `support_cost`) a permission message (5.2.4) or an
-  exhortation (5.4.2)? The 2026-12-17 review read it as permission, low exposure. Fallback wording:
-  "Only a grown-up can buy this". The same question about the ASK A GROWN-UP door labels is in
-  `docs/research/COPY.md` (#32).
+  "Ask a grown-up first" (`full_flight_ask`, `support_cost`) a permission message (5.2.4) or a direct
+  appeal (5.4.2, 5.5, Sch 20 para 30)? The 2026-12-17 review read it as permission, low exposure.
+  Fallback wording: "Only a grown-up can buy this". The same question about the ASK A GROWN-UP door
+  labels is in `docs/research/COPY.md` (#32).
 
 ### UK consumer law: material information at the point of purchase
-- **Requirement:** a commercial practice must not omit material information, "information that the
-  average consumer needs to take an informed transactional decision". Omitting includes giving it "in
-  a way that is unclear or untimely", or so that the consumer "is unlikely to see it". Limits of space
-  or time in the medium, and steps taken to make up for them, are weighed.
-- **Citation:** DMCC Act 2024 s.227(1)–(4), in force 6 April 2025 (S.I. 2025/272). Also OFT1519
-  (2014), Principle 2 (material information "clearly, accurately and prominently up-front", before the
-  consumer plays, downloads or agrees to buy), Principle 7 (no direct exhortations to children) and
-  Principle 8 (no payment without the account holder's "express, informed consent"). The CMA keeps
-  OFT1519 up unamended from before the DMCC Act; where it conflicts with CMA7, CMA7 prevails.
-- **Applies?** Yes, in the UK.
+- **Requirement:**
+  - **Invitation to purchase (s.230), the stricter rule for the panel.** Information that gives a
+    product's characteristics and price and lets the consumer decide to buy is an "invitation to
+    purchase" (s.230(10)). It must give, unless already apparent from the context: the main
+    characteristics; the total price; the trader's identity, business address and any business email;
+    and any right of withdrawal or cancellation (s.230(2)(a), (b), (d), (e), (h); the rest of the list
+    is for delivery, agents and other enactments). Leaving one out is unfair without having to show it
+    changed anyone's decision (s.225(4)(b)).
+  - **Any other practice (s.227).** It must not omit material information, "information that the average
+    consumer needs to take an informed transactional decision", where that is likely to change the
+    decision (s.225(4)(a)). Omitting includes giving it "in a way that is unclear or untimely", or so
+    that the consumer "is unlikely to see it".
+  - Both weigh limits of space or time, and what the trader did to give the information another way
+    (ss.227(3), 230(8)).
+- **Citation:** DMCC Act 2024 ss.225, 227 and 230; s.227 in force 6 April 2025 (S.I. 2025/272). Current
+  guidance: CMA207. Older and secondary: OFT1519 (2014), Principle 2 (material information "clearly,
+  accurately and prominently up-front"), Principle 7 (no direct exhortations to children) and Principle
+  8 (no payment without the account holder's "express, informed consent"). The CMA keeps OFT1519 up
+  unamended from before the DMCC Act; where it conflicts with CMA7, CMA7 prevails.
+- **Applies?** Yes, in the UK: s.230 to the panel, s.227 to the listing and everything else.
 - **Check:** [ ] Before BUY, the panel says what is bought, what stays free, and that the worlds still
   open in order (`FullFlightRules.WHAT_LINE`, `freeLine()`, `ORDER_LINE`), readable at every TEXT
-  SIZE and supported screen (short screens: #161). [ ] The store listing says the same
-  (`store/listing.md`). [ ] No translation ships while a purchase screen doesn't fit (#177).
+  SIZE and supported screen (short screens: #161). [ ] Each s.230(2) item is on the panel, on the
+  store's sheet or listing, or apparent from the context. [ ] The store listing says what is bought and
+  what is free (`store/listing.md`). [ ] No translation ships while a purchase screen doesn't fit (#177).
+- **Open question [ask-counsel, #8]:** do the store's listing and purchase sheet give the trader identity,
+  address and cancellation information that s.230(2) asks for, given s.230(8)?
 
 ### Refunds and restore
 - **Check:** [ ] A refunded Full Flight or Supporter Pack is cleared after three (`MISSES_TO_CLEAR`)
@@ -111,11 +132,10 @@ and up plus the ending; #130, #131). The **Supporter Pack** ($2.99) is off sale 
 |---|---|
 | Any Play policy text specific to parental gates or kids IAP | 2027-01-31 |
 | EU Digital Fairness Act on in-game currencies and minors | 2027-03-31 |
-| UK: CAP in-game purchases guidance and CAP Code section 5; DMCC Act s.227 and Sch 20; whether the CMA replaces OFT1519; CMA7 (not read) | 2027-06-30 |
+| UK: CAP in-game purchases guidance and CAP Code section 5; DMCC Act ss.227 and 230 (S.I. 2026/1275 amends s.230, not yet in the text read) and Sch 20; CMA207; whether the CMA replaces OFT1519 | 2027-06-30 |
 
 ## Unverified / low confidence
 
 - FTC case details (see `coppa.md`).
-- CAP Code 3.3 and 3.4.3 were read as quoted in the CAP guidance, not in the Code's section 3. DMCC Act
-  Sch 20 was not read; the note under CAP rule 5.4.2 cites it.
-- Apple's guideline wording was not re-read this run; it is a benchmark, not a rule for Play.
+- CAP Code 3.4.3 was read as quoted in the CAP guidance, not in the Code's section 3. CMA207's examples
+  were seen through a page summary, and CMA7 was not read.
