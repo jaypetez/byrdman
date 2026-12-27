@@ -13,6 +13,7 @@ import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.TextFit
 import com.jaypetez.byrdman.ui.TextSize
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -209,6 +210,59 @@ class PseudoLocaleTest {
             for ((name, g) in runs) found.getOrPut(name) { ArrayList() } += problems(shoot(name, TextSize.NORMAL, w, h) { r, c -> r.draw(c, g, demo = false) })
         }
         ratchet(found, knownRuns, found.keys)
+    }
+
+    /**
+     * The languages other than English a build would ship, by where each is found: Android's `res/values-<language>`
+     * ([dirs], every resource folder's name), a language in the iOS String Catalog ([catalog]) or an `.lproj`
+     * folder ([dirs] too), and a [Strings] table in the engine's own code ([sources]) besides English and en-XA.
+     */
+    private fun translations(dirs: List<String>, catalog: String, sources: List<String>): List<String> {
+        val android = Regex("""values-(b\+.+|[a-z]{2,3}(-r[A-Z]{2})?(-.+)?)""")
+        // Not a language: the screen, mode and platform qualifiers two or three letters long.
+        val other = Regex("""values-(car|sw\d.*|night.*|v\d.*)""")
+        val folders = dirs.filter { (android.matches(it) && !other.matches(it) && !it.startsWith("values-en")) || (it.endsWith(".lproj") && it != "en.lproj" && it != "Base.lproj") }
+        // In the catalog a language is a key whose value holds its "stringUnit" or its plural "variations"; the plural
+        // forms inside those ("one", "two", "few"; the rest are longer) look the same and aren't languages.
+        val apple = Regex(""""([A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)"\s*:\s*\{\s*"(?:stringUnit|variations)"""").findAll(catalog)
+            .map { it.groupValues[1] }.filter { it !in setOf("en", "one", "two", "few") }.distinct().map { "Localizable.xcstrings: $it" }.toList()
+        val tables = sources.flatMap { t -> Regex("""\b(?:object|class)\s+(\w+)[^{\n]*:\s*Strings\b""").findAll(t).map { it.groupValues[1] } }
+            .filter { it != "English" && it != "PseudoLocale" }
+        return folders + apple + tables
+    }
+
+    /**
+     * #177: no translation ships while a purchase screen (the paywall, Support, the grown-up check) is on
+     * [knownMenus] at any size: on a small phone its price, what it buys or its fine print would overlap or be cut.
+     */
+    @Test
+    fun noTranslationShipsWhileAPurchaseScreenDoesNotFit() {
+        val root = listOf(File(".."), File(".")).first { File(it, "androidApp/src").isDirectory }
+        val dirs = listOf("androidApp/src", "iosApp/Byrdman").flatMap { d -> File(root, d).walkTopDown().filter { it.isDirectory }.map { it.name } }
+        assertTrue("values" in dirs, "found Android's resources")
+        val catalog = File(root, "iosApp/Byrdman/Localizable.xcstrings").readText()
+        assertTrue(catalog.contains("\"en\""), "found the iOS String Catalog's English")
+        val sources = File(root, "engine/src/commonMain").walkTopDown().filter { it.extension == "kt" }.map { it.readText() }.toList()
+        assertTrue(sources.any { it.contains("object English : Strings") }, "found the engine's tables")
+        val shipped = translations(dirs, catalog, sources)
+        val crowded = knownMenus.filter(::uncut)
+        assertTrue(
+            shipped.isEmpty() || crowded.isEmpty(),
+            "A language other than English is being added ($shipped) while purchase screens don't fit a longer language: $crowded.\n" +
+                "Make them fit first, or decide what they do on small screens: https://github.com/jaypetez/byrdman/issues/177",
+        )
+    }
+
+    @Test
+    fun aTranslationIsFoundWhereverItIsAdded() {
+        val english = """{ "strings" : { "a" : { "localizations" : { "en" : { "stringUnit" : { "value" : "A" } } } } } }"""
+        val tables = listOf("object English : Strings {", "object PseudoLocale : Strings {", "private var linesFor: Strings? = null")
+        val res = listOf("values", "values-v31", "values-night", "values-sw600dp", "values-land", "values-en-rGB", "en.lproj", "Base.lproj")
+        assertEquals(emptyList(), translations(res, english, tables))
+        for (d in listOf("values-fr", "values-pt-rBR", "values-fil", "values-b+sr+Latn", "fr.lproj", "zh-Hans.lproj")) assertEquals(listOf(d), translations(res + d, english, tables))
+        assertEquals(listOf("Localizable.xcstrings: de"), translations(res, english.replace("\"en\" :", "\"de\" : { \"stringUnit\" : { } }, \"en\" :"), tables))
+        assertEquals(listOf("Localizable.xcstrings: pt-BR"), translations(res, english.replace("\"en\" :", "\"pt-BR\" : { \"variations\" : { } }, \"en\" :"), tables))
+        assertEquals(listOf("French"), translations(res, english, tables + "object French : Strings {"))
     }
 
     @Test
