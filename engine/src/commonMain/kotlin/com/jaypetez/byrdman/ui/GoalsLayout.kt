@@ -335,12 +335,13 @@ object GoalsLayout {
     /**
      * A badge card's lines as drawn (#31), on a card whose top left is (0, 0): the name's [nameLines] (one,
      * or two when it is too wide), the description's [lines], the tag strip [tag] with its words' baseline
-     * (null: no tag), and the reward line [reward] centred on [rewardX]. Each group's first baseline; each next
-     * line one [pitch] of its size below. [nameBold] and [bold]: the Bold face, else the narrower Regular.
+     * (null: no tag), and the reward line [reward] centred on [rewardX]. Each group's first baseline, and each
+     * line's distance below it ([nameDrops], [drops]): one [pitch] of its size a line, or more where accents
+     * reach higher (#169). [nameBold] and [bold]: the Bold face, else the narrower Regular.
      */
     class BadgeCard(
-        val nameLines: List<String>, val nameSize: Float, val nameBold: Boolean, val nameBaseline: Float,
-        val lines: List<String>, val size: Float, val bold: Boolean, val baseline: Float,
+        val nameLines: List<String>, val nameSize: Float, val nameBold: Boolean, val nameBaseline: Float, val nameDrops: List<Float>,
+        val lines: List<String>, val size: Float, val bold: Boolean, val baseline: Float, val drops: List<Float>,
         val tag: Button?, val tagSize: Float, val tagBaseline: Float,
         val rewardSize: Float, val rewardBaseline: Float, val rewardX: Float,
         /** The reward line's text, as asked for: kept here so the renderer formats it once per layout, not per frame. */
@@ -377,6 +378,8 @@ object GoalsLayout {
      * (joined by [Words.NO_BREAK]) may break; and last, the description keeps the lines there is room
      * for, the last cut short with an ellipsis; and when not even one line fits (#76: a locked badge with a
      * two-line name at 854 x 480), the tag strip beside the reward holds its lock alone ([BadgeCard.tagWords]).
+     * Each line is as tall as its own ink ([PixelFont.lineHeight] of the line): an English line a capital and a
+     * descender, a line with accented capitals taller (#169), so a translation's lines stack clear of each other too.
      */
     fun badgeCard(card: Button, u: Float, scale: Float, name: String, text: String, tag: String?, reward: String, bold: TextMeasure, light: TextMeasure): BadgeCard {
         val slots = badgeSlots(card)
@@ -393,11 +396,33 @@ object GoalsLayout {
 
         fun lines(s: String, size: Float, m: TextMeasure, most: Int): List<String> = wrap(s, room, most) { m(it, size) }
         fun fits(ls: List<String>, size: Float, m: TextMeasure) = ls.all { m(it, size) <= room }
-        fun height(n: Int, size: Float) = n * PixelFont.lineHeight(size) + (n - 1) * PixelFont.scaleOf(size)
-        fun stripHeight(size: Float) = PixelFont.lineHeight(size) + 2 * TAG_PAD * u
+        fun face(b: Boolean) = if (b) PixelFont.BOLD else PixelFont.REGULAR
+        // Lines stacked a font pixel apart, each as tall as its ink: n lines of English are n line heights.
+        fun height(ls: List<String>, size: Float, b: Boolean): Float {
+            if (ls.isEmpty()) return 0f
+            var sum = (ls.size - 1) * PixelFont.scaleOf(size).toFloat()
+            for (l in ls) sum += PixelFont.lineHeight(face(b), l, size)
+            return sum
+        }
+        // The first line's ink (the rim included) above its baseline: a capital's for English.
+        fun rise(ls: List<String>, size: Float, b: Boolean) =
+            ((PixelFont.lineAbove(face(b), ls.firstOrNull() ?: "") + 1) * PixelFont.scaleOf(size)).toFloat()
+        // Each line's distance below the first's baseline: one [pitch] a line for English, more where accents reach higher.
+        fun drops(ls: List<String>, size: Float, b: Boolean): List<Float> {
+            val s = PixelFont.scaleOf(size)
+            val out = ArrayList<Float>(ls.size)
+            var d = 0
+            for (i in ls.indices) {
+                if (i > 0) d += (PixelFont.lineBelow(face(b), ls[i - 1]) + 1 + 1 + PixelFont.lineAbove(face(b), ls[i]) + 1) * s
+                out += d.toFloat()
+            }
+            return out
+        }
+        // The strip as tall as its words' ink (a capital's for English; more for an accented tag, #169).
+        fun stripHeight(size: Float) = PixelFont.lineHeight(PixelFont.BOLD, tag ?: "", size) + 2 * TAG_PAD * u
         fun stripWidth(size: Float, iconOnly: Boolean = false) =
             if (iconOnly) TAG_LOCK * stripHeight(size) + 2 * TAG_SIDE * u else TAG_LOCK * stripHeight(size) + TAG_LOCK_GAP * u + bold(tag ?: "", size) + 2 * TAG_SIDE * u
-        fun cap(size: Float) = ((PixelFont.CAP + 1) * PixelFont.scaleOf(size)).toFloat()
+        fun tagCap(size: Float) = ((PixelFont.lineAbove(PixelFont.BOLD, tag ?: "") + 1) * PixelFont.scaleOf(size)).toFloat()
 
         // One try: null when a line is too wide or the stack too tall ([cut]: the description is cut to fit instead).
         fun attempt(nameSize: Float, nameBold: Boolean, size: Float, descBold: Boolean, breakNames: Boolean, tagSize: Float, rewardSize: Float, besideReward: Boolean, cut: Boolean, iconOnly: Boolean = false, drop: Boolean = false): BadgeCard? {
@@ -409,41 +434,52 @@ object GoalsLayout {
                 names = names.map { TextFit.cut(it, nameSize, room, nm) }
             }
             val rewardWide = bold(reward, rewardSize)
+            // The reward's ink above its baseline, the rim included: a capital's for English.
+            val rewardCap = ((PixelFont.lineAbove(PixelFont.BOLD, reward) + 1) * PixelFont.scaleOf(rewardSize)).toFloat()
             // The tag beside the reward: the two side by side, centred.
             if (tag != null && besideReward && stripWidth(tagSize, iconOnly) + BESIDE_GAP * u + rewardWide > room) return null
+            // A strip across the card whose words don't fit it (#169: a longer language) holds its lock alone instead.
+            if (tag != null && !besideReward && !iconOnly) {
+                val inset = 0.04f * (card.bottom - card.top)
+                val words = card.right - card.left - 2 * inset - TAG_LOCK * stripHeight(tagSize) - TAG_LOCK_GAP * u - 2 * TAG_SIDE * u
+                if (bold(tag, tagSize) > words + 0.5f) return null
+            }
             val tagRow = if (tag == null || besideReward) 0f else stripHeight(tagSize)
-            val lastRow = if (tag != null && besideReward) maxOf(stripHeight(tagSize), PixelFont.lineHeight(rewardSize)) else PixelFont.lineHeight(rewardSize)
-            val fixed = height(names.size, nameSize) + tagRow + lastRow
+            val rewardTall = PixelFont.lineHeight(PixelFont.BOLD, reward, rewardSize)
+            val lastRow = if (tag != null && besideReward) maxOf(stripHeight(tagSize), rewardTall) else rewardTall
+            val fixed = height(names, nameSize, nameBold) + tagRow + lastRow
             var groups = if (tag != null && !besideReward) 4 else 3
             // Each gap between groups at least a font pixel of the biggest size.
             val gap = PixelFont.scaleOf(maxOf(nameSize, size, rewardSize, tagSize)).toFloat()
             val words = if (breakNames) text.replace(Words.NO_BREAK, ' ') else text
             var desc = lines(words, size, dm, 8)
             if (cut) {
-                var n = desc.size
-                while (n > 1 && fixed + (groups - 1) * gap + height(n, size) > avail) n--
-                if (n < desc.size) {
-                    val kept = lines(words, size, dm, n)
-                    desc = kept.take(n - 1) + TextFit.cut(kept[n - 1], size, room, dm)
+                // The description's first [n] lines, the last cut short when there is more.
+                fun kept(n: Int): List<String> {
+                    if (n >= desc.size) return desc.map { TextFit.cut(it, size, room, dm) }
+                    val k = lines(words, size, dm, n)
+                    return (k.take(n - 1) + TextFit.cut(k[n - 1], size, room, dm)).map { TextFit.cut(it, size, room, dm) }
                 }
-                desc = desc.map { TextFit.cut(it, size, room, dm) }
+                var n = desc.size
+                while (n > 1 && fixed + (groups - 1) * gap + height(kept(n), size, descBold) > avail) n--
+                desc = kept(n)
                 // #76: not even one line fits: another layout is tried (the tag's lock alone beside the reward). Only
                 // the very last resort, [drop], lets the description go (no badge needs it: `TextLayoutTest`).
-                if (fixed + (groups - 1) * gap + height(1, size) > avail) {
+                if (fixed + (groups - 1) * gap + height(desc.take(1), size, descBold) > avail) {
                     if (!drop) return null
                     desc = emptyList()
                     groups--
                 }
             } else if (!fits(desc, size, dm)) return null
-            val used = fixed + (groups - 1) * gap + if (desc.isEmpty()) 0f else height(desc.size, size)
+            val used = fixed + (groups - 1) * gap + if (desc.isEmpty()) 0f else height(desc, size, descBold)
             if (used > avail && !cut) return null
             // What room is left, shared out evenly above, between and below the groups.
             val spare = maxOf(0f, avail - used) / (groups + 1)
             var y = top + spare
-            val nameBase = y + cap(nameSize)
-            y += height(names.size, nameSize) + gap + spare
-            val descBase = y + cap(size)
-            if (desc.isNotEmpty()) y += height(desc.size, size) + gap + spare
+            val nameBase = y + rise(names, nameSize, nameBold)
+            y += height(names, nameSize, nameBold) + gap + spare
+            val descBase = y + rise(desc, size, descBold)
+            if (desc.isNotEmpty()) y += height(desc, size, descBold) + gap + spare
             var strip: Button? = null
             var tagBase = 0f
             var rewardX = cx
@@ -453,19 +489,19 @@ object GoalsLayout {
                 val left = cx - (sw + BESIDE_GAP * u + rewardWide) / 2
                 val sTop = y + (lastRow - stripHeight(tagSize)) / 2
                 strip = Button("tag", left, sTop, left + sw, sTop + stripHeight(tagSize), enabled = false)
-                tagBase = sTop + TAG_PAD * u + cap(tagSize)
+                tagBase = sTop + TAG_PAD * u + tagCap(tagSize)
                 rewardX = left + sw + BESIDE_GAP * u + rewardWide / 2
-                rewardBase = y + (lastRow - PixelFont.lineHeight(rewardSize)) / 2 + cap(rewardSize)
+                rewardBase = y + (lastRow - rewardTall) / 2 + rewardCap
             } else {
                 if (tag != null) {
                     val inset = 0.04f * (card.bottom - card.top)
                     strip = Button("tag", card.left + inset, y, card.right - inset, y + stripHeight(tagSize), enabled = false)
-                    tagBase = y + TAG_PAD * u + cap(tagSize)
+                    tagBase = y + TAG_PAD * u + tagCap(tagSize)
                     y += stripHeight(tagSize) + gap + spare
                 }
-                rewardBase = y + cap(rewardSize)
+                rewardBase = y + rewardCap
             }
-            return BadgeCard(names, nameSize, nameBold, nameBase, desc, size, descBold, descBase, strip, tagSize, tagBase, rewardSize, rewardBase, rewardX, reward, !iconOnly)
+            return BadgeCard(names, nameSize, nameBold, nameBase, drops(names, nameSize, nameBold), desc, size, descBold, descBase, drops(desc, size, descBold), strip, tagSize, tagBase, rewardSize, rewardBase, rewardX, reward, !iconOnly)
         }
 
         fun either(nameSize: Float, nameBold: Boolean, size: Float, descBold: Boolean, breakNames: Boolean, tagSize: Float, rewardSize: Float, cut: Boolean = false) =
@@ -491,7 +527,11 @@ object GoalsLayout {
             ?: either(floor, false, floor, false, true, floor, floor)
             ?: cutDown(true)?.takeIf { it.nameLines.none { l -> l.endsWith(TextFit.ELLIPSIS) } }
             ?: cutDown(false)
-            ?: attempt(floor, false, floor, false, true, floor, floor, false, true, drop = true)!!
+            // The very last resort: no description; the tag beside the reward, or its lock alone, before a row of its own.
+            ?: (if (tag != null) attempt(floor, false, floor, false, true, floor, floor, true, true, drop = true) else null)
+            ?: (if (tag != null) attempt(floor, false, floor, false, true, floor, floor, true, true, iconOnly = true, drop = true) else null)
+            ?: attempt(floor, false, floor, false, true, floor, floor, false, true, drop = true)
+            ?: attempt(floor, false, floor, false, true, floor, floor, false, true, iconOnly = true, drop = true)!!
     }
 
     /**
@@ -563,10 +603,13 @@ object GoalsLayout {
                     .take(ids.size)
                     .mapIndexed { k, b -> b.copy(id = "achievement:${ids[k]}") }
             }
-            "stats" -> grid("stat", Stat.entries.size, 2, w, u, top, bottom, 0.6f * u, byColumn = true)
+            "stats" -> grid("stat", Stat.entries.size, 2, w, u, top, bottom, STAT_GAP * u, byColumn = true)
             else -> emptyList()
         }
     }
+
+    /** The gap between the stats tab's rows and columns, in units of h/100. */
+    const val STAT_GAP = 0.6f
 
     private fun grid(prefix: String, count: Int, cols: Int, w: Float, u: Float, top: Float, bottom: Float, gap: Float, byColumn: Boolean): List<Button> {
         val rows = (count + cols - 1) / cols
