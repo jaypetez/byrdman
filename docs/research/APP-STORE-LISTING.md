@@ -18,7 +18,7 @@ platforms; `StoreBrand`).
 
 ## Apple's rules, checked 2026-12-23
 
-Sources at the end ([A1] to [A7]). Read on the web on 2026-12-23.
+Sources at the end ([A1] to [A10]). Read on the web on 2026-12-23.
 
 | Field or rule | Apple's limit or rule | Source |
 |---|---|---|
@@ -155,6 +155,30 @@ The first release on iPhone and iPad. Byrdman runs, jumps and slides through ten
 **133 characters, 133 bytes.** App Store Connect doesn't show this field for the first version [A2],
 so there is nothing to enter for 1.0. Kept for reference; the first update (1.0.1) needs its own
 text, saying what changed.
+
+## In-app purchase: Full Flight (#35)
+
+Entered in App Store Connect under In-App Purchases, not with the listing. A draft like the rest:
+the owner approves it.
+
+| Field | Value | Limit |
+|---|---|---|
+| Type | Non-Consumable | |
+| Reference name | `Full Flight` (only the owner sees it) | 64 |
+| Product ID | `full_flight` (exact and permanent: the app looks for this id) | 100 |
+| Price | $4.99 USD base; the app shows the price StoreKit returns | |
+| Display name | `Full Flight` (11) | 2 to 30 |
+| Description | `Rest of World 3, Worlds 4-10, ending, remix.` (44) | 45 |
+| Review notes | "On the title screen tap PLAY. On the world map go to World 3 and tap a stage card marked ASK A GROWN-UP (3-2 or later; 3-1 is free). Answer the grown-up check on the number pad and tap OK. The Full Flight screen opens: tap BUY FOR (the price)." (the path in Play's App access text, `docs/PUBLISHING.md`) | 4,000 |
+
+- Play's description ("Unlocks the rest of World 3 (its first stage is free), Worlds 4 to 10, the ending and
+  remix. One-time purchase.") is too long for Apple's field, so this says the same in fewer words: it
+  doesn't promise anything that is already free. The game's own panel gives the full text before BUY.
+- The limits come from App Store Connect Help [A9], read through a page summary on 2026-12-27. Check them
+  against the form. Apple's product-page guide gives 35 and 55 characters for a promoted purchase [A10];
+  the text above fits both.
+- A review screenshot of the purchase panel is required. It is for App Review only.
+- **Family Sharing can't be turned off once it is on** [A9]: decide it first (owner's list, below).
 
 ## URLs and contact
 
@@ -399,6 +423,8 @@ Read 2026-12-23.
 - [A7] App Store Connect Help, Age ratings values and definitions: https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions
 - [A8] Apple Developer News, "Update for Apps Distributed in Texas" (2026-06-03; Texas SB 2420 from 2026-06-04): https://developer.apple.com/news/?id=sg176nne
 - The game's own pages, fetched 2026-12-23 to check the support and privacy URLs: https://jaypetez.github.io/work/byrdman/ and https://jaypetez.github.io/work/byrdman/privacy/
+- [A9] App Store Connect Help, In-app purchase information, and Turn on Family Sharing for in-app purchases (read 2026-12-27): https://developer.apple.com/help/app-store-connect/reference/in-app-purchases-and-subscriptions/in-app-purchase-information/ and https://developer.apple.com/help/app-store-connect/configure-in-app-purchase-settings/turn-on-family-sharing-for-in-app-purchases
+- [A10] Creating your product page (promoted in-app purchases; read 2026-12-27): https://developer.apple.com/app-store/product-page/
 
 ## Decision
 
