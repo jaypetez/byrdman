@@ -4866,18 +4866,49 @@ class GameRenderer(images: ImageLoader) {
      * [underY]. That line moves down only as far as the title needs, as a bigger TEXT SIZE or a second row grows it up
      * into the title (#140, #142), and is drawn smaller where it would pass [limit] (pixels). [short] is drawn instead
      * when [under] does not fit on one row. [titleRoom]: the title's room, in pixels.
+     *
+     * When the small line has no room at all under the title, even at the text floor (#169: a longer language takes
+     * two rows on 854 x 480), the title moves up by what is missing, and no further.
      */
     private fun titleOver(
         c: Canvas, title: String, y: Float, size: Float, under: String, underY: Float, underSize: Float, limit: Float,
         w: Float, u: Float, titleRoom: Float = w - 8 * u, short: String = under,
     ) {
         val room = w - 8 * u
-        val rows = fitText(c, title, w / 2, y * u, titleRoom, size * u, rimmed = true)
+        val rows = fitText(c, title, w / 2, y * u, titleRoom, size * u, draw = false)
         val half = (rows - 1) * fitSize * TextFit.LINE_GAP / 2
         val foot = floor(y * u + half + 0.5f) + below(title, rows) * PixelFont.scaleOf(fitSize)
         val line = if (fitText(c, under, 0f, 0f, room, underSize * u, draw = false) > 1) short else under
+        val lineRows = fitText(c, line, 0f, 0f, room, underSize * u, draw = false)
+        val fit = if (lineRows > 1) wrapped[line]?.fit else null
+        val second = fit?.second
+        val s = PixelFont.scaleOf(fitSize)
+        // From the first row's baseline to the second's: what their letters need, when that is more than [fitText] leaves.
+        val pitch = if (second == null) 0f else ((below(fit.first, 1) + above(second, 1)) * s).toFloat()
+        if (fit != null && second != null && pitch > fit.size * TextFit.LINE_GAP) {
+            // #169: a cedilla over an accented capital. English letters never need it, so its rows are as they were.
+            val rise = above(fit.first, 1) * s
+            val lowest = floor(limit) - below(second, 1) * s - pitch
+            val first = minOf(maxOf(floor(underY * u - pitch / 2 + 0.5f), ceil(foot) + rise), lowest)
+            fitText(c, title, w / 2, y * u - maxOf(0f, foot - (first - rise)), titleRoom, size * u, rimmed = true)
+            text.textSize = fit.size
+            outlined(c, fit.first, w / 2, first)
+            outlined(c, second, w / 2, first + pitch)
+            if (recordFits) {
+                recordFit(fit.first, measureInked(fit.first, fit.size), room, fit.size, w / 2, first)
+                recordFit(second, measureInked(second, fit.size), room, fit.size, w / 2, first + pitch)
+            }
+            return
+        }
         columnText.clear()
         columnLine(line, underY * u, underSize * u)
+        var lift = 0f
+        if (!placeColumn(c, foot, limit, room)) {
+            val placed = fitText(c, line, 0f, 0f, room, columnSizes[0], scaled = false, draw = false)
+            val top = columnCentres[0] - (placed - 1) * fitSize * TextFit.LINE_GAP / 2 - above(line, placed) * PixelFont.scaleOf(fitSize)
+            lift = maxOf(0f, foot - top)
+        }
+        fitText(c, title, w / 2, y * u - lift, titleRoom, size * u, rimmed = true)
         drawColumn(c, w / 2, foot, limit, room)
     }
 
@@ -4926,7 +4957,7 @@ class GameRenderer(images: ImageLoader) {
     private fun drawRemixMenu(c: Canvas, menu: Menu, s: Screen.RemixMenu, w: Float, u: Float) {
         text.textAlign = Paint.Align.CENTER
         text.textSize = 9 * u
-        titleOver(c, Text["remix_title"], 18f, 9f, Words.REMIX_BLURB, 23.5f, 3.4f, 26 * u, w, u, short = Words.REMIX_BLURB_SHORT)
+        titleOver(c, Text["remix_title"], 18f, 9f, Words.REMIX_BLURB, 23.5f, 3.4f, 26 * u, w, u, titleRoom = titleRoomClearOfBack(menu, w, u), short = Words.REMIX_BLURB_SHORT)
         val best = menu.progress.remix.best(s.pieces)
         columnText.clear()
         columnLine(
