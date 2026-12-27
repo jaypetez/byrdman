@@ -52,9 +52,10 @@ final class WindowControlsTests: XCTestCase {
                        CGRect(x: 640 - 86, y: 0, width: 86, height: 38))
     }
 
-    /// The app's own game in its real window, through the real UIKit reads (`edgeInsets(for:)`) and the frame's
-    /// wiring: on CI's full-screen iPhone and iPad simulators there are no window controls, so the rectangle is
-    /// empty and the game is handed none (its layout then is the system safe area's, as before #157).
+    /// The app's own game in its real window, through the real UIKit reads (`edgeInsets(for:)`): on CI's
+    /// full-screen iPhone and iPad simulators there are no window controls, so the rectangle is empty and the game
+    /// is handed none (its layout then is the system safe area's, as before #157). It guards against rounded
+    /// corners read as controls; that controls do reach the game is the next test's.
     @MainActor func testAFullScreenWindowHasNoControlsAndTheGameIsGivenNone() throws {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
         let vc = try XCTUnwrap(windows.compactMap { $0.rootViewController as? GameViewController }.first, "the app's own game")
@@ -74,6 +75,32 @@ final class WindowControlsTests: XCTestCase {
             XCTAssertEqual(WindowControlsArea.rect(in: sub), .zero, "the game's view: \(seen)")
         }
         XCTAssertTrue(vc.game.status().contains(" controls=0,0,0,0"), vc.game.status())
+    }
+
+    /// The frame hands the game the rectangle, in drawable pixels: stand-in insets for controls 86 x 38 pt at the
+    /// top left, in the app's own running game, and none again once they are gone.
+    @MainActor func testTheRunningGameIsHandedTheControlsInPixels() throws {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        let vc = try XCTUnwrap(windows.compactMap { $0.rootViewController as? GameViewController }.first, "the app's own game")
+        let view = try XCTUnwrap(vc.view.subviews.first { $0 is MetalView } ?? (vc.view as? MetalView), "the game's view")
+        let status = { vc.game.status() }
+        func run(until done: @escaping () -> Bool) {
+            let end = Date().addingTimeInterval(10)
+            while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        }
+        var beside = view.safeAreaInsets
+        beside.left += 86
+        var below = view.safeAreaInsets
+        below.top += 38
+        defer { WindowControlsArea.standIn = nil }
+        WindowControlsArea.standIn = (beside, below)
+        run { !status().contains(" controls=0,0,0,0") }
+        let scale = view.contentScaleFactor
+        XCTAssertTrue(status().contains(" controls=0,0,\(Int(beside.left * scale)),\(Int(below.top * scale))"),
+                      "beside \(beside), below \(below), scale \(scale): \(status())")
+        WindowControlsArea.standIn = nil
+        run { status().contains(" controls=0,0,0,0") }
+        XCTAssertTrue(status().contains(" controls=0,0,0,0"), status())
     }
 
     /// BACK is under a stand-in for the controls (86 x 38 pt at the top left of the smallest window, 2 px a

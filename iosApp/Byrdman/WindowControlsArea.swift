@@ -30,10 +30,18 @@ enum WindowControlsArea {
         return .zero
     }
 
+    #if TEST_HOOKS
+    /// Tests: read instead of UIKit's two adapted insets, as CI's full-screen simulators have no controls to report.
+    @MainActor static var standIn: (beside: UIEdgeInsets, below: UIEdgeInsets)?
+    #endif
+
     /// The controls' rectangle in `view`, in its points (the app builds for iOS 26, so the API is always there).
     @MainActor static func rect(in view: UIView) -> CGRect {
-        rect(size: view.bounds.size, plain: view.safeAreaInsets,
-             beside: view.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal)),
-             below: view.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)))
+        #if TEST_HOOKS
+        if let s = standIn { return rect(size: view.bounds.size, plain: view.safeAreaInsets, beside: s.beside, below: s.below) }
+        #endif
+        return rect(size: view.bounds.size, plain: view.safeAreaInsets,
+                    beside: view.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal)),
+                    below: view.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)))
     }
 }
