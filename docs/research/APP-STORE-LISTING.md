@@ -301,16 +301,14 @@ In App Store Connect: App Privacy > Get Started [A5].
 
 Why "Data Not Collected" is true, and differs from Play's case:
 
-1. **Our code sends nothing.** `engine/src/jvmTest/kotlin/com/jaypetez/byrdman/IosNoNetworkTest.kt:20-73`
+1. **Our code sends nothing.** `engine/src/jvmTest/kotlin/com/jaypetez/byrdman/IosNoNetworkTest.kt`
    scans every Swift file in `iosApp/Byrdman` and every Kotlin file in `engine/src/iosMain` for a
-   network API (line 23), a device or advertising identifier (26), tracking or ad attribution (27), an
-   account token sent with a purchase (`appAccountToken`, 22), web views, loading from a URL, and
-   logging; the only allowed lines are the privacy link and a test-only frame-time readout. It runs in
-   CI's `:engine:jvmTest`. **Known gap (#179):** it has no rules yet for CloudKit,
-   `NSUbiquitousKeyValueStore`, GameKit, MetricKit or UserNotifications, and it doesn't read
-   `project.yml`'s packages or entitlements, `Info.plist` usage keys, or the arrays in
-   `PrivacyInfo.xcprivacy`. None of those is used today (checked by hand for this draft), but until
-   #179 lands a change that adds one would not fail a test.
+   network API, a device or advertising identifier, tracking or ad attribution, an account identifier
+   (`appAccountToken`, `appTransactionID`), iCloud, Game Center, MetricKit, notifications, web views,
+   loading from a URL, and logging; the only allowed lines are the privacy link and a test-only
+   frame-time readout. Since #179 it also fails on a Swift package, linked binary or entitlement in
+   `project.yml`, a permission prompt (`*UsageDescription`) in `Info.plist`, or a privacy manifest that
+   declares anything collected. It runs in CI's `:engine:jvmTest`.
 2. **No third-party code.** The Swift shell imports only Apple frameworks (UIKit, Foundation, Metal,
    QuartzCore, AVFoundation, GameController, StoreKit) and the game's own `ByrdmanEngine`
    (the `import` lines of `iosApp/Byrdman/*.swift`). `iosApp/project.yml` declares no Swift packages.
