@@ -292,7 +292,9 @@ class Menu(
     /** Today, as the phone says now. */
     fun today(): LocalDate = clock()
 
-    private var eventDay = Long.MIN_VALUE
+    /** The epoch day [eventNow] last worked its event out for (the renderer keys the Goals calendar on it, #169). */
+    var eventDay = Long.MIN_VALUE
+        private set
     private var eventToday: EventKey? = null
 
     /** The seasonal event on today, if any (its decorations and banner are for everyone). Worked out once a day. */

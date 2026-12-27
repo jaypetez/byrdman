@@ -67,6 +67,8 @@ import com.jaypetez.byrdman.ui.Words
 import com.jaypetez.byrdman.ui.EventKey
 import com.jaypetez.byrdman.ui.Events
 import com.jaypetez.byrdman.ui.SeasonEvent
+import com.jaypetez.byrdman.ui.MonthDay
+import com.jaypetez.byrdman.ui.Dates
 import com.jaypetez.byrdman.art.EventDecor
 import com.jaypetez.byrdman.ui.Goals
 import com.jaypetez.byrdman.ui.GoalsLayout
@@ -3696,7 +3698,8 @@ class GameRenderer(images: ImageLoader) {
      * right with its coin, and over the bar the [count] at the right and the first of [notes] that fits on a row beside
      * it. A [label] too long for one row is drawn as [shortLabel], with [shortNotes]. The two rows never touch (#142):
      * the top one moves up as far as the lower one needs, and where the card has no room for that the lower one is drawn
-     * smaller. Leaves the text aligned left.
+     * smaller. Each row is as tall as its own ink: a capital and a descender in English, more where a translation's
+     * accents reach higher (#169). Leaves the text aligned left.
      */
     private fun missionText(
         c: Canvas, b: Button, label: String, notes: List<String>, shortLabel: String, shortNotes: List<String>,
@@ -3715,6 +3718,11 @@ class GameRenderer(images: ImageLoader) {
         val headRows = fitText(c, head, 0f, 0f, room, MISSION_TEXT_SIZE * u, draw = false)
         val headHalf = (headRows - 1) * fitSize * TextFit.LINE_GAP / 2
         val headScale = maxOf(rewardScale, PixelFont.scaleOf(fitSize))
+        // How far the top row's ink reaches above and below its baseline, in font pixels: a capital and a descender for English.
+        val face = PixelFont.faceOf(text)
+        val headAbove = maxOf(PixelFont.lineAbove(face, head), PixelFont.lineAbove(face, reward))
+        val headBelow = maxOf(PixelFont.lineBelow(face, head), PixelFont.lineBelow(face, reward))
+        val countAbove = PixelFont.lineAbove(face, count)
         val least = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
         var countSize = menuSize(3.2f * u)
         var noteSize = menuSize(3f * u)
@@ -3729,9 +3737,9 @@ class GameRenderer(images: ImageLoader) {
             var rows = fitText(c, said[0], 0f, 0f, noteRoom, noteSize, scaled = false, draw = false)
             while (rows > 1 && k < said.lastIndex) rows = fitText(c, said[++k], 0f, 0f, noteRoom, noteSize, scaled = false, draw = false)
             note = said[k]
-            val lowTop = low - (rows - 1) * fitSize * TextFit.LINE_GAP / 2 - PixelFont.CAP * maxOf(countScale, PixelFont.scaleOf(fitSize))
-            y = minOf(b.top + 6.5f * u, floor(lowTop) - PixelFont.DESCENT * headScale - headHalf)
-            if (y - headHalf - PixelFont.CAP * headScale >= b.top + 0.5f * u) break
+            val lowTop = low - (rows - 1) * fitSize * TextFit.LINE_GAP / 2 - maxOf(countAbove * countScale, PixelFont.lineAbove(face, note) * PixelFont.scaleOf(fitSize))
+            y = minOf(b.top + 6.5f * u, floor(lowTop) - headBelow * headScale - headHalf)
+            if (y - headHalf - headAbove * headScale >= b.top + 0.5f * u) break
             val lower = maxOf(PixelFont.scaleOf(countSize), PixelFont.scaleOf(noteSize)) - 1
             if (lower < least) break
             countSize = minOf(countSize, PixelFont.sizeOf(lower))
@@ -5457,13 +5465,69 @@ class GameRenderer(images: ImageLoader) {
                 val valueWide = minOf(valueRoom, TextFit.inked(text.measureText(value), fitSize))
                 val labelRoom = maxOf((b.right - b.left) * 0.6f, b.right - b.left - 6 * u - valueWide)
                 text.textAlign = Paint.Align.LEFT
-                fitText(c, st.label, b.left + 2 * u, y, labelRoom, 3.4f * u)
+                statLabel(c, st.label, b, y, labelRoom, u)
                 text.textAlign = Paint.Align.RIGHT
                 fitText(c, value, b.right - 2 * u, y, valueRoom, 3.4f * u)
                 text.textAlign = Paint.Align.CENTER
             }
         }
         text.textAlign = Paint.Align.CENTER
+    }
+
+    /** How a stats label is drawn ([statLabel]): its text (cut short or not), size and whether it is scaled; and what for. */
+    private class StatFit(
+        val room: Float, val top: Float, val bottom: Float, val y: Float, val scale: Float, val tall: Float,
+        val text: String, val size: Float, val scaled: Boolean,
+    )
+    private val statFits = HashMap<String, StatFit>()
+
+    /**
+     * A stats row's [label], left on row [b] at baseline [y] in [room] pixels (#169): as [fitText] draws it while it
+     * is one row of plain ink (a capital and a descender: every English label) or its ink stays in its row (the row
+     * and half the gap to each neighbour); else a step smaller; and at the floor, where even two rows would run into
+     * the next row (854 x 480's rows are a line tall), one row cut short. Worked out once per label, room and size.
+     */
+    private fun statLabel(c: Canvas, label: String, b: Button, y: Float, room: Float, u: Float) {
+        val top = b.top - GoalsLayout.STAT_GAP * u / 2
+        val bottom = b.bottom + GoalsLayout.STAT_GAP * u / 2
+        val known = statFits[label]
+        val f = if (known != null && known.room == room && known.top == top && known.bottom == bottom && known.y == y &&
+            known.scale == menuScale && known.tall == height) known else fitStatLabel(c, label, y, room, top, bottom, u).also { statFits[label] = it }
+        fitText(c, f.text, b.left + 2 * u, y, room, f.size, scaled = f.scaled)
+    }
+
+    private fun fitStatLabel(c: Canvas, label: String, y: Float, room: Float, top: Float, bottom: Float, u: Float): StatFit {
+        val min = PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f)
+        val face = PixelFont.faceOf(text)
+        // English letters reach no further than a capital and a descender: such a line, on one row, draws as it always did.
+        val plain = PixelFont.lineAbove(face, label) == PixelFont.CAP && PixelFont.lineBelow(face, label) == PixelFont.DESCENT
+        var size = 3.4f * u
+        var scaled = true
+        while (true) {
+            val rows = fitText(c, label, 0f, y, room, size, scaled = scaled, draw = false)
+            val drawn = fitSize
+            val fits = if (rows == 1) {
+                plain || inkWithin(label, y, drawn, top, bottom)
+            } else {
+                // Two rows half a row either side of [y], as [fitText] wraps them.
+                val f = TextFit.fit(label, if (scaled) TextFit.scaled(size, menuScale, height / 100f) else maxOf(size, min), room, min, measureInked)
+                val half = f.size * TextFit.LINE_GAP / 2
+                inkWithin(f.first, y - half, f.size, top, bottom) && inkWithin(f.second ?: "", y + half, f.size, top, bottom)
+            }
+            if (fits) return StatFit(room, top, bottom, y, menuScale, height, label, size, scaled)
+            if (PixelFont.scaleOf(drawn) <= PixelFont.scaleOf(min)) break
+            size = PixelFont.sizeOf(PixelFont.scaleOf(drawn) - 1)
+            scaled = false
+        }
+        return StatFit(room, top, bottom, y, menuScale, height, TextFit.cut(label, min, room, measureInked), min, false)
+    }
+
+    /** Whether [s] at [size] on baseline [y], in [text]'s face and with no rim, keeps its ink between [top] and [bottom]. */
+    private fun inkWithin(s: String, y: Float, size: Float, top: Float, bottom: Float): Boolean {
+        val face = PixelFont.faceOf(text)
+        val base = floor(y + 0.5f)
+        val k = PixelFont.scaleOf(size)
+        return base - PixelFont.lineAbove(face, s) * k >= top && base + PixelFont.lineBelow(face, s) * k <= bottom
     }
 
     /** Each badge card laid out ([GoalsLayout.badgeCard]), and the card size, text scale and tag it was laid out for. */
@@ -5524,9 +5588,9 @@ class GameRenderer(images: ImageLoader) {
         // Laid out on a card at (0, 0): moved to this one.
         val dy = b.top
         text.isFakeBoldText = card.nameBold
-        for (n in card.nameLines.indices) fitText(c, card.nameLines[n], cx, dy + card.nameBaseline + n * GoalsLayout.pitch(card.nameSize), room, card.nameSize, rimmed = true, scaled = false)
+        for (n in card.nameLines.indices) fitText(c, card.nameLines[n], cx, dy + card.nameBaseline + card.nameDrops[n], room, card.nameSize, rimmed = true, scaled = false)
         text.isFakeBoldText = card.bold
-        for (n in card.lines.indices) fitText(c, card.lines[n], cx, dy + card.baseline + n * GoalsLayout.pitch(card.size), room, card.size, rimmed = true, scaled = false)
+        for (n in card.lines.indices) fitText(c, card.lines[n], cx, dy + card.baseline + card.drops[n], room, card.size, rimmed = true, scaled = false)
         text.isFakeBoldText = true
         val t = card.tag
         if (t != null) {
@@ -5559,23 +5623,40 @@ class GameRenderer(images: ImageLoader) {
     private var calendarRows: List<String> = emptyList()
     private var calendarSize = 0f
 
+    /** How much taller [calendarRows] are, all told, than a [PixelFont.lineHeight] each (#169: accents; 0 for English). */
+    private var calendarExtra = 0f
+
     // What they were worked out for: kept until one of these changes, so a frame allocates nothing.
     private var calendarFor: SeasonEvent? = null
     private var calendarRoom = 0f
     private var calendarTall = 0f
     private var calendarScale = 0f
+    private var calendarDay = Long.MIN_VALUE
+
+    /** [rows] stacked at [size] in [text]'s face, each as tall as its ink with the rim (#169). */
+    private fun rowsTall(rows: List<String>, size: Float): Float {
+        val face = PixelFont.faceOf(text)
+        var sum = 0f
+        for (r in rows) sum += PixelFont.lineHeight(face, r, size)
+        return sum
+    }
 
     /**
      * Sets the event calendar (#117) in a panel [room] across and [tall] high: an event a row, the heading on one
      * row or two, all at the biggest size where every row fits across and the rows fit under each other, from 4
-     * units (made bigger by the player's text size) down to the text floor.
+     * units (made bigger by the player's text size) down to the text floor. Each row is as tall as its own ink.
+     *
+     * When even the floor can't hold them (#169: a longer language on 854 x 480), an event too wide for a row takes
+     * two, its name over its dates; and when the panel can't hold every event so, it lists the ones to come from
+     * [day] (an epoch day: the one on, else the next), as many as it holds, and always at least the first.
      */
-    private fun layoutCalendar(on: SeasonEvent?, room: Float, tall: Float, u: Float) {
-        if (calendarRows.isNotEmpty() && on == calendarFor && room == calendarRoom && tall == calendarTall && menuScale == calendarScale) return
+    private fun layoutCalendar(on: SeasonEvent?, room: Float, tall: Float, u: Float, day: Long) {
+        if (calendarRows.isNotEmpty() && on == calendarFor && room == calendarRoom && tall == calendarTall && menuScale == calendarScale && day == calendarDay) return
         calendarFor = on
         calendarRoom = room
         calendarTall = tall
         calendarScale = menuScale
+        calendarDay = day
         val lines = Words.eventCalendar(on)
         val events = lines.drop(1)
         val floor = PixelFont.scaleOf(PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f))
@@ -5586,10 +5667,39 @@ class GameRenderer(images: ImageLoader) {
             val heading = TextFit.fit(lines[0], size, room, size, measureInked)
             calendarRows = listOfNotNull(heading.first, heading.second) + events
             calendarSize = size
-            val fits = !heading.cut && events.all { measureInked(it, size) <= room } && calendarRows.size * PixelFont.lineHeight(size) <= tall
-            if (fits || scale <= floor) return
+            val fits = !heading.cut && events.all { measureInked(it, size) <= room } && rowsTall(calendarRows, size) <= tall
+            if (fits) {
+                calendarExtra = rowsTall(calendarRows, size) - calendarRows.size * PixelFont.lineHeight(size)
+                return
+            }
+            if (scale <= floor) break
             scale--
         }
+        val size = PixelFont.sizeOf(floor)
+        val heading = TextFit.fit(lines[0], size, room, size, measureInked)
+        val head = listOfNotNull(heading.first, heading.second)
+        val order = SeasonEvent.CALENDAR
+        // An event's row, or its two: the name over the dates, each cut short if even that is too wide.
+        fun entry(i: Int): List<String> =
+            if (measureInked(events[i], size) <= room) listOf(events[i])
+            else listOf(TextFit.cut(order[i].title, size, room, measureInked), TextFit.cut(order[i].dates, size, room, measureInked))
+        var rows = head + order.indices.flatMap(::entry)
+        if (rowsTall(rows, size) > tall) {
+            val today = MonthDay.from(Dates.ofEpochDay(day))
+            // The one on, else the next to start: after the year's last start, January's first.
+            val from = if (on != null) order.indexOf(on) else order.indexOfFirst { it.start > today }.coerceAtLeast(0)
+            rows = head
+            for (k in order.indices) {
+                val more = rows + entry((from + k) % order.size)
+                if (rowsTall(more, size) > tall) break
+                rows = more
+            }
+            // Never the heading alone: it gives way to one row, cut short, for the first event.
+            if (rows.size == head.size) rows = listOf(TextFit.cut(lines[0], size, room, measureInked)) + entry(from)
+        }
+        calendarRows = rows
+        calendarSize = size
+        calendarExtra = rowsTall(rows, size) - rows.size * PixelFont.lineHeight(size)
     }
 
     /** The Goals screen's event tab: the event's three missions, or, between events, when they come. */
@@ -5608,12 +5718,17 @@ class GameRenderer(images: ImageLoader) {
             c.drawRoundRect(dst, 2 * u, 2 * u, fill)
             val room = first.right - first.left - 2 * pad
             val tall = last.bottom - first.top
-            layoutCalendar(key?.event, room, tall, u)
-            val step = tall / calendarRows.size
-            // Each row's ink (capitals, descenders and the rim) in the middle of its share of the panel.
-            val rise = (step - PixelFont.lineHeight(calendarSize)) / 2 + (PixelFont.CAP + 1) * PixelFont.scaleOf(calendarSize)
+            layoutCalendar(key?.event, room, tall, u, menu.eventDay)
+            // The room the rows leave, shared out evenly: a [step] a row, and each row as much taller as its ink is (#169).
+            val step = (tall - calendarExtra) / calendarRows.size
+            val face = PixelFont.faceOf(text)
+            val lineTall = PixelFont.lineHeight(calendarSize)
+            var below = 0f
             for ((i, row) in calendarRows.withIndex()) {
-                fitText(c, row, (first.left + first.right) / 2, first.top + step * i + rise, room, calendarSize, rimmed = true, scaled = false)
+                // Each row's ink (capitals, descenders and the rim) in the middle of its share of the panel.
+                val rise = (step - lineTall) / 2 + (PixelFont.lineAbove(face, row) + 1) * PixelFont.scaleOf(calendarSize)
+                fitText(c, row, (first.left + first.right) / 2, first.top + step * i + (below + rise), room, calendarSize, rimmed = true, scaled = false)
+                below += PixelFont.lineHeight(face, row, calendarSize) - lineTall
             }
             eventCalendarDrawn = true
             return

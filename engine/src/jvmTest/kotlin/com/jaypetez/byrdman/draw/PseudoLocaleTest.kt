@@ -95,11 +95,6 @@ class PseudoLocaleTest {
      */
     private val knownMenus = setOf(
         "birds", "birds (large)", "birds (largest)",
-        "goals achievements", "goals achievements (large)", "goals achievements (largest)",
-        "goals achievements page 2", "goals achievements page 2 (large)", "goals achievements page 2 (largest)",
-        "goals event", "goals event (large)", "goals event (largest)",
-        "goals missions", "goals missions (large)", "goals missions (largest)",
-        "goals stats", "goals stats (large)", "goals stats (largest)",
         "grown-up check", "grown-up check (large)", "grown-up check (largest)",
         "licences", "licences (large)", "licences (largest)",
         "licences page 2", "licences page 2 (large)", "licences page 2 (largest)",
