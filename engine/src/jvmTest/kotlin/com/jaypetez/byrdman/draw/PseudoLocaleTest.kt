@@ -1,6 +1,7 @@
 package com.jaypetez.byrdman.draw
 
 import com.jaypetez.byrdman.GameRenderer
+import com.jaypetez.byrdman.core.Assist
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Input
 import com.jaypetez.byrdman.core.Phase
@@ -218,6 +219,9 @@ class PseudoLocaleTest {
                 "endless over" to leftAlone(Game.endless(7L), Phase.GAME_OVER),
                 "daily" to Game.daily(7L).also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
                 "remix" to Game.remix(Remix.Course.of(5L, 5, listOf(1, 2))).also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
+                // ASSISTED follows BEST and TIME on the same line, and its accents reach higher than theirs.
+                "endless assisted" to Game.endless(7L, assist = Assist(extraHearts = 1)).also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
+                "remix assisted" to Game.remix(Remix.Course.of(5L, 5, listOf(1, 2)), assist = Assist(extraHearts = 1)).also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
                 "iron over" to leftAlone(Game.stage("1-1", iron = true), Phase.GAME_OVER),
                 "zen fall" to leftAlone(Game.zen(7L), Phase.RESPAWNING),
             )
@@ -229,7 +233,7 @@ class PseudoLocaleTest {
     /**
      * The languages other than English a build would ship, by where each is found: Android's `res/values-<language>`
      * ([dirs], every resource folder's name), a language in the iOS String Catalog ([catalog]) or an `.lproj`
-     * folder ([dirs] too), and a [Strings] table in the engine's own code ([sources]) besides English and en-XA.
+     * folder ([dirs] too), and a [Strings] table in the engine's or the Android app's code ([sources]) besides English and en-XA.
      */
     private fun translations(dirs: List<String>, catalog: String, sources: List<String>): List<String> {
         val android = Regex("""values-(b\+.+|[a-z]{2,3}(-r[A-Z]{2})?(-.+)?)""")
@@ -240,7 +244,10 @@ class PseudoLocaleTest {
         // forms inside those ("one", "two", "few"; the rest are longer) look the same and aren't languages.
         val apple = Regex(""""([A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)"\s*:\s*\{\s*"(?:stringUnit|variations)"""").findAll(catalog)
             .map { it.groupValues[1] }.filter { it !in setOf("en", "one", "two", "few") }.distinct().map { "Localizable.xcstrings: $it" }.toList()
-        val tables = sources.flatMap { t -> Regex("""\b(?:object|class)\s+(\w+)[^{\n]*:\s*Strings\b""").findAll(t).map { it.groupValues[1] } }
+        // A table is an object or class that is a Strings, or a val holding `Strings { }` or `object : Strings`.
+        val named = Regex("""\b(?:object|class)\s+(\w+)\s*(?:\([^()\n]*\))?\s*:(?:[^{()\n]|\([^()\n]*\))*\bStrings\b""")
+        val held = Regex("""\b(?:val|var)\s+(\w+)[^=\n]*=\s*(?:object\s*:\s*)?(?:\w+\.)*Strings\s*\{""")
+        val tables = sources.flatMap { t -> (named.findAll(t) + held.findAll(t)).map { it.groupValues[1] } }
             .filter { it != "English" && it != "PseudoLocale" }
         return folders + apple + tables
     }
@@ -256,7 +263,9 @@ class PseudoLocaleTest {
         assertTrue("values" in dirs, "found Android's resources")
         val catalog = File(root, "iosApp/Byrdman/Localizable.xcstrings").readText()
         assertTrue(catalog.contains("\"en\""), "found the iOS String Catalog's English")
-        val sources = File(root, "engine/src/commonMain").walkTopDown().filter { it.extension == "kt" }.map { it.readText() }.toList()
+        val sources = listOf("engine/src/commonMain", "engine/src/iosMain", "androidApp/src/main/kotlin").flatMap { d ->
+            File(root, d).also { assertTrue(it.isDirectory, "found $d") }.walkTopDown().filter { it.extension == "kt" }.map { it.readText() }
+        }
         assertTrue(sources.any { it.contains("object English : Strings") }, "found the engine's tables")
         val shipped = translations(dirs, catalog, sources)
         val crowded = knownMenus.filter(::uncut)
@@ -270,13 +279,19 @@ class PseudoLocaleTest {
     @Test
     fun aTranslationIsFoundWhereverItIsAdded() {
         val english = """{ "strings" : { "a" : { "localizations" : { "en" : { "stringUnit" : { "value" : "A" } } } } } }"""
-        val tables = listOf("object English : Strings {", "object PseudoLocale : Strings {", "private var linesFor: Strings? = null")
+        val tables = listOf(
+            "object English : Strings {", "object PseudoLocale : Strings {", "private var linesFor: Strings? = null",
+            "fun interface Strings {", "var strings: Strings = English", "class Roll(private val table: Strings, val n: Int) {",
+        )
         val res = listOf("values", "values-v31", "values-night", "values-sw600dp", "values-land", "values-en-rGB", "en.lproj", "Base.lproj")
         assertEquals(emptyList(), translations(res, english, tables))
         for (d in listOf("values-fr", "values-pt-rBR", "values-fil", "values-b+sr+Latn", "fr.lproj", "zh-Hans.lproj")) assertEquals(listOf(d), translations(res + d, english, tables))
         assertEquals(listOf("Localizable.xcstrings: de"), translations(res, english.replace("\"en\" :", "\"de\" : { \"stringUnit\" : { } }, \"en\" :"), tables))
         assertEquals(listOf("Localizable.xcstrings: pt-BR"), translations(res, english.replace("\"en\" :", "\"pt-BR\" : { \"variations\" : { } }, \"en\" :"), tables))
-        assertEquals(listOf("French"), translations(res, english, tables + "object French : Strings {"))
+        for (t in listOf(
+            "object French : Strings {", "internal class French(val region: String) : Table(), Strings {", "object French : com.jaypetez.byrdman.text.Strings {",
+            "val French = Strings { key -> FR[key] }", "private val French: Strings = object : Strings {",
+        )) assertEquals(listOf("French"), translations(res, english, tables + t), t)
     }
 
     @Test

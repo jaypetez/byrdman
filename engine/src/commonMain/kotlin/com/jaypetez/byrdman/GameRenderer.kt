@@ -2914,8 +2914,9 @@ class GameRenderer(images: ImageLoader) {
             val time = Text["hud_time"]
             var k = NumberText.write(time, hudChars, 0)
             k = writeRemixTime(g.tick, hudChars, k)
-            if (g.assist.any) k = NumberText.write(Text["hud_assisted_time"], hudChars, k)
-            outlined(c, hudChars, k, w - pad, hudSecondLine(top, pad + 9f * hud, time, pad + 20f * hud))
+            val tag = if (g.assist.any) Text["hud_assisted_time"] else ""
+            k = NumberText.write(tag, hudChars, k)
+            outlined(c, hudChars, k, w - pad, hudSecondLine(top, pad + 9f * hud, time, tag, pad + 20f * hud))
         } else {
             val best = Text[if (g.mode == Mode.DAILY) "hud_daily_best" else "hud_best"]
             // Written into a reused buffer: the score changes all the time (#30).
@@ -2926,8 +2927,9 @@ class GameRenderer(images: ImageLoader) {
             k = NumberText.write(best, hudChars, 0)
             k = NumberText.write(" ", hudChars, k)
             k = NumberText.write(g.best.toLong(), hudChars, k)
-            if (g.assist.any) k = NumberText.write(Text["hud_assisted_score"], hudChars, k)
-            outlined(c, hudChars, k, w - pad, hudSecondLine(score, pad + 9f * hud, best, pad + 20f * hud))
+            val tag = if (g.assist.any) Text["hud_assisted_score"] else ""
+            k = NumberText.write(tag, hudChars, k)
+            outlined(c, hudChars, k, w - pad, hudSecondLine(score, pad + 9f * hud, best, tag, pad + 20f * hud))
         }
         if (demo) outlined(c, Text["hud_demo"], w - pad, pad + if (g.featherTier > 0) 50f * hud else 32f * hud)
 
@@ -3035,12 +3037,12 @@ class GameRenderer(images: ImageLoader) {
 
     /**
      * The baseline of the HUD's second line on the right (BEST, a remix's TIME): [want], or lower when the letters
-     * need it (#169: a cedilla in [upper], on baseline [upperY], over an accented capital in [lower]). English
+     * need it (#169: a cedilla in [upper], on baseline [upperY], over an accented capital in [lower] or the ASSISTED [tag] after it). English
      * letters never do, so it is as it was. Measured in place: the frame allocates nothing (#30).
      */
-    private fun hudSecondLine(upper: String, upperY: Float, lower: String, want: Float): Float {
+    private fun hudSecondLine(upper: String, upperY: Float, lower: String, tag: String, want: Float): Float {
         val face = PixelFont.faceOf(text)
-        val room = PixelFont.below(face, upper) + 1 + PixelFont.above(face, lower) + 1
+        val room = PixelFont.below(face, upper) + 1 + maxOf(PixelFont.above(face, lower), PixelFont.above(face, tag)) + 1
         return maxOf(want, floor(upperY + 0.5f) + room * PixelFont.scaleOf(text.textSize))
     }
 
@@ -4885,8 +4887,9 @@ class GameRenderer(images: ImageLoader) {
         val s = PixelFont.scaleOf(fitSize)
         // From the first row's baseline to the second's: what their letters need, when that is more than [fitText] leaves.
         val pitch = if (second == null) 0f else ((below(fit.first, 1) + above(second, 1)) * s).toFloat()
-        if (fit != null && second != null && pitch > fit.size * TextFit.LINE_GAP) {
-            // #169: a cedilla over an accented capital. English letters never need it, so its rows are as they were.
+        // #169: a cedilla or an accented capital, past what English letters reach, so English rows stay as they were.
+        val tall = fit != null && second != null && (below(fit.first, 1) > PixelFont.DESCENT + 1 || above(second, 1) > PixelFont.CAP + 1)
+        if (tall && fit != null && second != null && pitch > fit.size * TextFit.LINE_GAP) {
             val rise = above(fit.first, 1) * s
             val lowest = floor(limit) - below(second, 1) * s - pitch
             val first = minOf(maxOf(floor(underY * u - pitch / 2 + 0.5f), ceil(foot) + rise), lowest)
