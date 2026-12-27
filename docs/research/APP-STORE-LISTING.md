@@ -18,7 +18,7 @@ platforms; `StoreBrand`).
 
 ## Apple's rules, checked 2026-12-23
 
-Sources at the end ([A1] to [A10]). Read on the web on 2026-12-23.
+Sources at the end ([A1] to [A11]). Read on the web on 2026-12-23 ([A9] to [A11] on 2026-12-27).
 
 | Field or rule | Apple's limit or rule | Source |
 |---|---|---|
@@ -169,8 +169,17 @@ the owner approves it.
 | Price | $4.99 USD base; the app shows the price StoreKit returns | |
 | Display name | `Full Flight` (11) | 2 to 30 |
 | Description | `Rest of World 3, Worlds 4-10, ending, remix.` (44) | 45 |
-| Review notes | "On the title screen tap PLAY. On the world map go to World 3 and tap a stage card marked ASK A GROWN-UP (3-2 or later; 3-1 is free). Answer the grown-up check on the number pad and tap OK. The Full Flight screen opens: tap BUY FOR (the price)." (the path in Play's App access text, `docs/PUBLISHING.md`) | 4,000 |
+| Review notes | The text below (673) | 4,000 |
 
+Review notes (the same path as Play's App access text, `docs/PUBLISHING.md`; they say stages still open
+in order, or a reviewer on a new install could think the purchase opened nothing):
+
+```text
+On the title screen tap PLAY. On the world map go to World 3 and tap a stage card marked ASK A GROWN-UP (3-2 or later; 3-1 is not part of the purchase). Answer the grown-up check on the number pad and tap OK. The Full Flight screen opens: tap BUY FOR (the price). After buying, the ASK A GROWN-UP tags are gone and Settings > DATA shows FULL FLIGHT: UNLOCKED. Stages still open in order, as the Full Flight screen says before buying: on a new install World 3 stays closed until the World 2 boss stage (2-5) is beaten, and each world's boss opens the next. To restore: Settings > DATA > RESTORE PURCHASE, or RESTORE on the Full Flight screen (both after the grown-up check).
+```
+
+- **Submit it with version 1.0.** Apple requires the first non-consumable to go in with a new app
+  version: add both to the same submission before Submit for Review [A11].
 - Play's description ("Unlocks the rest of World 3 (its first stage is free), Worlds 4 to 10, the ending and
   remix. One-time purchase.") is too long for Apple's field, so this says the same in fewer words: it
   doesn't promise anything that is already free. The game's own panel gives the full text before BUY.
@@ -403,6 +412,7 @@ required-reason API), and that `IosNoNetworkTest` is still green on the commit b
   privacy page as the support URL.
 - [ ] Family Sharing for `full_flight` (on or off) in App Store Connect; the description says nothing
   about it either way.
+- [ ] Add `full_flight` to the same submission as version 1.0 [A11].
 - [ ] Second subcategory (Adventure, Family, or none).
 - [ ] Copyright line, the EU Digital Services Act trader details (from the private notes, never here),
   and the App Review contact details.
@@ -412,7 +422,7 @@ required-reason API), and that `IosNoNetworkTest` is still green on the commit b
 
 ## Sources
 
-Read 2026-12-23.
+Read 2026-12-23, unless an entry says otherwise.
 
 - [A1] App Store Connect Help, App information (name, subtitle, privacy policy URL, category, Made for Kids): https://developer.apple.com/help/app-store-connect/reference/app-information/app-information
 - [A2] App Store Connect Help, Platform version information (promotional text, description, keywords, What's New, support URL): https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information
@@ -425,6 +435,7 @@ Read 2026-12-23.
 - The game's own pages, fetched 2026-12-23 to check the support and privacy URLs: https://jaypetez.github.io/work/byrdman/ and https://jaypetez.github.io/work/byrdman/privacy/
 - [A9] App Store Connect Help, In-app purchase information, and Turn on Family Sharing for in-app purchases (read 2026-12-27): https://developer.apple.com/help/app-store-connect/reference/in-app-purchases-and-subscriptions/in-app-purchase-information/ and https://developer.apple.com/help/app-store-connect/configure-in-app-purchase-settings/turn-on-family-sharing-for-in-app-purchases
 - [A10] Creating your product page (promoted in-app purchases; read 2026-12-27): https://developer.apple.com/app-store/product-page/
+- [A11] App Store Connect Help, Submit an In-App Purchase (read 2026-12-27): https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-in-app-purchase
 
 ## Decision
 
