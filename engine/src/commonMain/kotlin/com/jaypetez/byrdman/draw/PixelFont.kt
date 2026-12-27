@@ -206,6 +206,21 @@ object PixelFont {
     /** A line's height as drawn at [size]: capitals and the rim above the baseline, descenders and the rim below. */
     fun lineHeight(size: Float): Float = ((CAP + 1 + DESCENT + 1) * scaleOf(size)).toFloat()
 
+    /**
+     * How far a line of [s] reaches above its baseline in [face], in font pixels, rim left out: [above], but never
+     * less than a capital's [CAP], so English lays out as it always did and accents (`É` is 12) reach higher (#169).
+     */
+    fun lineAbove(face: Face, s: CharSequence): Int = maxOf(CAP, above(face, s))
+
+    /** How far a line of [s] reaches below its baseline in [face], rim left out: [below], but never less than [DESCENT]. */
+    fun lineBelow(face: Face, s: CharSequence): Int = maxOf(DESCENT, below(face, s))
+
+    /**
+     * [s]'s line as drawn at [size] in [face], the rim included: [lineHeight] for a line whose ink stays within a
+     * capital and a descender (every English one), taller for one whose accents reach higher (#169).
+     */
+    fun lineHeight(face: Face, s: CharSequence, size: Float): Float = ((lineAbove(face, s) + 1 + lineBelow(face, s) + 1) * scaleOf(size)).toFloat()
+
     /** The smallest text size at least [min] tall when drawn: [min] rounded up to a whole scale (#16's floors). */
     fun atLeast(min: Float): Float = sizeOf(maxOf(1, ceil(min / EM - 1e-4f).toInt()))
 
