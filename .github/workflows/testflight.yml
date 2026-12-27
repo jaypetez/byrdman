@@ -1,0 +1,178 @@
+name: testflight
+
+# The iOS app to TestFlight (#34; epic #25, decision 6). A Release archive for a device, exported for the
+# App Store and uploaded, signed for distribution by Xcode's cloud-managed signing through an App Store
+# Connect API key.
+#
+# Signing: the archive is built unsigned (the same archive ci's ios-app job checks on every PR), and
+# `xcodebuild -exportArchive` (method app-store-connect, signingStyle automatic) signs it with the team's
+# cloud-managed Apple Distribution certificate and an App Store profile it makes with the key. Nothing
+# signs for development: that would need a registered device (an App Store team may have none) and a
+# new development certificate, with its private key, on every fresh runner. An archive signed for
+# distribution would need the distribution certificate's private key in the runner's keychain, another
+# secret. Cloud-managed distribution signing with an API key needs a key with the Admin role: developers
+# report App Manager keys failing with "Cloud signing permission error", and an API key, unlike a user,
+# can't be given "Access to Cloud Managed Distribution Certificate" (Apple Developer Forums threads 698117
+# and 776036). docs/PUBLISHING.md asks for an Admin key.
+#
+# Who can run it: pushes to main and a manual run, nothing else. Never pull_request or
+# pull_request_target: a fork's PR must never run this or see its secrets. The job runs in the
+# `testflight` environment, whose rules (set by the owner, docs/PUBLISHING.md "iOS and TestFlight")
+# allow main only and wait for the owner's approval; its secrets exist only there. The job also skips
+# itself off main, so a manual run on another branch does nothing even before those rules exist.
+# iosApp/scripts/test-testflight-workflow.sh (run by ci's build-test job) checks these rules stay.
+#
+# Until the owner adds the secrets, the job says so and stops, green: a push to main isn't red for it.
+#
+# Secrets (environment `testflight` only): APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_API_ISSUER_ID,
+# APP_STORE_CONNECT_API_KEY_P8 (the whole .p8 file's text), APPLE_TEAM_ID. No step echoes them and none
+# runs `set -x`; the key file lives in $RUNNER_TEMP, owner-only, and is deleted at the end however the
+# job went.
+#
+# The build number is 100 + this workflow's run number (iosApp/scripts/archive.sh): strictly increasing.
+# A re-run of the same run makes the same number, which App Store Connect refuses: start a new run.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["iosApp/**", "engine/**", "core/**", "androidApp/src/main/assets/**"]
+
+permissions:
+  contents: read
+
+# One upload at a time, never cancelled halfway. A run waiting for the owner's approval holds the group
+# too: a newer push or manual run waits behind it (and replaces any other run waiting), so approving the
+# older run uploads the older commit first. To send only the newest, reject the older run's deployment;
+# the newest then starts (docs/PUBLISHING.md, iOS and TestFlight).
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    # GitHub-hosted only: this repo is public, so a self-hosted runner would run code from fork PRs.
+    runs-on: macos-26
+    if: github.ref == 'refs/heads/main'
+    environment: testflight
+    timeout-minutes: 90
+    env:
+      # Pinned the same as ci's ios-app job.
+      XCODE_APP: /Applications/Xcode_26.6.app
+      XCODEGEN_VERSION: 2.49.0
+      XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+    steps:
+      - name: Are the App Store Connect secrets set?
+        id: asc
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=""
+          [ -n "$KEY_ID" ] || missing="$missing APP_STORE_CONNECT_API_KEY_ID"
+          [ -n "$ISSUER_ID" ] || missing="$missing APP_STORE_CONNECT_API_ISSUER_ID"
+          [ -n "$KEY_P8" ] || missing="$missing APP_STORE_CONNECT_API_KEY_P8"
+          [ -n "$TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "::notice::No TestFlight upload: the testflight environment has no secret named:$missing. See docs/PUBLISHING.md, iOS and TestFlight."
+            echo "### No TestFlight upload" >> "$GITHUB_STEP_SUMMARY"
+            echo "The \`testflight\` environment is missing:$missing (docs/PUBLISHING.md, iOS and TestFlight)." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.asc.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        if: steps.asc.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+      # Third-party, in the job that holds the signing key: pinned to a commit, not a tag that can move.
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        if: steps.asc.outputs.ready == 'true'
+        with:
+          # A release build starts clean: nothing from another workflow's cache goes into it.
+          cache-disabled: true
+      - name: Xcode
+        if: steps.asc.outputs.ready == 'true'
+        run: |
+          if [ ! -d "$XCODE_APP" ]; then
+            echo "::error::$XCODE_APP is not on this runner; installed:"; ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+      - name: Engine framework for a device (Kotlin/Native, release)
+        if: steps.asc.outputs.ready == 'true'
+        run: ./gradlew --no-daemon :engine:linkReleaseFrameworkIosArm64
+      - name: Sounds for iOS (Ogg to CAF)
+        if: steps.asc.outputs.ready == 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install vorbis-tools
+          bash iosApp/scripts/convert-audio.sh
+      - name: Generate the Xcode project
+        if: steps.asc.outputs.ready == 'true'
+        run: |
+          curl -sSLf -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q -o "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          cd iosApp && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: The API key, to a file only this job's user can read
+        if: steps.asc.outputs.ready == 'true'
+        env:
+          KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          umask 077
+          printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/asc-api-key.p8"
+          # Export for the App Store, signed with the cloud-managed distribution certificate, and upload
+          # it straight to App Store Connect. The build number is ours (archive.sh): Xcode must not change it.
+          cat > "$RUNNER_TEMP/export-options.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+      - name: Archive (Release, unsigned; the export signs it)
+        if: steps.asc.outputs.ready == 'true'
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # The team goes in the archive so the export's automatic signing knows it; no key is needed here.
+          bash iosApp/scripts/archive.sh build/archive/Byrdman.xcarchive "$RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM_ID"
+      - name: Export and upload to TestFlight
+        if: steps.asc.outputs.ready == 'true'
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath build/archive/Byrdman.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/export-options.plist" -exportPath build/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc-api-key.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" 2>&1 | tail -n 60
+          echo "### TestFlight: build $((100 + RUN_NUMBER)) uploaded" >> "$GITHUB_STEP_SUMMARY"
+          echo "App Store Connect processes it before it shows in TestFlight (usually minutes)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc-api-key.p8" "$RUNNER_TEMP/export-options.plist"
