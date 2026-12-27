@@ -139,3 +139,4 @@ and up plus the ending; #130, #131). The **Supporter Pack** ($2.99) is off sale 
 - FTC case details (see `coppa.md`).
 - CAP Code 3.4.3 was read as quoted in the CAP guidance, not in the Code's section 3. CMA207's examples
   were seen through a page summary, and CMA7 was not read.
+- Apple's guideline wording was not re-read this run; it is a benchmark, not a rule for Play.
