@@ -96,8 +96,13 @@ object PaywallLayout {
 
     /** The paywall on a [w] x [h] screen, menu text at [scale], selling the worlds [names]; [price] is the price line. */
     fun of(w: Float, h: Float, scale: Float, names: List<String>, price: String): PaywallPlan {
-        val plan = onePage(w, h / 100f, scale, names, price)
-        if (!plan.fits || crowded(plan, w, h / 100f)) {
+        val u = h / 100f
+        val plan = onePage(w, u, scale, names, price)
+        fun holds(p: PaywallPlan) = p.fits && !crowded(p, w, u)
+        // Two pages for the line shown until the store gives a price means two with the price as well: it can arrive while
+        // a finger is on page one's NOT NOW, and one page has BUY in that spot (review of #177).
+        val waiting = FullFlightRules.priceLine(null)
+        if (!holds(plan) || price != waiting && !holds(onePage(w, u, scale, names, waiting))) {
             plan.fits = false
             plan.pages = paged(w, h / 100f, scale, names, price)
         }
@@ -320,6 +325,15 @@ object PaywallLayout {
             val captionBottom = 19.5f * u + (caption.lines - 1) * TextFit.pitch(caption.size) + lh(caption.size) * 4 / 14
             val headingSize = if (level == 2) floor else 6 * u
             val headingY = if (squeeze) closedHeadingY(u, headingSize) else 24 * u
+            // On a near-square screen (an unfolded phone) the caption reaches the heading: closed up, it is clear (#177 review).
+            if (aside == null) {
+                val x = if (squeeze) w - 23 * u else w - 19 * u
+                val at = TextFit.fit(l.heading, headingSize, w - 8 * u, floor, BOLD)
+                val over = PageLine.inkBox(at.first, at.size, w / 2, headingY, false)
+                if (PageLine.overlap(over, PageLine.inkBox(caption.first, caption.size, x, 19.5f * u, light)) ||
+                    caption.second != null && PageLine.overlap(over, PageLine.inkBox(caption.second, caption.size, x, 19.5f * u + TextFit.pitch(caption.size), light))
+                ) continue
+            }
             val listPitch = if (squeeze) close(listSize) else maxOf(FullFlightRules.WORLD_LIST_PITCH * u, TextFit.pitch(listSize))
             // Under the title's rim: where the list starts with no heading (#161).
             val titleFoot = 15 * u + PixelFont.scaleOf(9 * u)

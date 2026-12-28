@@ -805,6 +805,28 @@ class TextLayoutTest {
     /** Screens narrower than [short] or as low: an 854 x 480 phone with a navigation bar at its side too, and 800 x 480 (#177). */
     private val narrow = listOf(782 to 444, 782 to 456, 782 to 480, 800 to 480, 800 to 444, 720 to 480)
 
+    /** Unfolded phones, nearly square. */
+    private val unfolded = listOf(2208 to 1840, 2176 to 1812, 2160 to 1856)
+
+    /**
+     * #177 review: a price that arrives while the paywall is open never turns a two-page paywall into one page, where BUY
+     * is in the spot page one has NOT NOW: a finger on its way up from it would buy.
+     */
+    @Test
+    fun aPriceArrivingNeverBringsBuyToWhereNotNowWas() {
+        val bad = ArrayList<String>()
+        var paged = 0
+        for (h in listOf(444, 456, 480, 540, 720, 1080, 1600, 1840, 2220)) for (tenth in 100..240 step 2) for (t in TextSize.entries) {
+            val w = h * tenth / 100f
+            fun pages(price: String?) = paywall(t, price).paywallPlan(w, h.toFloat()).pages
+            if (pages(null) == null) continue
+            paged++
+            for (price in listOf("$4.99", "IDR 1.234.567,00")) if (pages(price) == null) bad += "${w}x$h $t $price"
+        }
+        assertEquals(emptyList(), bad)
+        assertTrue(paged > 0, "no size took two pages")
+    }
+
     /**
      * #177: English takes one page wherever it did. Where one page can't hold the paywall, two do: between them they
      * draw every world, all three fine-print lines, the ASK line, the price line and RESTORE's caption whole, none
@@ -816,7 +838,7 @@ class TextLayoutTest {
         val names = m0.worlds.filter(FullFlightRules::needsFullFlight).map(m0::worldName)
         val bad = ArrayList<String>()
         var twos = 0
-        for ((w, h) in sizes + short + narrow + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) {
+        for ((w, h) in sizes + short + narrow + unfolded + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) {
             for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
                 val m = paywall(t, price)
                 val where = "$price ${w}x$h $t"
@@ -824,7 +846,7 @@ class TextLayoutTest {
                 val fh = h.toFloat()
                 if (m.paywallPlan(fw, fh).pages == null) {
                     // What it draws on one page is the other paywall tests' to check, but for these screens.
-                    if ((w to h) in narrow) bad += problems(shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) })
+                    if ((w to h) in narrow + unfolded) bad += problems(shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) })
                     continue
                 }
                 twos++
