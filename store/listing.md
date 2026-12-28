@@ -240,6 +240,29 @@ The shots are a one-time capture; to retake one the same way:
    puts the fake store back to its debug default (unlock all ON). A leftover OFF breaks
    `FinaleE2ETest`, which expects a debug build to have Full Flight open.
 
+## App Store screenshots (#38)
+
+Six shots in `screenshots/ios/`, each at both sizes App Store Connect asks for: `iphone-6.9-*` (2868 x 1320)
+and `ipad-13-*` (2752 x 2064), landscape, no alpha. Apple scales them down for smaller devices.
+
+| # | File | Shot |
+|---|---|---|
+| 1 | `01-meadows-jump.png` | Byrdman mid-jump in Buttercup Meadows (1-1) |
+| 2 | `02-world-map.png` | The world map on World 1 |
+| 3 | `03-giant-crow.png` | The Giant Crow (1-5) |
+| 4 | `04-woods-jump.png` | Mid-jump in Whispering Woods (2-1) |
+| 5 | `05-shop-hats.png` | The shop's hats, prices in coins only |
+| 6 | `06-title.png` | The title with the daily card, on the same neutral date as Play's shot 7 |
+
+- **Free content only**, as a player without Full Flight sees it, with the save above. No real-money price.
+- **How they are made:** `StoreShotsTest` (`:engine`) plays each scene in the game host the iOS app runs, in that
+  device's window and safe areas, and draws it with the renderer the app's Metal frames are checked against. They
+  are not captures from a device. No Mac or simulator is needed, and the same code always draws the same pixels.
+- **To retake them:** `./gradlew :engine:jvmTest --tests '*StoreShotsTest.everyShot*' -PstoreShots`, then copy
+  `engine/build/store-shots/` to `store/screenshots/ios/`. Look at every one before committing.
+- Sizes: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications
+  (read 2026-12-27).
+
 ## Compliance review (2026-12-03)
 
 `/kids-compliance` on this text (AI review, not legal advice): **clear with risks**.

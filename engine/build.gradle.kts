@@ -58,6 +58,9 @@ tasks.named<Test>("jvmTest") {
     if (project.hasProperty("updateGoldens")) systemProperty("updateGoldens", "1")
     // ...in this directory, named here so a test never guesses it from the working directory.
     systemProperty("goldenDir", file("src/jvmTest/resources/golden").absolutePath)
+    // StoreShotsTest writes the App Store screenshots here with -PstoreShots (#38), and checks the committed ones.
+    if (project.hasProperty("storeShots")) systemProperty("storeShots", layout.buildDirectory.dir("store-shots").get().asFile.absolutePath)
+    inputs.files(rootProject.fileTree("store/screenshots/ios"), rootProject.file("store/listing.md")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("docs")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("androidApp/src/main/kotlin")).withPathSensitivity(PathSensitivity.RELATIVE)

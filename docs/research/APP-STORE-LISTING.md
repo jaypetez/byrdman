@@ -416,8 +416,8 @@ required-reason API), and that `IosNoNetworkTest` is still green on the commit b
 - [ ] Second subcategory (Adventure, Family, or none).
 - [ ] Copyright line, the EU Digital Services Act trader details (from the private notes, never here),
   and the App Review contact details.
-- [ ] Screenshots: iPhone 6.9-inch and iPad 13-inch sets (the screenshot job, #38), free content
-  preferred as on Play, nothing that shows a price, and every image fit for 4+ (2.3.8).
+- [ ] Screenshots: look at and upload the iPhone 6.9-inch and iPad 13-inch sets in `store/screenshots/ios/`
+  (`store/listing.md`, "App Store screenshots"): free content only, no price, fit for 4+ (2.3.8).
 - [ ] Run `/kids-compliance` on the final text and answers before submitting.
 
 ## Sources

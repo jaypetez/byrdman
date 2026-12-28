@@ -752,3 +752,35 @@ Connect yet.
   what the owner still decides.
 - Before submitting: the privacy policy needs its iOS paragraph, and the support URL must show the
   support email (both noted in that file); then `/kids-compliance` on the final text and answers.
+
+### External TestFlight test: the tester guide (#38)
+
+For adults you invite, once the internal build works. The first external build goes through Apple's beta
+review. **At least one tester needs a real iPad** (epic #25, decision 17). Names and emails stay in App Store
+Connect and your private notes, never here. A public link lets a tester join without giving you an email.
+
+Send this from your own account, with the link filled in:
+
+```text
+Hi! Would you help me test Byrdman, a little running and jumping game, on your iPhone or iPad before it goes on the App Store? It needs iOS 26 or iPadOS 26.
+
+1. Install Apple's free TestFlight app from the App Store.
+2. Open this link on the same device and tap Accept, then Install: <TestFlight link>
+3. Play a few stages. Please try:
+   - Training and World 1, and anything else you like.
+   - On an iPad: turn it upright and back in the middle of a run. If your iPad has windows turned on, make the game's window smaller and larger, and check that BACK still works at the top left.
+   - A game controller or a keyboard, if you have one.
+   - Lock the screen in the middle of a run, then come back.
+4. Worlds 3 to 10 are a purchase (the first stage of World 3 is free). In TestFlight purchases are free: Apple doesn't charge you, and the purchase doesn't carry over to the App Store version. If you try it, please also delete the game, install it again and tap RESTORE.
+5. To tell me about a problem, take a screenshot in the game, tap it, then tap Share Beta Feedback. Say which device you have.
+
+If your kids play, please keep their names, ages and photos out of the feedback. Apple also gets what you send. A test build stops working after 90 days.
+
+Thank you!
+```
+
+- Free purchases, feedback and the 90 days: https://testflight.apple.com/ (read 2026-12-27: "In-app purchases
+  are free only during beta testing, and any in-app purchases made during testing will not carry over to App
+  Store versions"). #38 first said external testers can't try the purchase; they can.
+- File what they find as issues, with no tester's name. On #38, record that one iPad and one iPhone tester
+  played, that the iPad window was resized, and how smooth it was. The iPad result also answers #157.
