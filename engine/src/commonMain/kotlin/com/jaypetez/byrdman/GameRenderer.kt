@@ -80,6 +80,7 @@ import com.jaypetez.byrdman.ui.WorldMapLook
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Move
 import com.jaypetez.byrdman.ui.Outfit
+import com.jaypetez.byrdman.ui.GrownUpPages
 import com.jaypetez.byrdman.ui.PageLine
 import com.jaypetez.byrdman.ui.PaywallLayout
 import com.jaypetez.byrdman.ui.PowerRings
@@ -2045,25 +2046,9 @@ class GameRenderer(images: ImageLoader) {
         columnText.clear()
     }
 
-    /** How far over its first row's baseline [line], drawn in [rows] rows, reaches, in font pixels: the rim, and "$" is taller than a capital. */
-    private fun above(line: String, rows: Int): Int {
-        val end = if (rows == 1) line.length else TextFit.splitAt(line)
-        // #169: an accented capital reaches higher still (measured; in English only "$" passes a capital, as allowed here).
-        val ink = PixelFont.above(PixelFont.faceOf(text), line, 0, maxOf(0, end)) + 1
-        for (i in 0 until end) if (line[i] == '$') return maxOf(PixelFont.CAP + 3, ink)
-        return maxOf(PixelFont.CAP + 1, ink)
-    }
-
-    /** How far under its last row's baseline [line], drawn in [rows] rows, reaches, in font pixels: the rim, and descenders when it has any. */
-    private fun below(line: String, rows: Int): Int {
-        val start = if (rows == 1) 0 else TextFit.splitAt(line) + 1
-        // #169: and a cedilla ("ç", three font pixels down), measured. English ink hangs at most two ("g", "$", "_"),
-        // which the rule below already decides, so English is as it was.
-        val drop = PixelFont.below(PixelFont.faceOf(text), line, start, line.length)
-        val ink = if (drop >= PixelFont.DESCENT) drop + 1 else 1
-        for (i in start until line.length) if (line[i] in "gjpqy,;") return maxOf(PixelFont.DESCENT + 1, ink)
-        return ink
-    }
+    /** How far [line], drawn in [rows] rows, reaches over its first baseline and under its last, in font pixels ([GrownUpPages.above]). */
+    private fun above(line: String, rows: Int): Int = GrownUpPages.above(PixelFont.faceOf(text), line, rows)
+    private fun below(line: String, rows: Int): Int = GrownUpPages.below(PixelFont.faceOf(text), line, rows)
 
     /** The entities on screen this frame: one list, refilled every frame, so drawing them allocates nothing. */
     private val things = ArrayList<com.jaypetez.byrdman.core.Entity>()
@@ -3363,25 +3348,7 @@ class GameRenderer(images: ImageLoader) {
             // The ending's wordless panels (batch 40): the whole screen, SKIP over them.
             is Screen.Ending -> Unit // drawn full-screen by drawMenu, before the safe rectangle
             is Screen.Support -> drawSupport(c, menu, w, u)
-            is Screen.ParentGate -> {
-                overlay(c, w)
-                overlay(c, w)
-                // Clear of BACK's label (#169: a longer language's title ran into it); English fits as it was.
-                fitText(c, Text["gate_title"], w / 2, 14 * u, titleRoomClearOfBack(menu, w, u), 9 * u, rimmed = true)
-                // Its words come from the engine (#32: no price or product name before the check).
-                drawGateWhy(c, com.jaypetez.byrdman.ui.ParentGate.why(s.gateFor), s.question.text, w, u)
-                text.color = Color.rgb(255, 214, 92)
-                fitText(c, s.question.text, w / 2, 36 * u, w - 8 * u, 7 * u, rimmed = true)
-                // What has been typed, in a box above the keypad.
-                val boxL = w / 2 - 16 * u
-                val boxR = w / 2 + 16 * u
-                fill.color = Color.argb(215, 62, 39, 49)
-                c.drawRoundRect(boxL, 40 * u, boxR, 50 * u, 2 * u, 2 * u, fill)
-                text.color = Color.WHITE
-                fitText(c, s.entry.ifEmpty { "_" }, w / 2, 48 * u, boxR - boxL - 2 * u, 7 * u)
-                val foot = Text[if (menu.gateWaiting) "gate_resting" else "gate_no_rush"]
-                fitText(c, foot, w / 2, 88 * u, w - 8 * u, 3.4f * u, rimmed = true)
-            }
+            is Screen.ParentGate -> drawCheck(c, menu, s, w, u)
             is Screen.Results -> if (s.daily != null) {
                 drawDailyResults(c, menu, s, w, u)
             } else if (s.bonus != null) {
@@ -4100,23 +4067,34 @@ class GameRenderer(images: ImageLoader) {
     private fun drawPaywallPage(c: Canvas, menu: Menu, pages: List<List<PageLine>>, w: Float, u: Float) {
         trailerDrawn = -1
         val page = ((menu.screen as? Screen.Paywall)?.page ?: 0).coerceIn(pages.indices)
-        for (line in pages[page]) {
+        drawPageLines(c, pages[page], w, u)
+        pageNumber(c, page, pages.size, w - 9 * u, 88 * u, u)
+        val note = menu.paywallNote
+        if (note != null) fitText(c, note, w / 2, Menu.PAYWALL_NOTE_Y * u, w - 8 * u, 3.2f * u, rimmed = true)
+    }
+
+    /** One page of a paged screen (#177), its lines where the layout put them. */
+    private fun drawPageLines(c: Canvas, lines: List<PageLine>, w: Float, u: Float) {
+        for (line in lines) {
             text.isFakeBoldText = !line.light
             text.textSize = line.size
             text.color = when (line.tint) {
                 PageLine.Tint.WHITE -> Color.WHITE
                 PageLine.Tint.GOLD -> Color.rgb(255, 214, 92)
                 PageLine.Tint.ASK -> ASK_TINT
+                PageLine.Tint.THANKS -> Color.rgb(99, 199, 77)
             }
             outlined(c, line.text, line.x, line.y)
             if (recordFits) recordFit(line.text, text.measureText(line.text), w - 2 * u, line.size, line.x, line.y)
         }
         text.isFakeBoldText = true
         text.color = Color.WHITE
+    }
+
+    /** "1 / 2" on a paged screen (#177), centred on [x], its baseline at [y]. */
+    private fun pageNumber(c: Canvas, page: Int, of: Int, x: Float, y: Float, u: Float) {
         text.textSize = PixelFont.atLeast(TextFit.MIN_UNITS * u)
-        outlined(c, "${page + 1} / ${pages.size}", w - 9 * u, 88 * u)
-        val note = menu.paywallNote
-        if (note != null) fitText(c, note, w / 2, Menu.PAYWALL_NOTE_Y * u, w - 8 * u, 3.2f * u, rimmed = true)
+        outlined(c, "${page + 1} / $of", x, y)
     }
 
     // ------------------------------------------------------------------ the upsell's pictures (#277)
@@ -4305,6 +4283,17 @@ class GameRenderer(images: ImageLoader) {
         // title ran into it), shrunk only when it doesn't fit there.
         val title = Text["support_title"]
         val titleRows = fitText(c, title, w / 2, 13 * u, titleRoomClearOfBack(menu, w, u), 9 * u, rimmed = true)
+        val pages = menu.supportPages(w, height, menuScale)
+        if (pages != null) {
+            // #177: on two pages: what the pack is, then what it costs, with BUY.
+            val page = ((menu.screen as? Screen.Support)?.page ?: 0).coerceIn(pages.indices)
+            drawPageLines(c, pages[page], w, u)
+            if (page == 0) drawLooks(c, w, u, GrownUpPages.PAGED_BIRD_Y, GrownUpPages.PAGED_NAME_Y)
+            pageNumber(c, page, pages.size, w - 9 * u, 89 * u, u)
+            val note = menu.supportNote
+            if (note != null) fitText(c, note, w / 2, Menu.SUPPORT_NOTE_Y * u, w - 8 * u, 3 * u, rimmed = true)
+            return
+        }
         val titleFoot = floor(13 * u + (titleRows - 1) * fitSize * TextFit.LINE_GAP / 2 + 0.5f) + below(title, titleRows) * PixelFont.scaleOf(fitSize)
         val gold = Color.rgb(255, 214, 92)
         // Three parts, each clear of the next however its lines wrap or grow (#142): what it is, under the title; the
@@ -4314,17 +4303,7 @@ class GameRenderer(images: ImageLoader) {
         columnLine(Text["support_contents"], 28.5f * u, 3.4f * u)
         columnLine(Text["support_looks_only"], 33.5f * u, 3.4f * u)
         drawColumn(c, w / 2, titleFoot, 39 * u, w - 8 * u)
-        // The four looks, each on its own bird: as far apart as the longest name needs on one row.
-        val looks = supportLooks
-        val pitch = minOf(42 * u, (w - 8 * u) / looks.size)
-        var foot = 56 * u
-        for ((i, look) in looks.withIndex()) {
-            val cx = w / 2 + (i - 1.5f) * pitch
-            drawBird(c, look.first, runFrame(), cx, 50.5f * u, 8 * u)
-            val name = look.second.uppercase()
-            val rows = fitText(c, name, cx, 56 * u, pitch, 3 * u, rimmed = true)
-            foot = maxOf(foot, floor(56 * u + (rows - 1) * fitSize * TextFit.LINE_GAP / 2 + 0.5f) + below(name, rows) * PixelFont.scaleOf(fitSize))
-        }
+        val foot = drawLooks(c, w, u, GrownUpPages.BIRD_Y, GrownUpPages.NAME_Y)
         if (menu.supporter) {
             columnLine(Text.format("support_thanks", SupporterRules.CREDITS_THANKS), 68 * u, 3.4f * u, Color.rgb(99, 199, 77))
         } else {
@@ -4334,6 +4313,22 @@ class GameRenderer(images: ImageLoader) {
         drawColumn(c, w / 2, foot, 81.5f * u, w - 8 * u)
         val note = menu.supportNote
         if (note != null) fitText(c, note, w / 2, Menu.SUPPORT_NOTE_Y * u, w - 8 * u, 3 * u, rimmed = true)
+    }
+
+    /** The Supporter Pack's four looks, each on its own bird at [birdY] with its name at [nameY], in units; returns the names' foot, in pixels. */
+    private fun drawLooks(c: Canvas, w: Float, u: Float, birdY: Float, nameY: Float): Float {
+        // As far apart as the longest name needs on one row.
+        val looks = supportLooks
+        val pitch = minOf(42 * u, (w - 8 * u) / looks.size)
+        var foot = nameY * u
+        for ((i, look) in looks.withIndex()) {
+            val cx = w / 2 + (i - 1.5f) * pitch
+            drawBird(c, look.first, runFrame(), cx, birdY * u, 8 * u)
+            val name = look.second.uppercase()
+            val rows = fitText(c, name, cx, nameY * u, pitch, 3 * u, rimmed = true)
+            foot = maxOf(foot, floor(nameY * u + (rows - 1) * fitSize * TextFit.LINE_GAP / 2 + 0.5f) + below(name, rows) * PixelFont.scaleOf(fitSize))
+        }
+        return foot
     }
 
     // ------------------------------------------------------------------ the daily challenge
@@ -5049,97 +5044,55 @@ class GameRenderer(images: ImageLoader) {
         fitText(c, second, x, midB + sizeB * 0.35f, width, if (scaled) secondSize else sizeB, rimmed, scaled)
     }
 
-    /**
-     * The grown-up check's explanation (#31 review): at the menu text size on baseline 24 units, and on two
-     * lines rather than one shrunk back a step ([TextFit.fitTwo]), so a bigger TEXT SIZE really is bigger.
-     * The two lines sit between the title (baseline 14 units) and the question's capitals (36 units); when
-     * they can't, it is one line as [fitText] draws it. Worked out once per text, size and room.
-     */
-    private fun drawGateWhy(c: Canvas, why: String, question: String, w: Float, u: Float) {
-        val asked = menuSize(3.6f * u)
-        val room = w - 8 * u
-        if (why != gateWhyText || asked != gateWhyAsked || room != gateWhyRoom || question != gateWhyQuestion) {
-            gateWhyText = why
-            gateWhyAsked = asked
-            gateWhyRoom = room
-            gateWhyQuestion = question
-            val min = PixelFont.atLeast(TextFit.MIN_UNITS * height / 100f)
-            val face = PixelFont.faceOf(text)
-            // The title is capitals: nothing under its baseline but the rim.
-            val titleFoot = 14 * u + PixelFont.scaleOf(9 * u)
-            val questionTop = 36 * u - (maxOf(PixelFont.CAP, PixelFont.above(face, question)) + 1) * PixelFont.scaleOf(7 * u)
-            // Two rows [f] between the title and the question: true (and [gateWhyY] set) when they fit there.
-            // #169: the letters measured, so an accented capital (over a capital's height) or a cedilla (under the
-            // baseline) keeps clear too; in English no letter passes a capital or a descender, so all is as it was.
-            fun place(f: TextFit.Fit): Boolean {
-                val second = f.second ?: return false
-                val s = PixelFont.scaleOf(f.size)
-                val rise = (maxOf(PixelFont.CAP, PixelFont.above(face, f.first)) + 1) * s
-                val drop = (maxOf(PixelFont.DESCENT, PixelFont.below(face, second)) + 1) * s
-                val pitch = gateWhyPitch(f)
-                val top = titleFoot + 0.5f * u + rise
-                val bottom = questionTop - 0.5f * u - drop - pitch
-                gateWhyY = maxOf(24 * u - pitch / 2, top)
-                return gateWhyY <= bottom
-            }
-            val asTwo = TextFit.fitTwo(why, asked, room, min, measureInked)
-            var f: TextFit.Fit? = if (asTwo.second != null && !place(asTwo)) null else asTwo
-            if (f == null) {
-                // What [fitText] would draw instead (one line, or two about 24 units). #171 review: where those two rows
-                // would run into the title or the question (a longer language), they go between them, a step smaller
-                // at a time while they don't fit, down to the floor. Never cut: that is [fitText]'s last resort.
-                val fb = TextFit.fit(why, asked, room, min, measureInked)
-                val second = fb.second
-                if (second != null && !fb.cut) {
-                    val s0 = PixelFont.scaleOf(fb.size)
-                    val gap = fb.size * TextFit.LINE_GAP / 2
-                    val clashes = 24 * u - gap - (maxOf(PixelFont.CAP, PixelFont.above(face, fb.first)) + 1) * s0 < titleFoot ||
-                        24 * u + gap + (maxOf(PixelFont.DESCENT, PixelFont.below(face, second)) + 1) * s0 > questionTop
-                    var size = fb.size
-                    while (clashes) {
-                        val two = TextFit.Fit(fb.first, second, size, true, false)
-                        if (measureInked(fb.first, size) <= room && measureInked(second, size) <= room && place(two)) {
-                            f = two
-                            break
-                        }
-                        if (PixelFont.scaleOf(size) <= PixelFont.scaleOf(min)) break
-                        size = PixelFont.sizeOf(PixelFont.scaleOf(size) - 1)
-                    }
-                }
-            }
-            gateWhyFit = f
+    /** The grown-up check: why it is asked, the question, what has been typed and the line under the keypad; on two pages where one can't hold it (#177). */
+    private fun drawCheck(c: Canvas, menu: Menu, s: Screen.ParentGate, w: Float, u: Float) {
+        overlay(c, w)
+        overlay(c, w)
+        // Clear of BACK's label (#169: a longer language's title ran into it); English fits as it was.
+        fitText(c, Text["gate_title"], w / 2, 14 * u, titleRoomClearOfBack(menu, w, u), 9 * u, rimmed = true)
+        // Its words come from the engine (#32: no price or product name before the check).
+        val plan = menu.checkPlan(s, w, height, menuScale)
+        val pages = plan.pages
+        if (pages != null) {
+            // #177: on two pages: why, then the question and keypad.
+            val page = s.page.coerceIn(pages.indices)
+            drawPageLines(c, pages[page], w, u)
+            pageNumber(c, page, pages.size, w - GrownUpPages.PAGE_FROM_RIGHT * u, GrownUpPages.PAGE_Y * u, u)
+            if (page < pages.size - 1) return
+        } else {
+            drawGateWhy(c, com.jaypetez.byrdman.ui.ParentGate.why(s.gateFor), plan.why, w, u)
+            text.color = Color.rgb(255, 214, 92)
+            fitText(c, s.question.text, w / 2, 36 * u, w - 8 * u, 7 * u, rimmed = true)
         }
-        val f = gateWhyFit
-        if (f == null || f.second == null) {
+        // What has been typed, in a box above the keypad.
+        val boxL = w / 2 - 16 * u
+        val boxR = w / 2 + 16 * u
+        fill.color = Color.argb(215, 62, 39, 49)
+        c.drawRoundRect(boxL, 40 * u, boxR, 50 * u, 2 * u, 2 * u, fill)
+        text.color = Color.WHITE
+        fitText(c, s.entry.ifEmpty { "_" }, w / 2, 48 * u, boxR - boxL - 2 * u, 7 * u)
+        if (pages != null) return
+        val foot = Text[if (menu.gateWaiting) "gate_resting" else "gate_no_rush"]
+        fitText(c, foot, w / 2, 88 * u, w - 8 * u, 3.4f * u, rimmed = true)
+    }
+
+    /** The grown-up check's explanation, where [GrownUpPages] placed it: two rows clear of the title and the question, else a fitted line. */
+    private fun drawGateWhy(c: Canvas, why: String, placed: GrownUpPages.Why?, w: Float, u: Float) {
+        val room = w - 8 * u
+        val second = placed?.fit?.second
+        if (placed == null || second == null) {
             fitText(c, why, w / 2, 24 * u, room, 3.6f * u, rimmed = true)
             return
         }
+        val f = placed.fit
         text.textSize = f.size
-        val pitch = gateWhyPitch(f)
-        outlined(c, f.first, w / 2, gateWhyY)
-        outlined(c, f.second, w / 2, gateWhyY + pitch)
+        outlined(c, f.first, w / 2, placed.y)
+        outlined(c, second, w / 2, placed.y + placed.pitch)
         if (recordFits) {
-            recordFit(f.first, TextFit.inked(text.measureText(f.first), f.size), room, f.size, w / 2, gateWhyY)
-            recordFit(f.second, TextFit.inked(text.measureText(f.second), f.size), room, f.size, w / 2, gateWhyY + pitch)
+            recordFit(f.first, TextFit.inked(text.measureText(f.first), f.size), room, f.size, w / 2, placed.y)
+            recordFit(second, TextFit.inked(text.measureText(second), f.size), room, f.size, w / 2, placed.y + placed.pitch)
         }
     }
-    private var gateWhyText: String? = null
-    private var gateWhyQuestion: String? = null
-
-    /**
-     * From the grown-up check's explanation's first baseline to its second: [TextFit.pitch], or more when the first
-     * row's descenders and the second's accents need it (#169); in English never more.
-     */
-    private fun gateWhyPitch(f: TextFit.Fit): Float {
-        val face = PixelFont.faceOf(text)
-        val s = PixelFont.scaleOf(f.size)
-        val inked = (maxOf(PixelFont.DESCENT, PixelFont.below(face, f.first)) + 1 + maxOf(PixelFont.CAP, PixelFont.above(face, f.second ?: "")) + 1) * s
-        return maxOf(TextFit.pitch(f.size), inked.toFloat())
-    }
-    private var gateWhyAsked = -1f
-    private var gateWhyRoom = -1f
-    private var gateWhyFit: TextFit.Fit? = null
-    private var gateWhyY = 0f
 
     /** A wrapped line's fit, kept while its size and room stay the same. */
     private class Wrapped(val size: Float, val room: Float, val fit: TextFit.Fit)
