@@ -39,7 +39,7 @@ class TextLayoutTest {
     /** An 854 x 480 phone whose status bar counts as an inset (#147): what is left of its height. */
     private val short = listOf(854 to 456, 854 to 444)
 
-    private val sizes = listOf(854 to 480, 960 to 720, 960 to 540, 1920 to 1080, 2400 to 1080)
+    private val sizes = listOf(854 to 456, 854 to 444, 854 to 480, 960 to 720, 960 to 540, 1920 to 1080, 2400 to 1080)
     private val today = LocalDate(2026, 3, 3)
 
     private fun menu(t: TextSize, upTo: String = "3-5", price: String? = "$4.99"): Menu {
@@ -282,12 +282,16 @@ class TextLayoutTest {
                 m.press("goals:event")
                 assertEquals(null, m.eventNow(), "no event on")
                 val cells = GoalsLayout.cells("event", w.toFloat(), h.toFloat())
-                val panel = RectF(cells.first().left, cells.first().top, cells.first().right, cells.last().bottom)
+                val panel = RectF()
                 val s = shoot("calendar", t, w, h, listOf(panel)) { r, c ->
                     r.drawMenu(c, m)
+                    panel.set(r.eventCalendarPanel.left, r.eventCalendarPanel.top, r.eventCalendarPanel.right, r.eventCalendarPanel.bottom)
                     if (r.eventCalendarDrawn) panels++
                 }
                 bad += problems(s)
+                // As wide as the cards, but for the short screens (#189), where it still keeps the screen's margins.
+                if ((w to h) !in short && (panel.left != cells.first().left || panel.right != cells.first().right)) bad += "${s.name}: the panel is $panel"
+                if (panel.left < 3.9f * h / 100 || panel.right > w - 3.9f * h / 100) bad += "${s.name}: the panel reaches the screen's margin"
                 val inPanel = lines(s.boxes).filter { panel.contains((it.left + it.right) / 2, (it.top + it.bottom) / 2) }.sortedBy { it.top }
                 val drawn = inPanel.joinToString(" ") { it.text }
                 val want = Words.eventCalendar(null)
@@ -1004,7 +1008,8 @@ class TextLayoutTest {
     /**
      * The power-up preview's ring (#16 review): when its lines move up it shrinks, and below 1.5 units
      * it isn't drawn rather than drawn as a dot. That is only the magnet at 854 x 480 (four rows of
-     * details; it was a 2.3 px ring); every other power-up, screen and TEXT SIZE keeps a ring at least
+     * details; it was a 2.3 px ring), and the rocket too under a status bar there (#189: its name, blurb and details
+     * take two rows each); the selected card still shows the ring. Every other power-up, screen and TEXT SIZE keeps a ring at least
      * 1.5 units across the radius.
      */
     @Test
@@ -1017,7 +1022,7 @@ class TextLayoutTest {
                 m.press("item:${up.id}")
                 var ring = -1f
                 shoot("ring", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m); ring = r.previewRing }
-                val none = w == 854 && up == com.jaypetez.byrdman.ui.Upgrade.MAGNET
+                val none = w == 854 && (up == com.jaypetez.byrdman.ui.Upgrade.MAGNET || h < 480 && up == com.jaypetez.byrdman.ui.Upgrade.ROCKET)
                 if (none && ring != 0f) bad += "${w}x$h $t ${up.id}: ring $ring, want none"
                 if (!none && ring < 1.5f * h / 100f) bad += "${w}x$h $t ${up.id}: ring $ring under 1.5 units"
             }
@@ -1074,7 +1079,7 @@ class TextLayoutTest {
     }
 
     /** The Goals screens' sizes: a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
-    private val goalsSizes = listOf(854 to 480, 960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
+    private val goalsSizes = listOf(854 to 456, 854 to 444, 854 to 480, 960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
 
     @Test
     fun theCheckSeesAnOverlap() {

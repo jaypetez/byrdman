@@ -599,7 +599,12 @@ object GoalsLayout {
             "achievements" -> {
                 // Always sized for a full page (two rows), above the pager's band.
                 val ids = ACHIEVEMENT_PAGES[page.coerceIn(0, ACHIEVEMENT_PAGES.size - 1)]
-                grid("achievement", PAGE_SIZE, PAGE_COLUMNS, w, u, top, ShopLayout.PAGED_BOTTOM * u, 2 * u, byColumn = false)
+                // On a phone under 472 pixels tall (854 x 480 less its status bar, #189) the smallest text takes so much
+                // of a card that a name on two rows left none for the description: the cards take the room beside and
+                // over them.
+                val low = PixelFont.atLeast(TextFit.MIN_UNITS * u) > 5.3f * u
+                (if (low) grid("achievement", PAGE_SIZE, PAGE_COLUMNS, w, u, 31 * u, ShopLayout.PAGED_BOTTOM * u, 2 * u, byColumn = false, rowGap = u, most = w)
+                else grid("achievement", PAGE_SIZE, PAGE_COLUMNS, w, u, top, ShopLayout.PAGED_BOTTOM * u, 2 * u, byColumn = false))
                     .take(ids.size)
                     .mapIndexed { k, b -> b.copy(id = "achievement:${ids[k]}") }
             }
@@ -611,18 +616,18 @@ object GoalsLayout {
     /** The gap between the stats tab's rows and columns, in units of h/100. */
     const val STAT_GAP = 0.6f
 
-    private fun grid(prefix: String, count: Int, cols: Int, w: Float, u: Float, top: Float, bottom: Float, gap: Float, byColumn: Boolean): List<Button> {
+    private fun grid(prefix: String, count: Int, cols: Int, w: Float, u: Float, top: Float, bottom: Float, gap: Float, byColumn: Boolean, rowGap: Float = gap, most: Float = 150 * u): List<Button> {
         val rows = (count + cols - 1) / cols
-        val areaW = minOf(150 * u, w - 8 * u)
+        val areaW = minOf(most, w - 8 * u)
         val cellW = (areaW - (cols - 1) * gap) / cols
-        val cellH = (bottom - top - (rows - 1) * gap) / rows
+        val cellH = (bottom - top - (rows - 1) * rowGap) / rows
         val left = w / 2 - areaW / 2
         return (0 until count).map { i ->
             // A list (stats) reads down each column; badges read across each row.
             val col = if (byColumn) i / rows else i % cols
             val row = if (byColumn) i % rows else i / cols
             val x = left + col * (cellW + gap)
-            val y = top + row * (cellH + gap)
+            val y = top + row * (cellH + rowGap)
             Button("$prefix:$i", x, y, x + cellW, y + cellH, enabled = false)
         }
     }

@@ -1962,12 +1962,17 @@ class Menu(
 
         /**
          * The title's event banner while an event is on: on the right, under SETTINGS and the title,
-         * above REMIX. Tapping it opens the event's missions.
+         * above REMIX. Tapping it opens the event's missions. On a phone too short for its rows at the smallest text
+         * (854 x 444, #189) it is a little taller, upwards into the gap under SETTINGS.
          */
         fun eventCard(w: Float, h: Float): Button {
             val u = h / 100f
-            return Button("event", w - 30 * u, 27 * u, w - 4 * u, 56 * u, label = Text["button_event"])
+            val top = minOf(27 * u, 56 * u - CARD_LEAST * com.jaypetez.byrdman.draw.PixelFont.atLeast(TextFit.MIN_UNITS * u))
+            return Button("event", w - 30 * u, top, w - 4 * u, 56 * u, label = Text["button_event"])
         }
+
+        /** The event card's least height, in the smallest text's size: its five rows (#189). */
+        private const val CARD_LEAST = 5.3f
 
         /** From a card's bottom to its PRACTICE button's top when IRON sits between (the target time is on the card, #153). */
         const val IRON_TO_PRACTICE = 14f
