@@ -2908,23 +2908,28 @@ class GameRenderer(images: ImageLoader) {
             }
         } else if (g.mode == Mode.REMIX) {
             val course = g.course!!
-            outlined(c, remixHud(course.pieces), w - pad, pad + 9f * hud)
+            val top = remixHud(course.pieces)
+            outlined(c, top, w - pad, pad + 9f * hud)
             // "TIME 0:23.4" (RemixRecord.format), written into a reused buffer: it changes every tick (#30).
-            var k = NumberText.write(Text["hud_time"], hudChars, 0)
+            val time = Text["hud_time"]
+            var k = NumberText.write(time, hudChars, 0)
             k = writeRemixTime(g.tick, hudChars, k)
-            if (g.assist.any) k = NumberText.write(Text["hud_assisted_time"], hudChars, k)
-            outlined(c, hudChars, k, w - pad, pad + 20f * hud)
+            val tag = if (g.assist.any) Text["hud_assisted_time"] else ""
+            k = NumberText.write(tag, hudChars, k)
+            outlined(c, hudChars, k, w - pad, hudSecondLine(top, pad + 9f * hud, time, tag, pad + 20f * hud))
         } else {
             val best = Text[if (g.mode == Mode.DAILY) "hud_daily_best" else "hud_best"]
             // Written into a reused buffer: the score changes all the time (#30).
-            var k = NumberText.write(Text["hud_score"], hudChars, 0)
+            val score = Text["hud_score"]
+            var k = NumberText.write(score, hudChars, 0)
             k = NumberText.write(g.score.toLong(), hudChars, k)
             outlined(c, hudChars, k, w - pad, pad + 9f * hud)
             k = NumberText.write(best, hudChars, 0)
             k = NumberText.write(" ", hudChars, k)
             k = NumberText.write(g.best.toLong(), hudChars, k)
-            if (g.assist.any) k = NumberText.write(Text["hud_assisted_score"], hudChars, k)
-            outlined(c, hudChars, k, w - pad, pad + 20f * hud)
+            val tag = if (g.assist.any) Text["hud_assisted_score"] else ""
+            k = NumberText.write(tag, hudChars, k)
+            outlined(c, hudChars, k, w - pad, hudSecondLine(score, pad + 9f * hud, best, tag, pad + 20f * hud))
         }
         if (demo) outlined(c, Text["hud_demo"], w - pad, pad + if (g.featherTier > 0) 50f * hud else 32f * hud)
 
@@ -3028,6 +3033,17 @@ class GameRenderer(images: ImageLoader) {
         c.drawCircle(cx, cy, r, stroke)
         c.drawLine(cx, cy, cx, cy - 0.7f * r, stroke)
         c.drawLine(cx, cy, cx + 0.55f * r, cy, stroke)
+    }
+
+    /**
+     * The baseline of the HUD's second line on the right (BEST, a remix's TIME): [want], or lower when the letters
+     * need it (#169: a cedilla in [upper], on baseline [upperY], over an accented capital in [lower] or the ASSISTED [tag] after it). English
+     * letters never do, so it is as it was. Measured in place: the frame allocates nothing (#30).
+     */
+    private fun hudSecondLine(upper: String, upperY: Float, lower: String, tag: String, want: Float): Float {
+        val face = PixelFont.faceOf(text)
+        val room = PixelFont.below(face, upper) + 1 + maxOf(PixelFont.above(face, lower), PixelFont.above(face, tag)) + 1
+        return maxOf(want, floor(upperY + 0.5f) + room * PixelFont.scaleOf(text.textSize))
     }
 
     /** The HUD's text written in place (a score, a remix time): reused every frame (#30). */
@@ -4536,8 +4552,8 @@ class GameRenderer(images: ImageLoader) {
         overlay(c, w)
         text.textAlign = Paint.Align.CENTER
         text.color = Color.WHITE
-        text.textSize = 7 * u
-        outlined(c, Text["licences_title"], w / 2, 13 * u)
+        // Clear of BACK's label (#169: a longer language's title ran into it); shrunk only when it doesn't fit there.
+        fitText(c, Text["licences_title"], w / 2, 13 * u, titleRoomClearOfBack(menu, w, u), 7 * u, rimmed = true, scaled = false)
         val pages = menu.licencePages
         val page = pages.getOrNull(s.page).orEmpty()
         fill.color = Color.argb(215, 24, 20, 37)
@@ -4852,18 +4868,50 @@ class GameRenderer(images: ImageLoader) {
      * [underY]. That line moves down only as far as the title needs, as a bigger TEXT SIZE or a second row grows it up
      * into the title (#140, #142), and is drawn smaller where it would pass [limit] (pixels). [short] is drawn instead
      * when [under] does not fit on one row. [titleRoom]: the title's room, in pixels.
+     *
+     * When the small line has no room at all under the title, even at the text floor (#169: a longer language takes
+     * two rows on 854 x 480), the title moves up by what is missing, and no further.
      */
     private fun titleOver(
         c: Canvas, title: String, y: Float, size: Float, under: String, underY: Float, underSize: Float, limit: Float,
         w: Float, u: Float, titleRoom: Float = w - 8 * u, short: String = under,
     ) {
         val room = w - 8 * u
-        val rows = fitText(c, title, w / 2, y * u, titleRoom, size * u, rimmed = true)
+        val rows = fitText(c, title, w / 2, y * u, titleRoom, size * u, draw = false)
         val half = (rows - 1) * fitSize * TextFit.LINE_GAP / 2
         val foot = floor(y * u + half + 0.5f) + below(title, rows) * PixelFont.scaleOf(fitSize)
         val line = if (fitText(c, under, 0f, 0f, room, underSize * u, draw = false) > 1) short else under
+        val lineRows = fitText(c, line, 0f, 0f, room, underSize * u, draw = false)
+        val fit = if (lineRows > 1) wrapped[line]?.fit else null
+        val second = fit?.second
+        val s = PixelFont.scaleOf(fitSize)
+        // From the first row's baseline to the second's: what their letters need, when that is more than [fitText] leaves.
+        val pitch = if (second == null) 0f else ((below(fit.first, 1) + above(second, 1)) * s).toFloat()
+        // #169: a cedilla or an accented capital, past what English letters reach, so English rows stay as they were.
+        val tall = fit != null && second != null && (below(fit.first, 1) > PixelFont.DESCENT + 1 || above(second, 1) > PixelFont.CAP + 1)
+        if (tall && fit != null && second != null && pitch > fit.size * TextFit.LINE_GAP) {
+            val rise = above(fit.first, 1) * s
+            val lowest = floor(limit) - below(second, 1) * s - pitch
+            val first = minOf(maxOf(floor(underY * u - pitch / 2 + 0.5f), ceil(foot) + rise), lowest)
+            fitText(c, title, w / 2, y * u - maxOf(0f, foot - (first - rise)), titleRoom, size * u, rimmed = true)
+            text.textSize = fit.size
+            outlined(c, fit.first, w / 2, first)
+            outlined(c, second, w / 2, first + pitch)
+            if (recordFits) {
+                recordFit(fit.first, measureInked(fit.first, fit.size), room, fit.size, w / 2, first)
+                recordFit(second, measureInked(second, fit.size), room, fit.size, w / 2, first + pitch)
+            }
+            return
+        }
         columnText.clear()
         columnLine(line, underY * u, underSize * u)
+        var lift = 0f
+        if (!placeColumn(c, foot, limit, room)) {
+            val placed = fitText(c, line, 0f, 0f, room, columnSizes[0], scaled = false, draw = false)
+            val top = columnCentres[0] - (placed - 1) * fitSize * TextFit.LINE_GAP / 2 - above(line, placed) * PixelFont.scaleOf(fitSize)
+            lift = maxOf(0f, foot - top)
+        }
+        fitText(c, title, w / 2, y * u - lift, titleRoom, size * u, rimmed = true)
         drawColumn(c, w / 2, foot, limit, room)
     }
 
@@ -4912,7 +4960,7 @@ class GameRenderer(images: ImageLoader) {
     private fun drawRemixMenu(c: Canvas, menu: Menu, s: Screen.RemixMenu, w: Float, u: Float) {
         text.textAlign = Paint.Align.CENTER
         text.textSize = 9 * u
-        titleOver(c, Text["remix_title"], 18f, 9f, Words.REMIX_BLURB, 23.5f, 3.4f, 26 * u, w, u, short = Words.REMIX_BLURB_SHORT)
+        titleOver(c, Text["remix_title"], 18f, 9f, Words.REMIX_BLURB, 23.5f, 3.4f, 26 * u, w, u, titleRoom = titleRoomClearOfBack(menu, w, u), short = Words.REMIX_BLURB_SHORT)
         val best = menu.progress.remix.best(s.pieces)
         columnText.clear()
         columnLine(
@@ -5743,7 +5791,8 @@ class GameRenderer(images: ImageLoader) {
      *
      * When even the floor can't hold them (#169: a longer language on 854 x 480), an event too wide for a row takes
      * two, its name over its dates; and when the panel can't hold every event so, it lists the ones to come from
-     * [day] (an epoch day: the one on, else the next), as many as it holds, and always at least the first.
+     * [day] (an epoch day: the one on, else the next), as many as it holds. The first always fits: at the floor the
+     * heading and an event take two rows each at most, under half the panel at any height.
      */
     private fun layoutCalendar(on: SeasonEvent?, room: Float, tall: Float, u: Float, day: Long) {
         if (calendarRows.isNotEmpty() && on == calendarFor && room == calendarRoom && tall == calendarTall && menuScale == calendarScale && day == calendarDay) return
@@ -5789,8 +5838,6 @@ class GameRenderer(images: ImageLoader) {
                 if (rowsTall(more, size) > tall) break
                 rows = more
             }
-            // Never the heading alone: it gives way to one row, cut short, for the first event.
-            if (rows.size == head.size) rows = listOf(TextFit.cut(lines[0], size, room, measureInked)) + entry(from)
         }
         calendarRows = rows
         calendarSize = size

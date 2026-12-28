@@ -62,6 +62,8 @@ tasks.named<Test>("jvmTest") {
     inputs.dir(rootProject.file("docs")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("androidApp/src/main/kotlin")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file("androidApp/src/main/assets")).withPathSensitivity(PathSensitivity.RELATIVE)
+    // The string tables and the languages they come in: AndroidStringsTest, PseudoLocaleTest (#177).
+    inputs.files(rootProject.fileTree("androidApp/src") { include("*/res/values*/**") }).withPathSensitivity(PathSensitivity.RELATIVE)
     // IosNoNetworkTest reads the iOS sources (#35): the Swift shell (with its Info.plist and privacy
     // manifest, #179), engine's iosMain, and the project's project.yml (no packages or entitlements, #179).
     inputs.dir(rootProject.file("iosApp/Byrdman")).withPathSensitivity(PathSensitivity.RELATIVE)

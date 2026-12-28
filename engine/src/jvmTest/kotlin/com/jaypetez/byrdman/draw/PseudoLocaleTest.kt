@@ -1,9 +1,11 @@
 package com.jaypetez.byrdman.draw
 
 import com.jaypetez.byrdman.GameRenderer
+import com.jaypetez.byrdman.core.Assist
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Input
 import com.jaypetez.byrdman.core.Phase
+import com.jaypetez.byrdman.core.Remix
 import com.jaypetez.byrdman.text.AndroidStrings
 import com.jaypetez.byrdman.text.PseudoLocale
 import com.jaypetez.byrdman.text.Text
@@ -12,6 +14,7 @@ import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.TextFit
 import com.jaypetez.byrdman.ui.TextSize
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -100,11 +103,7 @@ class PseudoLocaleTest {
      */
     private val knownMenus = setOf(
         "grown-up check", "grown-up check (large)", "grown-up check (largest)",
-        "licences", "licences (large)", "licences (largest)",
-        "licences page 2", "licences page 2 (large)", "licences page 2 (largest)",
         "paywall", "paywall (large)", "paywall (largest)",
-        "practice start", "practice start (large)", "practice start (largest)",
-        "remix menu", "remix menu (large)", "remix menu (largest)",
         "support", "support (large)", "support (largest)",
     )
 
@@ -124,6 +123,12 @@ class PseudoLocaleTest {
      */
     private fun uncut(name: String) = name.startsWith("grown-up check") || name.startsWith("paywall") || name.startsWith("support")
 
+    /** Fails on a size [knownOnlyAt] lists for [screens] where [misfits] has nothing: it fits now, so it must come off (#171 review). */
+    private fun staleSizes(misfits: Map<Pair<String, String>, Int>, screens: Set<String>) {
+        val stale = screens.flatMap { n -> knownOnlyAt.getValue(n).filter { (misfits[n to it] ?: 0) == 0 }.map { "$n at $it" } }
+        assertTrue(stale.isEmpty(), "these fit en-XA now: take the sizes off knownOnlyAt: $stale")
+    }
+
     /** The problems of a screen [knownOnlyAt] lists, at a size it doesn't list: each must fit there. */
     private fun outsideListedSizes(outside: List<String>) {
         assertTrue(knownMenus.containsAll(knownOnlyAt.keys), "knownOnlyAt lists screens knownMenus doesn't: ${knownOnlyAt.keys - knownMenus}")
@@ -135,7 +140,7 @@ class PseudoLocaleTest {
     }
 
     /** The run's views that don't fit en-XA yet, as [knownMenus]. */
-    private val knownRuns = setOf("endless over")
+    private val knownRuns = emptySet<String>()
 
     /** Fails on a screen in [problems] that [known] doesn't list, and on one [known] lists that fits now. */
     private fun ratchet(problems: Map<String, List<String>>, known: Set<String>, all: Set<String>) {
@@ -157,6 +162,7 @@ class PseudoLocaleTest {
     fun everyMenuScreenFitsInEnXa() = speaking {
         val found = LinkedHashMap<String, MutableList<String>>()
         val outside = ArrayList<String>()
+        val listed = HashMap<Pair<String, String>, Int>()
         val seen = HashSet<String>()
         for ((w, h) in sizes) for (t in TextSize.entries) for (e in EveryScreen.all(textSize = t)) {
             if (e.name.startsWith("results")) continue
@@ -167,33 +173,40 @@ class PseudoLocaleTest {
             val p = problems(s, uncut(e.name))
             found.getOrPut(e.name) { ArrayList() } += p
             if (knownOnlyAt[e.name]?.contains("${w}x$h") == false) outside += p
+            listed[e.name to "${w}x$h"] = p.size
         }
         assertTrue(seen.size >= 100, "only ${seen.size} screens drew text")
         ratchet(found, knownMenus, found.keys)
         outsideListedSizes(outside)
+        // The grown-up check has more words than the one drawn here: everyGrownUpCheckFitsInEnXa has its sizes.
+        staleSizes(listed, knownOnlyAt.keys.filterNot { it.startsWith("grown-up check") }.toSet())
     }
 
     /**
      * #171 review: every grown-up check (Full Flight, the Supporter Pack, a restore, erasing, the privacy link), each
      * with a few questions (times tables, sums, and the harder set's three-digit sums and sums in words), at every
      * TEXT SIZE on every size [knownOnlyAt] doesn't list for it: no line leaves the screen, overlaps or is cut short.
+     * On a size it lists, at least one of them still doesn't fit.
      */
     @Test
     fun everyGrownUpCheckFitsInEnXa() = speaking {
         val bad = ArrayList<String>()
+        val listed = HashMap<Pair<String, String>, Int>()
         var drawn = 0
         for ((w, h) in sizes) for (t in TextSize.entries) {
             val name = "grown-up check" + if (t == TextSize.NORMAL) "" else " (${t.name.lowercase()})"
-            if (name in knownMenus && knownOnlyAt[name]?.contains("${w}x$h") != false) continue
+            val misfits = name in knownMenus && knownOnlyAt[name]?.contains("${w}x$h") != false
             for (gateFor in ParentGate.For.entries) for (set in ParentGate.Questions.entries) for (seed in 0..3) {
                 val m = EveryScreen.gate(gateFor, t, kotlin.random.Random(seed), set)
                 m.tick(30)
-                bad += problems(shoot("$name $gateFor ${(m.screen as Screen.ParentGate).question.text}", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut = true)
+                val p = problems(shoot("$name $gateFor ${(m.screen as Screen.ParentGate).question.text}", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut = true)
+                if (misfits) listed[name to "${w}x$h"] = (listed[name to "${w}x$h"] ?: 0) + p.size else bad += p
                 drawn++
             }
         }
         assertTrue(drawn > 0, "no grown-up check drawn")
         assertTrue(bad.isEmpty(), "${bad.size} problems on the grown-up check in en-XA:\n" + bad.take(40).joinToString("\n") { "  $it" })
+        staleSizes(listed, knownOnlyAt.keys.filter { it.startsWith("grown-up check") }.toSet())
     }
 
     @Test
@@ -204,12 +217,81 @@ class PseudoLocaleTest {
                 "stage start" to Game.stage("1-1"),
                 "stage" to Game.stage("1-1").also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
                 "endless over" to leftAlone(Game.endless(7L), Phase.GAME_OVER),
+                "daily" to Game.daily(7L).also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
+                "remix" to Game.remix(Remix.Course.of(5L, 5, listOf(1, 2))).also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
+                // ASSISTED follows BEST and TIME on the same line, and its accents reach higher than theirs.
+                "endless assisted" to Game.endless(7L, assist = Assist(extraHearts = 1)).also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
+                "remix assisted" to Game.remix(Remix.Course.of(5L, 5, listOf(1, 2)), assist = Assist(extraHearts = 1)).also { g -> repeat(30) { g.step(Input(jumpHeld = true)) } },
                 "iron over" to leftAlone(Game.stage("1-1", iron = true), Phase.GAME_OVER),
                 "zen fall" to leftAlone(Game.zen(7L), Phase.RESPAWNING),
             )
             for ((name, g) in runs) found.getOrPut(name) { ArrayList() } += problems(shoot(name, TextSize.NORMAL, w, h) { r, c -> r.draw(c, g, demo = false) })
         }
         ratchet(found, knownRuns, found.keys)
+    }
+
+    /**
+     * The languages other than English a build would ship, by where each is found: Android's `res/values-<language>`
+     * ([dirs], every resource folder's name), a language in the iOS String Catalog ([catalog]) or an `.lproj`
+     * folder ([dirs] too), and a [Strings] table in the engine's or the Android app's code ([sources]) besides English and en-XA.
+     */
+    private fun translations(dirs: List<String>, catalog: String, sources: List<String>): List<String> {
+        val android = Regex("""values-(b\+.+|[a-z]{2,3}(-r[A-Z]{2})?(-.+)?)""")
+        // Not a language: the screen, mode and platform qualifiers two or three letters long.
+        val other = Regex("""values-(car|sw\d.*|night.*|v\d.*)""")
+        val folders = dirs.filter { (android.matches(it) && !other.matches(it) && !it.startsWith("values-en")) || (it.endsWith(".lproj") && it != "en.lproj" && it != "Base.lproj") }
+        // In the catalog a language is a key whose value holds its "stringUnit" or its plural "variations"; the plural
+        // forms inside those ("one", "two", "few"; the rest are longer) look the same and aren't languages.
+        val apple = Regex(""""([A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)"\s*:\s*\{\s*"(?:stringUnit|variations)"""").findAll(catalog)
+            .map { it.groupValues[1] }.filter { it !in setOf("en", "one", "two", "few") }.distinct().map { "Localizable.xcstrings: $it" }.toList()
+        // A table is an object or class that is a Strings, or a val holding `Strings { }` or `object : Strings`.
+        val named = Regex("""\b(?:object|class)\s+(\w+)\s*(?:\([^()\n]*\))?\s*:(?:[^{()\n]|\([^()\n]*\))*\bStrings\b""")
+        val held = Regex("""\b(?:val|var)\s+(\w+)[^=\n]*=\s*(?:object\s*:\s*)?(?:\w+\.)*Strings\s*\{""")
+        val tables = sources.flatMap { t -> (named.findAll(t) + held.findAll(t)).map { it.groupValues[1] } }
+            .filter { it != "English" && it != "PseudoLocale" }
+        return folders + apple + tables
+    }
+
+    /**
+     * #177: no translation ships while a purchase screen (the paywall, Support, the grown-up check) is on
+     * [knownMenus] at any size: on a small phone its price, what it buys or its fine print would overlap or be cut.
+     */
+    @Test
+    fun noTranslationShipsWhileAPurchaseScreenDoesNotFit() {
+        val root = listOf(File(".."), File(".")).first { File(it, "androidApp/src").isDirectory }
+        val dirs = listOf("androidApp/src", "iosApp/Byrdman").flatMap { d -> File(root, d).walkTopDown().filter { it.isDirectory }.map { it.name } }
+        assertTrue("values" in dirs, "found Android's resources")
+        val catalog = File(root, "iosApp/Byrdman/Localizable.xcstrings").readText()
+        assertTrue(catalog.contains("\"en\""), "found the iOS String Catalog's English")
+        val sources = listOf("engine/src/commonMain", "engine/src/iosMain", "androidApp/src/main/kotlin").flatMap { d ->
+            File(root, d).also { assertTrue(it.isDirectory, "found $d") }.walkTopDown().filter { it.extension == "kt" }.map { it.readText() }
+        }
+        assertTrue(sources.any { it.contains("object English : Strings") }, "found the engine's tables")
+        val shipped = translations(dirs, catalog, sources)
+        val crowded = knownMenus.filter(::uncut)
+        assertTrue(
+            shipped.isEmpty() || crowded.isEmpty(),
+            "A language other than English is being added ($shipped) while purchase screens don't fit a longer language: $crowded.\n" +
+                "Make them fit first, or decide what they do on small screens: https://github.com/jaypetez/byrdman/issues/177",
+        )
+    }
+
+    @Test
+    fun aTranslationIsFoundWhereverItIsAdded() {
+        val english = """{ "strings" : { "a" : { "localizations" : { "en" : { "stringUnit" : { "value" : "A" } } } } } }"""
+        val tables = listOf(
+            "object English : Strings {", "object PseudoLocale : Strings {", "private var linesFor: Strings? = null",
+            "fun interface Strings {", "var strings: Strings = English", "class Roll(private val table: Strings, val n: Int) {",
+        )
+        val res = listOf("values", "values-v31", "values-night", "values-sw600dp", "values-land", "values-en-rGB", "en.lproj", "Base.lproj")
+        assertEquals(emptyList(), translations(res, english, tables))
+        for (d in listOf("values-fr", "values-pt-rBR", "values-fil", "values-b+sr+Latn", "fr.lproj", "zh-Hans.lproj")) assertEquals(listOf(d), translations(res + d, english, tables))
+        assertEquals(listOf("Localizable.xcstrings: de"), translations(res, english.replace("\"en\" :", "\"de\" : { \"stringUnit\" : { } }, \"en\" :"), tables))
+        assertEquals(listOf("Localizable.xcstrings: pt-BR"), translations(res, english.replace("\"en\" :", "\"pt-BR\" : { \"variations\" : { } }, \"en\" :"), tables))
+        for (t in listOf(
+            "object French : Strings {", "internal class French(val region: String) : Table(), Strings {", "object French : com.jaypetez.byrdman.text.Strings {",
+            "val French = Strings { key -> FR[key] }", "private val French: Strings = object : Strings {",
+        )) assertEquals(listOf("French"), translations(res, english, tables + t), t)
     }
 
     @Test

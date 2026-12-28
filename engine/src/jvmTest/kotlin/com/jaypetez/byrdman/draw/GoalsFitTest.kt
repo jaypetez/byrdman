@@ -31,8 +31,7 @@ class GoalsFitTest {
         }
 
     /** The lines [m] draws on a [w] x [h] screen at [t], as the canvas logs them. */
-    private fun draw(m: Menu, t: TextSize, w: Int, h: Int): List<Canvas.TextBox> {
-        val r = GameRenderer(JvmImages)
+    private fun draw(m: Menu, t: TextSize, w: Int, h: Int, r: GameRenderer = GameRenderer(JvmImages)): List<Canvas.TextBox> {
         r.textScale = t.scale
         val c = Canvas()
         c.begin(w, h)
@@ -110,6 +109,26 @@ class GoalsFitTest {
                 assertEquals(listed.indices.map { order[(from + it) % order.size] }, listed, where)
                 if (next == SeasonEvent.WINTER) assertTrue(listed.size >= 2, "$where: never on round the new year")
             }
+        } finally {
+            Text.strings = before
+        }
+    }
+
+    /** One renderer, two gaps between events (#176 review): the calendar it kept from the first isn't shown in the second. */
+    @Test
+    fun aCutShortCalendarIsLaidOutAgainOnAnotherDay() {
+        val before = Text.strings
+        Text.strings = PseudoLocale
+        try {
+            val r = GameRenderer(JvmImages)
+            fun rows(day: LocalDate) = draw(menu("event", TextSize.NORMAL, day), TextSize.NORMAL, 854, 480, r).sortedBy { it.top }.map { it.text }.distinct()
+            val may = rows(LocalDate(2027, 5, 20)) // Summer is next
+            val december = rows(LocalDate(2026, 12, 10)) // Winter is next
+            fun first(rows: List<String>) = SeasonEvent.CALENDAR.indices.minByOrNull { i ->
+                rows.indexOfFirst { it == Events.CALENDAR_LINES[i] || it == SeasonEvent.CALENDAR[i].title }.let { if (it < 0) Int.MAX_VALUE else it }
+            }?.let { SeasonEvent.CALENDAR[it] }
+            assertEquals(SeasonEvent.SUMMER, first(may), "$may")
+            assertEquals(SeasonEvent.WINTER, first(december), "$december")
         } finally {
             Text.strings = before
         }
