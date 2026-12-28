@@ -585,10 +585,7 @@ object GoalsLayout {
         val u = h / 100f
         val top = 34 * u
         val bottom = 95 * u
-        // On a phone 417 to 471 pixels tall (854 x 480 less its status bar, #189) the smallest text takes so much of a
-        // card that a badge's name on two rows left none for its description, and a stat's row was lower than its line:
-        // the badges take the room beside and over them, and the stats the room over them.
-        val low = PixelFont.atLeast(TextFit.MIN_UNITS * u) > 5.3f * u
+        val low = low(u)
         return when (tab) {
             "missions", "event" -> {
                 val gap = 3 * u
@@ -608,14 +605,23 @@ object GoalsLayout {
                     .take(ids.size)
                     .mapIndexed { k, b -> b.copy(id = "achievement:${ids[k]}") }
             }
-            "stats" -> if (low) grid("stat", Stat.entries.size, 2, w, u, 31 * u, bottom, STAT_GAP * u, byColumn = true, rowGap = STAT_GAP * u / 2)
-            else grid("stat", Stat.entries.size, 2, w, u, top, bottom, STAT_GAP * u, byColumn = true)
+            "stats" -> grid("stat", Stat.entries.size, 2, w, u, if (low) 31 * u else top, bottom, STAT_GAP * u, byColumn = true, rowGap = statRowGap(u))
             else -> emptyList()
         }
     }
 
-    /** The gap between the stats tab's rows and columns, in units of h/100. */
-    const val STAT_GAP = 0.6f
+    /**
+     * On a phone 417 to 471 pixels tall (854 x 480 less its status bar, #189) the smallest text takes so much of a
+     * card that a badge's name on two rows left none for its description, and a stat's row was lower than its line:
+     * the badges take the room beside and over them, and the stats the room over them.
+     */
+    private fun low(u: Float) = PixelFont.atLeast(TextFit.MIN_UNITS * u) > 5.3f * u
+
+    /** The gap between the stats tab's columns, and between its rows but on a [low] screen, in units of h/100. */
+    private const val STAT_GAP = 0.6f
+
+    /** The gap between the stats tab's rows, in pixels. */
+    fun statRowGap(u: Float): Float = if (low(u)) STAT_GAP * u / 2 else STAT_GAP * u
 
     private fun grid(prefix: String, count: Int, cols: Int, w: Float, u: Float, top: Float, bottom: Float, gap: Float, byColumn: Boolean, rowGap: Float = gap, most: Float = 150 * u): List<Button> {
         val rows = (count + cols - 1) / cols

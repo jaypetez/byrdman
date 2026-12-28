@@ -55,7 +55,8 @@ class GoalsScreenTest {
 
     @Test
     fun `every goals tab fits on 16 by 9 and 4 by 3 cards and buttons apart`() {
-        for ((w, h) in sizes) {
+        // And an 854 x 480 phone under its status bar, where the stats and badges start higher (#189).
+        for ((w, h) in sizes + (854f to 456f) + (854f to 444f)) {
             val m = Menu(Content.default, Progress(), clock = { NO_EVENT_DAY })
             m.tapButton("goals", w, h)
             for (t in GoalsLayout.TABS) {

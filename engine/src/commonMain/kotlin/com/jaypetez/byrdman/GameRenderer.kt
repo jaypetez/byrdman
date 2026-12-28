@@ -5353,8 +5353,8 @@ class GameRenderer(images: ImageLoader) {
      * the next row (854 x 480's rows are a line tall), one row cut short. Worked out once per label, room and size.
      */
     private fun statLabel(c: Canvas, label: String, b: Button, y: Float, room: Float, u: Float) {
-        val top = b.top - GoalsLayout.STAT_GAP * u / 2
-        val bottom = b.bottom + GoalsLayout.STAT_GAP * u / 2
+        val top = b.top - GoalsLayout.statRowGap(u) / 2
+        val bottom = b.bottom + GoalsLayout.statRowGap(u) / 2
         val known = statFits[label]
         val f = if (known != null && known.room == room && known.top == top && known.bottom == bottom && known.y == y &&
             known.scale == menuScale && known.tall == height) known else fitStatLabel(c, label, y, room, top, bottom, u).also { statFits[label] = it }
