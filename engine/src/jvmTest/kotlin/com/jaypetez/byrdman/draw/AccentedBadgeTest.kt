@@ -63,7 +63,7 @@ class AccentedBadgeTest {
                 cards++
             }
         }
-        assertEquals(4 * TextSize.entries.size * BADGES.size, cards)
+        assertEquals(6 * TextSize.entries.size * BADGES.size, cards)
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(20).joinToString("\n"))
     }
 

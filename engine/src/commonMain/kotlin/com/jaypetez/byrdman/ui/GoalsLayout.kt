@@ -585,6 +585,10 @@ object GoalsLayout {
         val u = h / 100f
         val top = 34 * u
         val bottom = 95 * u
+        // On a phone 417 to 471 pixels tall (854 x 480 less its status bar, #189) the smallest text takes so much of a
+        // card that a badge's name on two rows left none for its description, and a stat's row was lower than its line:
+        // the badges take the room beside and over them, and the stats the room over them.
+        val low = PixelFont.atLeast(TextFit.MIN_UNITS * u) > 5.3f * u
         return when (tab) {
             "missions", "event" -> {
                 val gap = 3 * u
@@ -599,16 +603,13 @@ object GoalsLayout {
             "achievements" -> {
                 // Always sized for a full page (two rows), above the pager's band.
                 val ids = ACHIEVEMENT_PAGES[page.coerceIn(0, ACHIEVEMENT_PAGES.size - 1)]
-                // On a phone 417 to 471 pixels tall (854 x 480 less its status bar, #189) the smallest text takes so much
-                // of a card that a name on two rows left none for the description: the cards take the room beside and
-                // over them.
-                val low = PixelFont.atLeast(TextFit.MIN_UNITS * u) > 5.3f * u
                 (if (low) grid("achievement", PAGE_SIZE, PAGE_COLUMNS, w, u, 31 * u, ShopLayout.PAGED_BOTTOM * u, 2 * u, byColumn = false, rowGap = u, most = w)
                 else grid("achievement", PAGE_SIZE, PAGE_COLUMNS, w, u, top, ShopLayout.PAGED_BOTTOM * u, 2 * u, byColumn = false))
                     .take(ids.size)
                     .mapIndexed { k, b -> b.copy(id = "achievement:${ids[k]}") }
             }
-            "stats" -> grid("stat", Stat.entries.size, 2, w, u, top, bottom, STAT_GAP * u, byColumn = true)
+            "stats" -> if (low) grid("stat", Stat.entries.size, 2, w, u, 31 * u, bottom, STAT_GAP * u, byColumn = true, rowGap = STAT_GAP * u / 2)
+            else grid("stat", Stat.entries.size, 2, w, u, top, bottom, STAT_GAP * u, byColumn = true)
             else -> emptyList()
         }
     }
