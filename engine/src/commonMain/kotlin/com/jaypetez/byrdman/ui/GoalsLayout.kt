@@ -599,7 +599,7 @@ object GoalsLayout {
             "achievements" -> {
                 // Always sized for a full page (two rows), above the pager's band.
                 val ids = ACHIEVEMENT_PAGES[page.coerceIn(0, ACHIEVEMENT_PAGES.size - 1)]
-                // On a phone under 472 pixels tall (854 x 480 less its status bar, #189) the smallest text takes so much
+                // On a phone 417 to 471 pixels tall (854 x 480 less its status bar, #189) the smallest text takes so much
                 // of a card that a name on two rows left none for the description: the cards take the room beside and
                 // over them.
                 val low = PixelFont.atLeast(TextFit.MIN_UNITS * u) > 5.3f * u

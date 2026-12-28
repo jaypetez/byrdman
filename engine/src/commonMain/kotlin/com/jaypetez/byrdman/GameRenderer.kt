@@ -5816,6 +5816,7 @@ class GameRenderer(images: ImageLoader) {
     // What they were worked out for: kept until one of these changes, so a frame allocates nothing.
     private var calendarFor: SeasonEvent? = null
     private var calendarRoom = 0f
+    private var calendarWidest = 0f
     private var calendarTall = 0f
 
     /** The room across that [calendarRows] were set in: the panel's usual, or more ([layoutCalendar]). */
@@ -5845,9 +5846,10 @@ class GameRenderer(images: ImageLoader) {
      * heading and an event take two rows each at most, under half the panel at any height.
      */
     private fun layoutCalendar(on: SeasonEvent?, room: Float, widest: Float, tall: Float, u: Float, day: Long) {
-        if (calendarRows.isNotEmpty() && on == calendarFor && room == calendarRoom && tall == calendarTall && menuScale == calendarScale && day == calendarDay) return
+        if (calendarRows.isNotEmpty() && on == calendarFor && room == calendarRoom && widest == calendarWidest && tall == calendarTall && menuScale == calendarScale && day == calendarDay) return
         calendarFor = on
         calendarRoom = room
+        calendarWidest = widest
         calendarAcross = room
         calendarTall = tall
         calendarScale = menuScale

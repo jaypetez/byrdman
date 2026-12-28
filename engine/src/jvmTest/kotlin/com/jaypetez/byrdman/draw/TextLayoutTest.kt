@@ -291,6 +291,7 @@ class TextLayoutTest {
                 bad += problems(s)
                 // As wide as the cards, but for the short screens (#189), where it still keeps the screen's margins.
                 if ((w to h) !in short && (panel.left != cells.first().left || panel.right != cells.first().right)) bad += "${s.name}: the panel is $panel"
+                if (panel.top != cells.first().top || panel.bottom != cells.last().bottom) bad += "${s.name}: the panel is $panel"
                 if (panel.left < 3.9f * h / 100 || panel.right > w - 3.9f * h / 100) bad += "${s.name}: the panel reaches the screen's margin"
                 val inPanel = lines(s.boxes).filter { panel.contains((it.left + it.right) / 2, (it.top + it.bottom) / 2) }.sortedBy { it.top }
                 val drawn = inPanel.joinToString(" ") { it.text }
@@ -302,6 +303,22 @@ class TextLayoutTest {
         }
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
         assertEquals((sizes.size + 2) * TextSize.entries.size, panels)
+    }
+
+    /** #189 review: the calendar is laid out again when only the screen's width changes (a split screen dragged wider or narrower). */
+    @Test
+    fun theEventCalendarFollowsTheScreensWidth() {
+        val m = Menu(Content.default, Progress(), Settings(tutorialDone = true), { 0L }, { LocalDate(2027, 5, 20) })
+        m.press("goals")
+        m.press("goals:event")
+        fun panel(r: GameRenderer, w: Int): List<Float> {
+            val c = Canvas()
+            c.begin(w, 444)
+            r.drawMenu(c, m)
+            return r.eventCalendarPanel.let { listOf(it.left, it.top, it.right, it.bottom) }
+        }
+        val kept = GameRenderer(JvmImages)
+        for (w in listOf(854, 640, 800, 854)) assertEquals(panel(GameRenderer(JvmImages), w), panel(kept, w), "$w wide")
     }
 
     /**
@@ -943,11 +960,14 @@ class TextLayoutTest {
      * every world's bonus card, locked and open, the shop's power-ups, event and feathers tabs and the
      * birds, each with its preview), at every TEXT SIZE, no two lines overlap or leave the screen, and each
      * line stays in its card (a mission, a stat row, the bonus card, an item or bird card, the preview).
-     * (Every other screen here runs at 854 x 480 too, #76.)
+     * (Every other screen here runs at 854 x 480 too, #76.) Also with that screen's status bar taken off (#189).
      */
     @Test
     fun theSmallestScreenStacksWrappedLines() {
-        val (w, h) = 854 to 480
+        for ((w, h) in listOf(854 to 480) + short) stacksWrappedLines(w, h)
+    }
+
+    private fun stacksWrappedLines(w: Int, h: Int) {
         val fw = w.toFloat()
         val fh = h.toFloat()
         val screens = listOf("goals missions", "goals stats", "map world 1 bonus open", "shop power-ups", "shop event", "shop feathers", "birds") +
@@ -1078,7 +1098,7 @@ class TextLayoutTest {
         assertEquals(emptyList(), bad)
     }
 
-    /** The Goals screens' sizes: a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
+    /** The Goals screens' sizes: an 854-wide phone, also under its status bar (#189), a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
     private val goalsSizes = listOf(854 to 456, 854 to 444, 854 to 480, 960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
 
     @Test
