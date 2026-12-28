@@ -186,7 +186,7 @@ object PaywallLayout {
             under = base + (PixelFont.lineBelow(PixelFont.REGULAR, line) + 2) * k
         }
         val bottom = 79.4f * u
-        // Two pages at any size before a third: each of the first as full as it goes, the rest on the last, with BUY.
+        // Two pages at any size before a third: each of the first as full as it goes with a paragraph left for each after it, the rest on the last, with BUY.
         for (pages in minOf(least, MOST_PAGES)..MOST_PAGES) for (light in listOf(false, true)) {
             val m = if (light) REGULAR else BOLD
             val most = maxOf(0, PixelFont.scaleOf(maxOf(heading.asked, cost.asked, list.asked)) - PixelFont.scaleOf(floor))
