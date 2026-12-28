@@ -90,17 +90,67 @@ class GrownUpPagesTest {
         assertEquals("out of sight: closed", first.back, m.screen)
     }
 
+    /** Support's pages at [w] x [h] and [scale], before the price, with it and once owned. */
+    private fun counts(w: Float, h: Float, scale: Float): List<Int> {
+        val m = EveryScreen.menu()
+        return listOf(Entitlement.NONE to null, Entitlement.NONE to "$2.99", Entitlement.OWNED to "$2.99").map { (state, price) ->
+            m.setSupporter(state, price, null)
+            m.supportPages(w, h, scale)?.size ?: 1
+        }
+    }
+
     @Test
-    fun `Support has the same pages before and after its price comes`() = longer {
-        for (size in TextSize.entries) for ((w, h) in listOf(782f to 444f, 854f to 480f, 960f to 720f, 1920f to 1080f)) {
-            val m = EveryScreen.menu()
-            fun pages(price: String?): Int {
-                m.setSupporter(Entitlement.NONE, price, null)
-                return m.supportPages(w, h, size.scale)?.size ?: 1
+    fun `the price arriving never changes how many pages Support has - nor does buying it lead back to page one`() = longer {
+        var more = 0
+        for (h in listOf(444, 480, 540, 720, 1080, 1840)) for (tenth in 110..230 step 5) for (size in TextSize.entries) {
+            val (none, priced, owned) = counts(h * tenth / 100f, h.toFloat(), size.scale)
+            val where = "$h x $tenth $size"
+            assertEquals(where, none, priced)
+            assertTrue("$where: owned $owned of $priced", owned == 1 || owned == priced || priced == 3)
+            if (none == 1) assertEquals(where, 1, owned)
+            if (none > 1) more++
+        }
+        assertTrue("some took more than one page", more > 0)
+    }
+
+    @Test
+    fun `a price line that needs a third page keeps it once the shorter price is there`() = longer {
+        // Longer than the test language: the waiting line as wordy as it takes.
+        val table = Text.strings
+        Text.strings = com.jaypetez.byrdman.text.Strings { key -> if (key == "full_flight_price_fallback") List(16) { "Shown when online" }.joinToString(" ") else table.lookup(key) }
+        try {
+            val (none, priced) = counts(w, h, 1f)
+            assertEquals("the case it is for", 3, none)
+            assertEquals(3, priced)
+        } finally {
+            Text.strings = table
+        }
+    }
+
+    @Test
+    fun `no page of any check asks for anything or shows a price`() = longer {
+        for (gateFor in ParentGate.For.entries) {
+            val m = check(gateFor)
+            val s = m.screen as Screen.ParentGate
+            for (page in 0..1) {
+                val pages = m.checkPlan(s, w, h).pages
+                assertNotNull("$gateFor takes two", pages)
+                assertTrue("$gateFor page $page: no price", pages!![page].none { "$" in it.text })
+                if (page == 0) m.tapButton(Menu.CHECK_NEXT)
+                assertFalse(m.takeBuyRequest(SupporterPack.PRODUCT_ID) || m.takeBuyRequest() || m.takeRestoreRequest())
+                assertNull(m.takeLinkRequest())
             }
-            val none = pages(null)
-            assertTrue("$w x $h $size: a page more only before the price", pages("$2.99") >= none || none == 1)
-            if (none > 1) assertTrue("$w x $h $size: BUY never arrives where NOT NOW was", pages("$2.99") > 1)
+            m.leftApp()
+            assertEquals("$gateFor, out of sight", s.back, m.screen)
+        }
+    }
+
+    @Test
+    fun `in English a phone with a navigation bar at its side takes two pages for Support - one for the check`() {
+        assertEquals(listOf(2, 2), counts(782f, 444f, 1f).take(2))
+        for (gateFor in ParentGate.For.entries) {
+            val m = check(gateFor)
+            assertNull("$gateFor", m.checkPlan(m.screen as Screen.ParentGate, 782f, 444f).pages)
         }
     }
 

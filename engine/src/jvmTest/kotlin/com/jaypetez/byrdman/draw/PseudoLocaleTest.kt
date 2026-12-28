@@ -1,6 +1,7 @@
 package com.jaypetez.byrdman.draw
 
 import com.jaypetez.byrdman.GameRenderer
+import com.jaypetez.byrdman.billing.Entitlement
 import com.jaypetez.byrdman.core.Assist
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Input
@@ -17,6 +18,7 @@ import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.SupporterRules
 import com.jaypetez.byrdman.ui.TextFit
 import com.jaypetez.byrdman.ui.TextSize
+import com.jaypetez.byrdman.ui.answerGate
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,7 +34,7 @@ import kotlin.test.assertTrue
  */
 class PseudoLocaleTest {
     /** Every purchase screen's CONTINUE. */
-    private val NEXT = setOf(Menu.PAYWALL_NEXT)
+    private val NEXT = setOf(Menu.PAYWALL_NEXT, Menu.SUPPORT_NEXT, Menu.CHECK_NEXT)
 
     private val sizes = listOf(854 to 480, 960 to 720, 1920 to 1080, 2400 to 1080, 2560 to 1600)
 
@@ -279,6 +281,26 @@ class PseudoLocaleTest {
             val m = EveryScreen.all(textSize = t).first { it.name.startsWith("paywall") }.open()
             m.tick(30)
             bad += pageProblems("paywall", m, t, w, h)
+        }
+        // Support before its price, with a long one, and owned; every check, with both sets of questions (#177).
+        for ((w, h) in sizes + listOf(2208 to 1840, 2176 to 1812, 2160 to 1856, 782 to 444)) for (t in TextSize.entries) {
+            for ((state, price) in listOf(Entitlement.NONE to null, Entitlement.NONE to "IDR 1.234.567,00", Entitlement.OWNED to "$2.99")) {
+                val m = EveryScreen.gate(ParentGate.For.SUPPORTER, t, kotlin.random.Random(1), ParentGate.Questions.STANDARD)
+                m.answerGate()
+                check(m.screen is Screen.Support)
+                m.setSupporter(state, price, null)
+                m.tick(30)
+                val words = m.supportPages(w.toFloat(), h.toFloat())
+                val line = if (state == Entitlement.OWNED) Text.format("support_thanks", SupporterRules.CREDITS_THANKS) else SupporterRules.priceLine(price)
+                if (words != null && line !in words.last().joinToString(" ") { it.text }) bad += "support $state $price ${w}x$h $t: '$line' isn't whole"
+                if (words != null && Text["support_pack"] !in words.last().joinToString(" ") { it.text }) bad += "support $state $price ${w}x$h $t: BUY's page doesn't name the pack"
+                bad += pageProblems("support $state $price", m, t, w, h)
+            }
+            for (gateFor in ParentGate.For.entries) for (set in ParentGate.Questions.entries) {
+                val m = EveryScreen.gate(gateFor, t, kotlin.random.Random(1), set)
+                m.tick(30)
+                bad += pageProblems("check $gateFor $set", m, t, w, h)
+            }
         }
         assertEquals(emptyList(), bad)
     }

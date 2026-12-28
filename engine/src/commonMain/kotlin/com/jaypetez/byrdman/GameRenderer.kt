@@ -4291,7 +4291,7 @@ class GameRenderer(images: ImageLoader) {
             val page = ((menu.screen as? Screen.Support)?.page ?: 0).coerceIn(pages.indices)
             drawPageLines(c, pages[page], w, u)
             if (page == 0) drawLooks(c, w, u, GrownUpPages.PAGED_BIRD_Y, GrownUpPages.PAGED_NAME_Y)
-            pageNumber(c, page, pages.size, w - 9 * u, 89 * u, u)
+            pageNumber(c, page, pages.size, w - GrownUpPages.PAGE_FROM_RIGHT * u, GrownUpPages.PAGE_Y * u, u)
             val note = menu.supportNote
             if (note != null) fitText(c, note, w / 2, Menu.SUPPORT_NOTE_Y * u, w - 8 * u, 3 * u, rimmed = true)
             return

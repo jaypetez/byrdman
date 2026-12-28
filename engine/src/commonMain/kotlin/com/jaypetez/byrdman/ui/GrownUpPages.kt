@@ -190,27 +190,32 @@ internal object GrownUpPages {
     }
 
     /**
-     * The Support screen's pages, or null for one. Page one: what the pack is and the four looks. The last, with BUY:
-     * that it is looks only, that it is real money and a grown-up is asked, and the price line ([price]).
+     * The Support screen's pages, or null for one. Page one: what the pack is and the four looks. The last, with BUY: the
+     * pack's name again (legal review: BUY's page says what is bought), that it is looks only, that it is real money and
+     * a grown-up is asked, and the price line ([price]). Where that is too much for a page, "looks only" has its own before it.
      */
     fun support(w: Float, h: Float, scale: Float, price: String, owned: Boolean): List<List<PageLine>>? {
         val u = h / 100f
         val title = TextFit.fit(Text["support_title"], 9 * u, titleRoom(w, u, scale), least(u), BOLD)
         val waiting = SupporterRules.priceLine(null)
-        // As the paywall: the same pages with and without the price, which can arrive while a finger is down.
-        if (supportFits(w, u, title, price, owned) && (owned || price == waiting || supportFits(w, u, title, waiting, false))) return null
+        // As the paywall: as many pages with the price as without it, which can arrive while a finger is down; and the
+        // owner's thank-you counts too, so a purchase never lands its buyer back on the first of two.
+        val prices = listOf(price, waiting).distinct()
+        if (supportFits(w, u, title, price, true) && (owned || prices.all { supportFits(w, u, title, it, false) })) return null
         val top = rows(title, w / 2, 13 * u).maxOf { it[3] } + 0.5f * u
-        val first = listOf(para(Text["support_pack"], 5.5f, w, u, scale, PageLine.Tint.GOLD), para(Text["support_contents"], 3.4f, w, u, scale))
+        val bottom = 81.4f * u
+        val pack = para(Text["support_pack"], 5.5f, w, u, scale, PageLine.Tint.GOLD)
         val looksOnly = para(Text["support_looks_only"], 3.4f, w, u, scale)
-        val cost = if (owned) {
+        fun cost(price: String) = if (owned) {
             listOf(para(Text.format("support_thanks", SupporterRules.CREDITS_THANKS), 3.4f, w, u, scale, PageLine.Tint.THANKS))
         } else {
             listOf(para(SupporterRules.COST_LINE, 3.4f, w, u, scale), para(price, 4.2f, w, u, scale, PageLine.Tint.GOLD))
         }
-        val bottom = 81.4f * u
-        val one = page(first, w, u, top, (PAGED_BIRD_Y - 11.5f) * u, forced = true)!!
-        page(listOf(looksOnly) + cost, w, u, top, bottom)?.let { return listOf(one, it) }
-        return listOf(one, page(listOf(looksOnly), w, u, top, bottom, forced = true)!!, page(cost, w, u, top, bottom, forced = true)!!)
+        val one = page(listOf(pack, para(Text["support_contents"], 3.4f, w, u, scale)), w, u, top, (PAGED_BIRD_Y - 11.5f) * u, forced = true)!!
+        if (prices.all { page(listOf(pack, looksOnly) + cost(it), w, u, top, bottom) != null }) {
+            return listOf(one, page(listOf(pack, looksOnly) + cost(price), w, u, top, bottom)!!)
+        }
+        return listOf(one, page(listOf(looksOnly), w, u, top, bottom, forced = true)!!, page(listOf(pack) + cost(price), w, u, top, bottom, forced = true)!!)
     }
 
     /** One page holds the Support screen: its columns fit at the smallest text (they shrink to it before they overlap), and nothing is cut. */
