@@ -117,7 +117,7 @@ class GrownUpPagesTest {
     fun `a price line that needs a third page keeps it once the shorter price is there`() = longer {
         // Longer than the test language: the waiting line as wordy as it takes.
         val table = Text.strings
-        Text.strings = com.jaypetez.byrdman.text.Strings { key -> if (key == "full_flight_price_fallback") List(16) { "Shown when online" }.joinToString(" ") else table.lookup(key) }
+        Text.strings = com.jaypetez.byrdman.text.Strings { key -> if (key == "full_flight_price_fallback") List(21) { "Shown when online" }.joinToString(" ") else table.lookup(key) }
         try {
             val (none, priced) = counts(w, h, 1f)
             assertEquals("the case it is for", 3, none)
