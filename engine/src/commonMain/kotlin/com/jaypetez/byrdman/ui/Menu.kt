@@ -86,9 +86,10 @@ sealed class Screen {
      * Only ever opened by passing the grown-up check (#32), which a locked card, Settings, REMIX
      * and the glimpse's ASK A GROWN-UP lead to; never by itself, never mid-run. Back (or NOT NOW)
      * goes to [back]; buying returns there too, now unlocked, or to the furthest playable world
-     * when [back] is a map with nothing open yet.
+     * when [back] is a map with nothing open yet. [page]: 1 on the second page, on a screen that needs more
+     * than one ([PaywallLayout], #177); BUY is only on the last.
      */
-    data class Paywall(val back: Screen) : Screen()
+    data class Paywall(val back: Screen, val page: Int = 0) : Screen()
     /**
      * A look at the first Full Flight world (#277, [Upsell]): shown once, after the first clear of
      * the World 2 boss. It waits for a tap: ASK A GROWN-UP opens the grown-up check (and past it the
@@ -197,7 +198,7 @@ class Menu(
             // The glimpse (#277) counts from when it came up.
             if (value is Screen.Glimpse && was !is Screen.Glimpse) glimpseAt = ticks
             // A new visit to the Full Flight screen plays its trailer from the start (#277).
-            if (value is Screen.Paywall && value !== was) {
+            if (value is Screen.Paywall && was !is Screen.Paywall) {
                 trailerAt = ticks
                 trailerSkipped = false
             }
@@ -617,6 +618,23 @@ class Menu(
 
     /** The paywall's trailer is still running on this visit: its box takes a tap (to skip it). Motion is the renderer's call. */
     val trailerRunning: Boolean get() = screen is Screen.Paywall && Upsell.trailerPlaying(trailerTicks, trailerWorlds.size, trailerSkipped, reducedMotion = false)
+
+    private val paywallPlans = PaywallLayout.Cache()
+
+    /** How many pages the paywall had when its buttons were last laid out (#177). */
+    @Volatile private var paywallPageCount = 1
+
+    /** Back on the paywall: the page before, or off it from the first. Pages it no longer has (the price came, the window grew) don't count. */
+    private fun paywallBack(s: Screen.Paywall): Screen {
+        val page = minOf(s.page, paywallPageCount - 1)
+        return if (page > 0) s.copy(page = page - 1) else s.back
+    }
+
+    private val paidWorldNames by lazy { trailerWorlds.map(::worldName) }
+
+    /** Where the paywall's words go on a [w] x [h] area, on one page or more (#177), menu text at [scale]. */
+    fun paywallPlan(w: Float, h: Float, scale: Float = settings.textSize.scale): PaywallPlan =
+        paywallPlans.get(w, h, scale, paidWorldNames, FullFlightRules.priceLine(price))
 
     /** How long the ending panel on show has been up, in menu ticks (0 off the ending). */
     val endingPanelTicks: Long get() = if (screen is Screen.Ending) ticks - endingPanelAt else 0L
@@ -1201,7 +1219,17 @@ class Menu(
                 }
             is Screen.Paywall -> {
                 val (label, enabled) = FullFlightRules.buyButton(price, purchase)
-                listOf(
+                val pages = paywallPlan(w, h).pages
+                paywallPageCount = pages?.size ?: 1
+                if (pages != null && s.page < pages.size - 1) {
+                    // Not the last page (#177): no BUY yet. CONTINUE is where NOT NOW will be, so a second tap never buys.
+                    listOf(
+                        Button("back", 4 * u, 4 * u, 22 * u, 16 * u),
+                        Button("notNow", w / 2 - 50 * u, 80 * u, w / 2 - 2 * u, 92 * u, label = Text["button_not_now"]),
+                        Button(PAYWALL_NEXT, w / 2 + 2 * u, 80 * u, w / 2 + 50 * u, 92 * u, label = Text["button_continue"]),
+                        Button("restore", w - 34 * u, 4 * u, w - 4 * u, 16 * u, label = FullFlightRules.RESTORE_LABEL),
+                    )
+                } else listOf(
                     Button("back", 4 * u, 4 * u, 22 * u, 16 * u),
                     // Buying and saying no are the same size, side by side: no pressure.
                     Button("buy", w / 2 - 50 * u, 80 * u, w / 2 - 2 * u, 92 * u, enabled, label = label),
@@ -1210,7 +1238,7 @@ class Menu(
                     Button("restore", w - 34 * u, 4 * u, w - 4 * u, 16 * u, label = FullFlightRules.RESTORE_LABEL),
                 ) + listOfNotNull(
                     // The trailer's box (#277), while it runs: a tap skips it. Last, so it never takes a button's tap.
-                    if (trailerRunning) Upsell.trailerBox(w, u) else null,
+                    if (trailerRunning && pages == null) Upsell.trailerBox(w, u) else null,
                 )
             }
             is Screen.Support -> {
@@ -1396,7 +1424,10 @@ class Menu(
         screen = when {
             // The paywall: buying happens in the store (the activity); back and NOT NOW leave.
             s is Screen.Paywall -> when {
-                id == "back" || id == "notNow" -> s.back
+                // Back from a later page (#177) is the one before.
+                id == "back" -> paywallBack(s)
+                id == "notNow" -> s.back
+                id == PAYWALL_NEXT -> s.copy(page = s.page + 1)
                 // The grown-up check came before this panel (#32): BUY opens the store's own sheet
                 // (Google Play's sign-in and Family Link approval still apply there).
                 id == "buy" && FullFlightRules.buyButton(price, purchase).second -> {
@@ -1670,7 +1701,7 @@ class Menu(
                 else -> Screen.WorldMap(Progress.worldOf(s.result.stageId))
             }
             is Screen.RemixMenu -> Screen.Title
-            is Screen.Paywall -> s.back
+            is Screen.Paywall -> paywallBack(s)
             is Screen.Glimpse -> s.then
             is Screen.ParentGate -> s.back
             is Screen.Support -> s.back
@@ -2033,6 +2064,9 @@ class Menu(
         /** The data tab's note lines under the rows: the first baseline, and from one to the next. */
         /** The paywall's and the Support screen's status line (baselines, units of the safe height; #135 keeps them inside it). */
         const val PAYWALL_NOTE_Y = 97f
+
+        /** The paywall's CONTINUE, to the next page (#177). */
+        const val PAYWALL_NEXT = "paywallNext"
         const val SUPPORT_NOTE_Y = 98.5f
         const val NOTES_TOP = 95f
         const val NOTE_PITCH = 4f

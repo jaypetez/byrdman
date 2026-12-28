@@ -80,6 +80,8 @@ import com.jaypetez.byrdman.ui.WorldMapLook
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Move
 import com.jaypetez.byrdman.ui.Outfit
+import com.jaypetez.byrdman.ui.PageLine
+import com.jaypetez.byrdman.ui.PaywallLayout
 import com.jaypetez.byrdman.ui.PowerRings
 import com.jaypetez.byrdman.ui.Progress
 import com.jaypetez.byrdman.ui.ReadyLayout
@@ -4022,11 +4024,14 @@ class GameRenderer(images: ImageLoader) {
     private fun drawPaywall(c: Canvas, menu: Menu, w: Float, u: Float) {
         overlay(c, w)
         overlay(c, w)
-        text.textSize = 9 * u
-        outlined(c, Text["paywall_title"], w / 2, 15 * u)
-        val more = paywallWorlds(menu)
-        val priceLine = FullFlightRules.priceLine(menu.price)
-        val lay = paywallLayout(w, u, more.size, priceLine)
+        // Shrunk only where a longer language's title would run into RESTORE (#177).
+        fitText(c, Text["paywall_title"], w / 2, 15 * u, PaywallLayout.titleRoom(w, u), 9 * u, rimmed = true, scaled = false)
+        val lay = menu.paywallPlan(w, height, menuScale)
+        val pages = lay.pages
+        if (pages != null) {
+            drawPaywallPage(c, menu, pages, w, u)
+            return
+        }
         // Under RESTORE (top right): what it is for. Room to the screen edge (but a unit): the pixel font's
         // floor size (#31) is wider than 30 units. Too wide even so: two lines downwards, clear of the button above.
         val caption = lay.caption
@@ -4087,6 +4092,31 @@ class GameRenderer(images: ImageLoader) {
         }
         text.isFakeBoldText = true
         text.color = Color.WHITE
+        val note = menu.paywallNote
+        if (note != null) fitText(c, note, w / 2, Menu.PAYWALL_NOTE_Y * u, w - 8 * u, 3.2f * u, rimmed = true)
+    }
+
+    /** The paywall on two pages or more (#177), where one can't hold every line: the page it is on, and which that is. */
+    private fun drawPaywallPage(c: Canvas, menu: Menu, pages: List<List<PageLine>>, w: Float, u: Float) {
+        trailerDrawn = -1
+        val page = ((menu.screen as? Screen.Paywall)?.page ?: 0).coerceIn(pages.indices)
+        for (line in pages[page]) {
+            text.isFakeBoldText = !line.light
+            text.textSize = line.size
+            text.color = when (line.tint) {
+                PageLine.Tint.WHITE -> Color.WHITE
+                PageLine.Tint.GOLD -> Color.rgb(255, 214, 92)
+                PageLine.Tint.ASK -> ASK_TINT
+            }
+            outlined(c, line.text, line.x, line.y)
+            if (recordFits) recordFit(line.text, text.measureText(line.text), w - 2 * u, line.size, line.x, line.y)
+        }
+        text.isFakeBoldText = true
+        text.color = Color.WHITE
+        text.textSize = PixelFont.atLeast(TextFit.MIN_UNITS * u)
+        // Beside the buttons; on a near-square screen (an unfolded phone) they reach that far: beside BACK there (#177 review).
+        val beside = w >= 130 * u
+        outlined(c, "${page + 1} / ${pages.size}", if (beside) w - 9 * u else 28.5f * u, if (beside) 88 * u else 11.5f * u)
         val note = menu.paywallNote
         if (note != null) fitText(c, note, w / 2, Menu.PAYWALL_NOTE_Y * u, w - 8 * u, 3.2f * u, rimmed = true)
     }
@@ -4209,358 +4239,6 @@ class GameRenderer(images: ImageLoader) {
         glimpseFrames++
         fitText(c, Upsell.glimpseTitle(), w / 2, 30 * u, w - 2 * WORLD_TITLE_CLEAR * u, 11 * u, rimmed = true)
         fitText(c, Upsell.glimpseLine(), w / 2, 38 * u, w - 8 * u, 4.2f * u, rimmed = true)
-    }
-
-    // The paywall's world list and free line, made once (the content never changes under a menu).
-    private var paywallFor: Menu? = null
-    private var paywallWorldList: List<Int> = emptyList()
-    private var paywallWorldNames: List<String> = emptyList()
-    private var paywallWorldLinesFit: List<String> = emptyList()
-    private var paywallWorldLinesSize = 0f
-    private var paywallWorldLinesRoom = 0f
-
-    /**
-     * The world list's lines in [room] ([FullFlightRules.worldListLines]), as many as they take at [size]: the
-     * list's NORMAL size (#209, #31 review: on 16:10 four names a line only fit a step under it, so there the
-     * list takes three lines rather than shrink; a bigger TEXT SIZE's line wider than that steps down to fit,
-     * [TextFit.fit]); made again only when either changes.
-     */
-    private fun paywallWorldLines(size: Float, room: Float, light: Boolean = false): List<String> {
-        if (size != paywallWorldLinesSize || room != paywallWorldLinesRoom || light != paywallWorldLinesLight || paywallWorldLinesFit.isEmpty()) {
-            val measure = if (light) measureLight else measureInked
-            paywallWorldLinesFit = FullFlightRules.worldListLines(paywallWorldNames, room) { measure(it, size) }
-            paywallWorldLinesSize = size
-            paywallWorldLinesRoom = room
-            paywallWorldLinesLight = light
-        }
-        return paywallWorldLinesFit
-    }
-    private var paywallWorldLinesLight = false
-    private val paywallFreeLine = FullFlightRules.freeLine()
-
-    /**
-     * Where everything on the paywall goes (#31 review). An owner decision: a parent sees all three fine-print
-     * lines (what Full Flight holds, what stays free, the order worlds open in) in full at every TEXT SIZE, so
-     * none is ever dropped. The page as designed: the RESTORE caption, "N MORE WORLDS" at 24 units, the
-     * world list from 29.5 units, the fine print each line wrapped to the room, then the ASK line over the
-     * price line (75 units), above the buttons (their tops at 80 units). The price line keeps its own size,
-     * wrapped onto two lines if it must, and the fine print is never bigger than it; the ASK line sits half a
-     * line clear of the paragraph, no bigger than the fine print, broken only at a sentence's end (#31 legal
-     * review). When that doesn't fit, room is made in this order: the trailer under the fine print goes (it is
-     * only drawn when it fits), the ASK line steps down, then the fine print, which then runs on as one paragraph
-     * (fewer half-empty lines), the price line comes down to just over the buttons, the lines close up to the
-     * font's own line height, the top closes up (the caption at the floor, the heading right under the title,
-     * the list right under them), the heading steps down to the floor, and last (a 540-pixel screen at a bigger
-     * TEXT SIZE) the price line steps down. Where even that leaves no room (#161: an 854 x 480 phone whose status
-     * bar takes some of its height), "N MORE WORLDS" goes, the RESTORE caption moves beside its button
-     * ([captionBeside]) and the list, which still names every world, starts right under the title. Worked out
-     * again only when the screen, the text size or the worlds change.
-     */
-    private fun paywallLayout(w: Float, u: Float, worlds: Int, priceLine: String): PaywallLayout {
-        val l = paywallLaid
-        if (l.w == w && l.u == u && l.scale == menuScale && l.height == height && l.worlds == worlds && l.priceLine == priceLine) return l
-        l.priceLine = priceLine
-        l.w = w
-        l.u = u
-        l.scale = menuScale
-        l.height = height
-        l.worlds = worlds
-        l.heading = Text.format("paywall_more_worlds", worlds)
-        // #76: when nothing fits in the Bold face, a second pass in the narrower Regular, a unit from each side.
-        var light = false
-        var room = w - 8 * u
-        var m: TextMeasure = measureInked
-        val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
-        val fineAsked = menuSize(FullFlightRules.FINE_PRINT_SIZE * u)
-        // The price line (#31 review): at its own size, wrapped onto a second line rather than shrunk. Only when
-        // the screen has no room for that does it step down, and never under the fine print (capped to it below).
-        var priceSize = menuSize(4.2f * u)
-        var price = listOf(priceLine)
-        // From the price line's first baseline to its last.
-        var priceUp = 0f
-        fun priceAt(size: Float) {
-            var at = size
-            while (true) {
-                price = TextFit.wrap(priceLine, at, room, 2, m) ?: listOf(priceLine)
-                if (price.all { m(it, at) <= room } || at <= floor) break
-                at = maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(at) - 1)))
-            }
-            priceSize = at
-            priceUp = (price.size - 1) * TextFit.pitch(at)
-        }
-        priceAt(priceSize)
-        val worldSize = menuSize(FullFlightRules.WORLD_LIST_SIZE * u)
-        var worldLines = emptyList<String>()
-        var listTop = worldSize
-        fun listAt() {
-            worldLines = paywallWorldLines(maxOf(floor, TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u)), room, light)
-            listTop = worldSize
-            for (line in worldLines) listTop = minOf(listTop, TextFit.fit(line, worldSize, room, floor, m).size)
-        }
-        listAt()
-        val separate = listOf(FullFlightRules.WHAT_LINE, paywallFreeLine, FullFlightRules.ORDER_LINE)
-        val paragraph = listOf(separate.joinToString(" "))
-        val priceHigh = 75 * u
-        fun priceLow() = maxOf(priceHigh, 80 * u - 0.6f * u - PixelFont.lineHeight(priceSize) * 4 / 14)
-        fun lh(size: Float) = PixelFont.lineHeight(size)
-        fun close(size: Float) = lh(size) + PixelFont.scaleOf(size)
-        // One try with the world list at [listSize]: true when everything fits (and [l] holds it).
-        // #161: the last pass leaves the heading out, its caption beside RESTORE; null in the others.
-        var beside: TextFit.Fit? = null
-        fun place(listSize: Float): Boolean {
-        val list = worldLines.map { TextFit.fit(it, listSize, room, floor, m) }
-        val listCount = list.sumOf { it.lines }
-        val aside = beside
-        for (level in if (aside == null) 0..2 else 2..2) {
-            // 1: the top closed up; 2: and the heading at the floor too.
-            val squeeze = level > 0
-            // The top: the caption under RESTORE, the heading, the world list.
-            val caption = if (aside != null) {
-                aside
-            } else if (squeeze) {
-                TextFit.fit(FullFlightRules.RESTORE_CAPTION, floor, 44 * u, floor, m)
-            } else {
-                TextFit.fit(FullFlightRules.RESTORE_CAPTION, menuSize(2.8f * u), 36 * u, floor, m)
-            }
-            val captionBottom = 19.5f * u + (caption.lines - 1) * TextFit.pitch(caption.size) + lh(caption.size) * 4 / 14
-            val headingSize = if (level == 2) floor else 6 * u
-            val headingY = if (squeeze) closedHeadingY(u, headingSize) else 24 * u
-            val listPitch = if (squeeze) close(listSize) else maxOf(FullFlightRules.WORLD_LIST_PITCH * u, TextFit.pitch(listSize))
-            // Under the title's rim: where the list starts with no heading (#161).
-            val titleFoot = 15 * u + PixelFont.scaleOf(9 * u)
-            val listFirst = if (aside != null) {
-                titleFoot + 0.5f * u + lh(listSize) * 10 / 14
-            } else if (squeeze) {
-                // The heading is capitals: nothing under its baseline but the rim.
-                maxOf(headingY + PixelFont.scaleOf(headingSize), captionBottom) + 0.5f * u + lh(listSize) * 10 / 14
-            } else {
-                // A caption wrapped onto two lines (#31) may reach the list's first line: the list starts under it.
-                maxOf(29.5f * u, (if (caption.second == null) 0f else captionBottom) + lh(worldSize) * 10 / 14 + 0.5f * u)
-            }
-            val listLast = listFirst + (listCount - 1) * listPitch
-            for (tight in listOf(false, true)) {
-                for (priceY in listOf(priceHigh, priceLow())) {
-                    // The fine print as big as it fits (never over the price line), then the ASK line under it as
-                    // big as it fits, up to the fine print's own size.
-                    var s = minOf(fineAsked, priceSize)
-                    while (true) {
-                        val pitch = if (tight) close(s) else maxOf(4.5f * u, TextFit.pitch(s))
-                        // As designed, the fine print starts a list's pitch under the list; closed up, a gap under it.
-                        val start = if (!squeeze && !tight) {
-                            maxOf(39.5f * u, listLast + maxOf(4.5f * u, TextFit.pitch(fineAsked)) + 1f * u)
-                        } else {
-                            listLast + lh(listSize) * 4 / 14 + 0.5f * u + lh(s) * 10 / 14
-                        }
-                        var askSize = s
-                        while (true) {
-                            val ask = askFit(askSize, room, floor, askSize <= floor, m)
-                            if (ask != null) {
-                                val askPitch = if (tight) close(ask.size) else TextFit.pitch(ask.size)
-                                val askLast = minOf(priceY - priceUp - 6.5f * u, priceY - priceUp - lh(priceSize) * 10 / 14 - lh(ask.size) * 4 / 14 - 0.6f * u)
-                                val askFirst = askLast - (ask.lines - 1) * askPitch
-                                // The last fine line's descenders may come down to the ASK line's tops less a gap: half
-                                // a fine line when there is room (closed up, half a unit); the ASK line is tinted apart
-                                // too (#31 review).
-                                val bottom = askFirst - lh(ask.size) * 10 / 14 - (if (tight) 0.5f * u else maxOf(1f * u, lh(s) / 2))
-                                for (parts in listOf(separate, paragraph)) {
-                                    val lines = ArrayList<String>()
-                                    var whole = true
-                                    for (part in parts) {
-                                        val wrapped = TextFit.wrap(part, s, room, 8, m)
-                                        if (wrapped == null) whole = false else lines += wrapped
-                                    }
-                                    if (!whole || start + (lines.size - 1) * pitch + lh(s) * 4 / 14 > bottom) continue
-                                    l.squeezed = squeeze
-                                    l.caption = caption
-                                    l.headed = aside == null
-                                    if (aside == null) {
-                                        l.captionX = if (squeeze) w - 23 * u else w - 19 * u
-                                        l.captionY = 19.5f * u
-                                        l.captionPitch = TextFit.pitch(caption.size)
-                                    } else {
-                                        // Its last line's descenders end with the title's rim, above the list.
-                                        l.captionPitch = close(caption.size)
-                                        l.captionX = w - 35 * u - maxOf(m(caption.first, caption.size), caption.second?.let { m(it, caption.size) } ?: 0f) / 2
-                                        l.captionY = titleFoot - lh(caption.size) * 4 / 14 - (caption.lines - 1) * l.captionPitch
-                                    }
-                                    l.headingSize = headingSize
-                                    l.headingY = headingY
-                                    l.list = list
-                                    l.listFirst = listFirst
-                                    l.listPitch = listPitch
-                                    l.fine = lines
-                                    l.fineFirst = start
-                                    l.fineSize = s
-                                    l.finePitch = pitch
-                                    l.ask = ask
-                                    l.askFirst = askFirst
-                                    l.askLast = askLast
-                                    l.priceY = priceY
-                                    l.price = price
-                                    l.priceSize = priceSize
-                                    l.light = light
-                                    l.room = room
-                                    return true
-                                }
-                            }
-                            if (askSize <= floor) break
-                            askSize = maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(askSize) - 1)))
-                        }
-                        if (s <= floor) break
-                        s = maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(s) - 1)))
-                    }
-                }
-            }
-        }
-        return false
-        }
-        // The list as big as it fits, but given back a step at a time when that lets the fine print be bigger
-        // (at LARGEST on 20:9 a list a step bigger than at LARGE took the fine print a step under LARGE's), never
-        // under the fine print's own step, nor under the list's NORMAL step (#209: the list is never shrunk; a
-        // bigger TEXT SIZE may only give back what it added).
-        // The price steps down (the fine print with it, never over it) only when nothing fits at its own size.
-        // #76: at 854 x 480 nothing fits in Bold at the floor (the floor rounds up to 5.2 units): a second pass in
-        // the narrower Regular face, a unit from each side, takes the caption to one line, the world list to two
-        // and the ASK line to one, so all three fine-print lines fit above the buttons.
-        // #161: a third, in the same face, with no heading.
-        for (pass in 0..2) {
-        if (pass == 2) beside = captionBeside(w, u, floor, m) ?: break
-        if (pass >= 1) {
-            light = true
-            m = measureLight
-            room = w - 2 * u
-            priceAt(menuSize(4.2f * u))
-            listAt()
-        }
-        val listLeast = minOf(PixelFont.scaleOf(listTop), maxOf(PixelFont.scaleOf(floor), PixelFont.scaleOf(TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u))))
-        while (true) {
-            var best = -1
-            var bestFine = -1
-            var step = PixelFont.scaleOf(listTop)
-            while (step >= listLeast) {
-                val size = if (step == PixelFont.scaleOf(listTop)) listTop else PixelFont.sizeOf(step)
-                if (place(size)) {
-                    val fine = PixelFont.scaleOf(l.fineSize)
-                    if (fine <= step && fine > bestFine) {
-                        bestFine = fine
-                        best = step
-                    }
-                    if (l.fineSize >= minOf(fineAsked, priceSize) || fine >= step) break
-                }
-                step--
-            }
-            if (best > 0 && place(if (best == PixelFont.scaleOf(listTop)) listTop else PixelFont.sizeOf(best))) return l
-            if (priceSize <= floor) break
-            priceAt(maxOf(floor, PixelFont.sizeOf(maxOf(1, PixelFont.scaleOf(priceSize) - 1))))
-        }
-        }
-        val listSize = listTop
-        val list = worldLines.map { TextFit.fit(it, listSize, room, floor, m) }
-        val listCount = list.sumOf { it.lines }
-        // Nothing fits (narrower still than the short screens, as 854 x 480 with a side navigation bar is: #177): the
-        // last try, closed up all the way, overlapping if it must.
-        l.squeezed = true
-        l.caption = TextFit.fit(FullFlightRules.RESTORE_CAPTION, floor, 44 * u, floor, m)
-        l.captionX = w - 23 * u
-        l.captionY = 19.5f * u
-        l.captionPitch = TextFit.pitch(floor)
-        l.headed = true
-        l.headingSize = floor
-        l.headingY = closedHeadingY(u, floor)
-        l.list = list
-        l.listPitch = close(listSize)
-        l.listFirst = maxOf(l.headingY + PixelFont.scaleOf(floor), 19.5f * u + (l.caption.lines - 1) * TextFit.pitch(floor) + lh(floor) * 4 / 14) + 0.5f * u + lh(listSize) * 10 / 14
-        l.fineSize = floor
-        l.finePitch = close(floor)
-        l.fine = separate.flatMap { TextFit.wrap(it, floor, room, 8, m) ?: listOf(it) }
-        l.fineFirst = l.listFirst + (listCount - 1) * l.listPitch + lh(listSize) * 4 / 14 + 0.5f * u + lh(floor) * 10 / 14
-        l.ask = askFit(floor, room, floor, true, m)!!
-        val priceLow = priceLow()
-        l.priceY = priceLow
-        l.price = price
-        l.priceSize = priceSize
-        l.askLast = priceLow - priceUp - lh(priceSize) * 10 / 14 - lh(floor) * 4 / 14 - 0.6f * u
-        l.askFirst = l.askLast - (l.ask.lines - 1) * close(floor)
-        l.light = light
-        l.room = room
-        return l
-    }
-
-    /**
-     * The paywall's ASK line at [size] (#31 review): one line when it fits [room], else broken only at sentence
-     * ends ("A one-time purchase. Ask a grown-up first." over "No ads, no subscription."); else null, so the
-     * caller tries a step smaller, or, when [last], as [TextFit.fit].
-     */
-    private fun askFit(size: Float, room: Float, floor: Float, last: Boolean, measure: TextMeasure = measureInked): TextFit.Fit? {
-        val ask = FullFlightRules.ASK_LINE
-        if (measure(ask, size) <= room) return TextFit.Fit(ask, null, size, false, false)
-        val lines = TextFit.sentences(ask, size, room, 2, measure)
-        if (lines != null && lines.size == 2) return TextFit.Fit(lines[0], lines[1], size, false, false)
-        return if (last) TextFit.fit(ask, size, room, floor, measure) else null
-    }
-
-    /**
-     * RESTORE's caption beside its button (#161): at [size], on one line or two, in the room between the title
-     * (centred) and the button's left edge (34 units from the right), a unit clear of each; null when it doesn't fit.
-     */
-    private fun captionBeside(w: Float, u: Float, size: Float, measure: TextMeasure): TextFit.Fit? {
-        val room = w - 35 * u - (w / 2 + measureInked(Text["paywall_title"], 9 * u) / 2 + u)
-        val lines = TextFit.wrap(FullFlightRules.RESTORE_CAPTION, size, room, 2, measure) ?: return null
-        return TextFit.Fit(lines[0], lines.getOrNull(1), size, false, false)
-    }
-
-    /**
-     * The paywall's heading closed up under the title (FULL FLIGHT, baseline 15 units), at [size]: both are
-     * capitals, so nothing hangs under the title's baseline but its rim.
-     */
-    private fun closedHeadingY(u: Float, size: Float): Float =
-        15 * u + PixelFont.scaleOf(9 * u) + 0.5f * u + PixelFont.lineHeight(size) * 10 / 14
-
-    /** The paywall as [paywallLayout] last laid it out, and what for. */
-    private class PaywallLayout {
-        var w = -1f
-        var u = -1f
-        var scale = -1f
-        var height = -1f
-        var worlds = -1
-        var priceLine = ""
-        var squeezed = false
-        var caption = TextFit.Fit("", null, 0f, false, false)
-        var captionX = 0f
-        var captionY = 0f
-        var captionPitch = 0f
-        var heading = ""
-        /** False (#161): no room for the heading, so it isn't drawn. */
-        var headed = true
-        var headingSize = 0f
-        var headingY = 0f
-        var list: List<TextFit.Fit> = emptyList()
-        var listFirst = 0f
-        var listPitch = 0f
-        var fine: List<String> = emptyList()
-        var fineFirst = 0f
-        var fineSize = 0f
-        var finePitch = 0f
-        var ask = TextFit.Fit("", null, 0f, false, false)
-        var askFirst = 0f
-        var askLast = 0f
-        var priceY = 0f
-        var price: List<String> = emptyList()
-        var priceSize = 0f
-        /** #76: the caption, list, fine print, ASK and price lines in the narrower Regular face, [room] wide. */
-        var light = false
-        var room = 0f
-    }
-    private val paywallLaid = PaywallLayout()
-
-    private fun paywallWorlds(menu: Menu): List<Int> {
-        if (menu !== paywallFor) {
-            paywallFor = menu
-            paywallWorldList = menu.worlds.filter(FullFlightRules::needsFullFlight)
-            paywallWorldNames = paywallWorldList.map(menu::worldName)
-            paywallWorldLinesFit = emptyList()
-        }
-        return paywallWorldList
     }
 
     /** The Supporter Pack's four looks, each on its own bird, with its name (built once). */

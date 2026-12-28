@@ -10,6 +10,8 @@ import com.jaypetez.byrdman.text.AndroidStrings
 import com.jaypetez.byrdman.text.PseudoLocale
 import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.ui.EveryScreen
+import com.jaypetez.byrdman.ui.FullFlightRules
+import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.TextFit
@@ -28,6 +30,12 @@ import kotlin.test.assertTrue
  * glyph for every letter drawn.
  */
 class PseudoLocaleTest {
+    /** Pages turned by [pageProblems]. */
+    private var turned = 0
+
+    /** Every purchase screen's CONTINUE. */
+    private val NEXT = setOf(Menu.PAYWALL_NEXT)
+
     private val sizes = listOf(854 to 480, 960 to 720, 1920 to 1080, 2400 to 1080, 2560 to 1600)
 
     private class Shot(val name: String, val boxes: List<Canvas.TextBox>, val w: Int, val h: Int)
@@ -103,7 +111,6 @@ class PseudoLocaleTest {
      */
     private val knownMenus = setOf(
         "grown-up check", "grown-up check (large)", "grown-up check (largest)",
-        "paywall", "paywall (large)", "paywall (largest)",
         "support", "support (large)", "support (largest)",
     )
 
@@ -164,18 +171,36 @@ class PseudoLocaleTest {
         val outside = ArrayList<String>()
         val listed = HashMap<Pair<String, String>, Int>()
         val seen = HashSet<String>()
+        var paged = 0
         for ((w, h) in sizes) for (t in TextSize.entries) for (e in EveryScreen.all(textSize = t)) {
             if (e.name.startsWith("results")) continue
             val m = e.open()
             m.tick(30)
             val s = shoot(e.name, t, w, h) { r, c -> r.drawMenu(c, m) }
             if (s.boxes.isNotEmpty()) seen += e.name
-            val p = problems(s, uncut(e.name))
+            // The paywall's other pages too, where it takes more than one (#177).
+            val pages = if (m.screen is Screen.Paywall) m.paywallPlan(w.toFloat(), h.toFloat()).pages?.size ?: 1 else 1
+            val later = (2..pages).flatMap { page ->
+                val ids = m.buttons(w.toFloat(), h.toFloat()).map { it.id }
+                assertTrue(Menu.PAYWALL_NEXT in ids && "buy" !in ids, "${e.name} ${w}x$h page ${page - 1} of $pages: $ids")
+                m.press(Menu.PAYWALL_NEXT)
+                paged++
+                problems(shoot("${e.name} page $page", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut(e.name))
+            }
+            assertTrue(m.screen !is Screen.Paywall || m.buttons(w.toFloat(), h.toFloat()).any { it.id == "buy" }, "${e.name} ${w}x$h: BUY on the last page")
+            if (pages > 1) {
+                val words = m.paywallPlan(w.toFloat(), h.toFloat()).pages!!.flatten().joinToString(" ") { it.text }
+                val worlds = m.worlds.filter(FullFlightRules::needsFullFlight).map(m::worldName)
+                val all = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE, FullFlightRules.ASK_LINE, FullFlightRules.priceLine(m.price))
+                for (line in worlds + all) assertTrue(line in words, "${e.name} ${w}x$h: '$line' isn't whole on the pages")
+            }
+            val p = problems(s, uncut(e.name)) + later
             found.getOrPut(e.name) { ArrayList() } += p
             if (knownOnlyAt[e.name]?.contains("${w}x$h") == false) outside += p
             listed[e.name to "${w}x$h"] = p.size
         }
         assertTrue(seen.size >= 100, "only ${seen.size} screens drew text")
+        assertTrue(paged > 0, "the paywall never took more than one page: the others weren't checked")
         ratchet(found, knownMenus, found.keys)
         outsideListedSizes(outside)
         // The grown-up check has more words than the one drawn here: everyGrownUpCheckFitsInEnXa has its sizes.
@@ -207,6 +232,37 @@ class PseudoLocaleTest {
         assertTrue(drawn > 0, "no grown-up check drawn")
         assertTrue(bad.isEmpty(), "${bad.size} problems on the grown-up check in en-XA:\n" + bad.take(40).joinToString("\n") { "  $it" })
         staleSizes(listed, knownOnlyAt.keys.filter { it.startsWith("grown-up check") }.toSet())
+    }
+
+    /** [m]'s screen, page after page with CONTINUE, on sizes the other tests leave out: its problems, and a page number under a button. */
+    private fun pageProblems(name: String, m: Menu, t: TextSize, w: Int, h: Int): List<String> {
+        val bad = ArrayList<String>()
+        var page = 1
+        while (true) {
+            val s = shoot("$name page $page", t, w, h) { r, c -> r.drawMenu(c, m) }
+            bad += problems(s, uncut = true)
+            val buttons = m.buttons(w.toFloat(), h.toFloat())
+            for (b in lines(s.boxes).filter { Regex("""\d / \d""").matches(it.text) }) for (o in buttons) {
+                if (b.right > o.left && b.left < o.right && b.bottom > o.top && b.top < o.bottom) bad += "${s.name}: '${b.text}' is under ${o.id}"
+            }
+            val next = buttons.firstOrNull { it.id in NEXT } ?: return bad
+            m.press(next.id)
+            turned++
+            check(page++ < 9) { "$name never ends" }
+        }
+    }
+
+    /** #177 review: purchase screens on unfolded phones, nearly square, and on a phone with a navigation bar at its side. */
+    @Test
+    fun purchaseScreensFitUnfoldedAndNarrowScreensInEnXa() = speaking {
+        val bad = ArrayList<String>()
+        for ((w, h) in listOf(2208 to 1840, 2176 to 1812, 2160 to 1856, 782 to 444)) for (t in TextSize.entries) {
+            val m = EveryScreen.all(textSize = t).first { it.name.startsWith("paywall") }.open()
+            m.tick(30)
+            bad += pageProblems("paywall", m, t, w, h)
+        }
+        assertEquals(emptyList(), bad)
+        assertTrue(turned > 0, "no screen took more than one page: no page number was checked")
     }
 
     @Test
