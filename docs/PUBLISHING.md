@@ -755,32 +755,54 @@ Connect yet.
 
 ### External TestFlight test: the tester guide (#38)
 
-For adults you invite, once the internal build works. The first external build goes through Apple's beta
-review. **At least one tester needs a real iPad** (epic #25, decision 17). Names and emails stay in App Store
-Connect and your private notes, never here. A public link lets a tester join without giving you an email.
+**Adults only, and you must check.** Apple's developer agreement (section 7.4): "if Your Application is
+primarily intended for children, You must verify that Your Beta Testers are of the age of majority in their
+jurisdiction." Byrdman is planned as Made for Kids, so treat that as applying. TestFlight's own terms bar
+under-13s. Whether a written "I'm an adult" is enough to verify is a question for counsel (#8).
 
-Send this from your own account, with the link filled in:
+Before the first external build (it goes through Apple's beta review):
+
+- [ ] The internal build works.
+- [ ] The privacy policy's iOS paragraph is live, with its TestFlight part
+  (`docs/research/APP-STORE-LISTING.md`, "The privacy policy's iOS paragraph"). Apple points testers to it.
+- [ ] Each tester has told you in writing that they are an adult. **At least one has a real iPad** (epic #25,
+  decision 17). Keep names, emails and replies in App Store Connect and your private notes, never here.
+- [ ] Invite them by email. Anyone can pass on a public link, and whoever joins by one shows as anonymous, so
+  you can't check them. If you must use one, set its tester limit to the number you checked and disable it
+  when they have joined.
+
+Send this from your own account, before the invitation:
 
 ```text
 Hi! Would you help me test Byrdman, a little running and jumping game, on your iPhone or iPad before it goes on the App Store? It needs iOS 26 or iPadOS 26.
 
+This test is for adults only (18, or the age of majority where you live). Apple doesn't allow children under 13 to use TestFlight, so please don't let children play the test version, and don't pass the invitation on. If you'd like to help, reply to say that you're an adult and which device you have.
+
+When the invitation arrives:
+
 1. Install Apple's free TestFlight app from the App Store.
-2. Open this link on the same device and tap Accept, then Install: <TestFlight link>
+2. Open the invitation on the same device and tap Accept, then Install.
 3. Play a few stages. Please try:
    - Training and World 1, and anything else you like.
-   - On an iPad: turn it upright and back in the middle of a run. If your iPad has windows turned on, make the game's window smaller and larger, and check that BACK still works at the top left.
+   - On an iPad: turn it upright and back in the middle of a run. If your iPad has windows turned on, make the game's window smaller and larger, then open the world map or the shop and check that BACK at the top left still works.
    - A game controller or a keyboard, if you have one.
    - Lock the screen in the middle of a run, then come back.
-4. Worlds 3 to 10 are a purchase (the first stage of World 3 is free). In TestFlight purchases are free: Apple doesn't charge you, and the purchase doesn't carry over to the App Store version. If you try it, please also delete the game, install it again and tap RESTORE.
-5. To tell me about a problem, take a screenshot in the game, tap it, then tap Share Beta Feedback. Say which device you have.
+4. Worlds 3 to 10 are a purchase (the first stage of World 3 is free). In TestFlight purchases are free: Apple doesn't charge you, and the purchase doesn't carry over to the App Store version. If you try it, please also delete the game (this erases your stars and coins) and install it again. The worlds should open by themselves. If they don't, go to SETTINGS, DATA, RESTORE PURCHASE.
+5. To tell me about a problem, take a screenshot in the game, tap it, then tap Share Beta Feedback. Please keep names, faces and anything about a child out of it.
 
-If your kids play, please keep their names, ages and photos out of the feedback. Apple also gets what you send. A test build stops working after 90 days.
+What is shared: while you test, Apple automatically collects crash logs and how often you use the game, with your device model and iOS version, and shares them with me. You can't turn that off, but you can stop by deleting the game. Feedback also sends your screenshot, your comment and details such as your carrier, time zone and battery level. More: https://www.apple.com/legal/privacy/data/en/test-flight/
 
-Thank you!
+A test build stops working after 90 days. Thank you!
 ```
 
-- Free purchases, feedback and the 90 days: https://testflight.apple.com/ (read 2026-12-27: "In-app purchases
-  are free only during beta testing, and any in-app purchases made during testing will not carry over to App
-  Store versions"). #38 first said external testers can't try the purchase; they can.
-- File what they find as issues, with no tester's name. On #38, record that one iPad and one iPhone tester
-  played, that the iPad window was resized, and how smooth it was. The iPad result also answers #157.
+- Sources, read 2026-12-27: the developer agreement
+  (https://developer.apple.com/support/terms/apple-developer-program-license-agreement/), TestFlight's terms
+  (https://www.apple.com/legal/internet-services/itunes/testflight/sren/terms.html) and data page (linked in the
+  message), public links
+  (https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/), and
+  https://testflight.apple.com/ for the 90 days and free purchases ("any in-app purchases made during testing
+  will not carry over to App Store versions"). #38 first said external testers can't try the purchase; they can.
+- File what they find as issues **in your own words**, with the device model and iOS version. Never attach a
+  tester's screenshot, crash file or comment, or name them: issues are public. On #38, record that one iPad and
+  one iPhone tester played, that the iPad window was resized, and how smooth it was. The iPad result also
+  answers #157.

@@ -97,15 +97,32 @@ class StoreShotsTest {
             val h = host(d)
             scene(h)
             assertEquals(0f to 0f, h.bandOriginX to h.bandOriginY, "${d.name}: the game fills the screen, with no bars")
-            h.renderer.warm(h.game, h.bandHeight.toInt())
             h.draw()
-            val argb = ReferenceBackend(d.w, d.h).apply { replay(h.canvas.list, h.bandScale) }.image
+            val argb = image(d, h)
             // App Store Connect takes no alpha channel.
             return BufferedImage(d.w, d.h, BufferedImage.TYPE_INT_RGB).also { out ->
                 out.createGraphics().run { drawImage(argb, 0, 0, null); dispose() }
             }
         } finally {
             StoreBrand.current = brand
+        }
+    }
+
+    /** What [h] last drew, as it fills [d]'s screen. */
+    private fun image(d: Device, h: GameHost) = ReferenceBackend(d.w, d.h).apply { replay(h.canvas.list, h.bandScale) }.image
+
+    @Test
+    fun theWholeCanvasIsInThePicture() {
+        // A square in the canvas's bottom right corner lands in the picture's: the iPhone's canvas is drawn shrunk.
+        for (d in devices) {
+            val h = host(d)
+            h.draw()
+            val w = h.canvas.list.width.toFloat()
+            val ht = h.canvas.list.height.toFloat()
+            h.canvas.drawRect(w - 20f, ht - 20f, w, ht, Paint().apply { color = MARK })
+            val img = image(d, h)
+            assertEquals(MARK, img.getRGB(d.w - 5, d.h - 5), "${d.name}: the corner")
+            assertTrue(img.getRGB(d.w - 40, d.h - 40) != MARK, "${d.name}: inside the corner")
         }
     }
 
@@ -145,5 +162,6 @@ class StoreShotsTest {
     private companion object {
         /** The neutral day Play's title shot shows (`store/listing.md`). */
         val DATE = LocalDate(2026, 6, 1)
+        const val MARK = 0xFFFF00FF.toInt()
     }
 }

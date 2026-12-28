@@ -214,8 +214,14 @@ Library's diagnostics. Before submission it needs an iOS paragraph (`docs/resear
   purchase is checked again with the App Store.
 - **No billing diagnostics on iOS**: StoreKit is part of iOS, and no billing library in the app sends
   reports (unlike the Play Billing Library on Android).
-- **Crash reports**: Apple's opt-in "Share with App Developers" crash reports and TestFlight testers'
-  crash logs, which Apple shows the developer in App Store Connect and Xcode.
+- **Crash reports**: Apple's opt-in "Share with App Developers" crash reports, which Apple shows the
+  developer in App Store Connect and Xcode.
+- **TestFlight** (before the first external build, #38): Apple automatically collects adult testers' crash
+  logs and usage, with device details, and shares them with the developer; testers can't opt out. Feedback
+  adds screenshots, comments and more device details, and an email invitation adds a name and email. Say how
+  long the developer keeps these and how to ask for deletion: Apple's TestFlight data page
+  (https://www.apple.com/legal/privacy/data/en/test-flight/, read 2026-12-27) sends testers to this policy
+  for that.
 - **App Store Connect sales records**: Apple keeps order records and shows the developer sales and
   refund reports; the developer can't delete them.
 - **Made for Kids, ages 9-11**: the App Store lists the game in its Kids Category.
@@ -368,9 +374,11 @@ Why "Data Not Collected" is true, and differs from Play's case:
    frameworks or services, you should indicate what data you collect and how you use it. You are not
    responsible for disclosing data collected by Apple." [A5] The app uses no MetricKit and no other
    framework that hands diagnostics to the developer, and no crash SDK. **Crash reports** that a user
-   opts to share with developers (and TestFlight testers' crash logs) go through Apple and are shown
-   in App Store Connect and Xcode Organizer. The draft reads them as Apple's collection, not ours:
-   they are opt-in, gathered by iOS and aggregated by Apple, not sent by the app. **That reading is
+   opts to share with developers go through Apple and are shown in App Store Connect and Xcode Organizer.
+   The draft reads them as Apple's collection, not ours: they are opt-in, gathered by iOS and aggregated
+   by Apple, not sent by the app. TestFlight testers' crash logs and usage are **not** opt-in: Apple
+   collects them automatically from the adults invited to test, and shows them to the developer. The draft
+   reads those as Apple's collection too. **That reading is
    an owner decision**, recorded the way `docs/research/DATA-SAFETY.md` records #118's on Android:
    revisit it if Apple's guidance says otherwise.
 6. **Saves stay on the device.** Progress, settings and ghosts are local files and UserDefaults;

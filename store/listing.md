@@ -254,12 +254,15 @@ and `ipad-13-*` (2752 x 2064), landscape, no alpha. Apple scales them down for s
 | 5 | `05-shop-hats.png` | The shop's hats, prices in coins only |
 | 6 | `06-title.png` | The title with the daily card, on the same neutral date as Play's shot 7 |
 
-- **Free content only**, as a player without Full Flight sees it, with the save above. No real-money price.
+- **Free content**, as a player without Full Flight sees it, with the save above. No real-money price. The one
+  paid item in view is the title's REMIX button, shown locked; the description says remix is in Full Flight.
 - **How they are made:** `StoreShotsTest` (`:engine`) plays each scene in the game host the iOS app runs, in that
   device's window and safe areas, and draws it with the renderer the app's Metal frames are checked against. They
   are not captures from a device. No Mac or simulator is needed, and the same code always draws the same pixels.
 - **To retake them:** `./gradlew :engine:jvmTest --tests '*StoreShotsTest.everyShot*' -PstoreShots`, then copy
   `engine/build/store-shots/` to `store/screenshots/ios/`. Look at every one before committing.
+- **Before uploading:** compare the title, a stage and the shop with the TestFlight build on a real iPhone and
+  iPad. Apple wants the shots to show the app as it is (2.3.3); retake them if they differ.
 - Sizes: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications
   (read 2026-12-27).
 
