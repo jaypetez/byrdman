@@ -8,6 +8,7 @@ import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Input
 import com.jaypetez.byrdman.core.Phase
 import com.jaypetez.byrdman.core.StageResult
+import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.ui.DailyLayout
 import com.jaypetez.byrdman.ui.FullFlightRules
 import com.jaypetez.byrdman.ui.GoalsLayout
@@ -756,7 +757,7 @@ class TextLayoutTest {
         val parts = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE)
         val all3 = parts.joinToString(" ")
         val bad = ArrayList<String>()
-        for ((w, h) in sizes) {
+        for ((w, h) in sizes + short) {
             val fineStep = HashMap<TextSize, Int>()
             for (t in TextSize.entries) {
             val s = shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
@@ -772,6 +773,32 @@ class TextLayoutTest {
             }
         }
         assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * #161: "N MORE WORLDS" is left out only on the short screens, where nothing fits with it. There every world is
+     * still named, and RESTORE's caption is drawn whole beside its button; everywhere else the heading is drawn.
+     */
+    @Test
+    fun onlyAShortScreenLeavesOutThePaywallsHeading() {
+        val heading = Text.format("paywall_more_worlds", FullFlightRules.moreWorlds(paywall(TextSize.NORMAL).worlds))
+        val names = paywall(TextSize.NORMAL).worlds.filter(FullFlightRules::needsFullFlight).map(paywall(TextSize.NORMAL)::worldName)
+        val bad = ArrayList<String>()
+        for ((w, h) in sizes + short) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+            val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
+            val drawn = lines(s.boxes)
+            val headed = drawn.any { it.text == heading }
+            if (headed == ((w to h) in short)) bad += "${s.name}: heading drawn: $headed"
+            val listed = drawn.flatMap { it.text.split("  \u2022  ") }
+            if (!listed.containsAll(names)) bad += "${s.name}: worlds not named: ${names - listed.toSet()}"
+            val caption = drawn.filter { it.text.length > 3 && it.text in FullFlightRules.RESTORE_CAPTION }
+            if (caption.joinToString(" ") { it.text } != FullFlightRules.RESTORE_CAPTION) bad += "${s.name}: caption ${caption.map { it.text }}"
+            val restore = paywall(t, price).buttons(w.toFloat(), h.toFloat()).first { it.id == "restore" }
+            for (b in caption) if (b.right > restore.left && b.left < restore.right && b.bottom > restore.top && b.top < restore.bottom) {
+                bad += "${s.name}: '${b.text}' runs into RESTORE"
+            }
+        }
+        assertEquals(emptyList(), bad.distinct())
     }
 
     /**
@@ -811,7 +838,7 @@ class TextLayoutTest {
     fun theWorldListIsNeverShrunk() {
         val names = paywall(TextSize.NORMAL).worlds.filter(FullFlightRules::needsFullFlight).map(paywall(TextSize.NORMAL)::worldName)
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) for (price in listOf("$4.99", null)) {
+        for ((w, h) in sizes + short + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) for (price in listOf("$4.99", null)) {
             val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
             val u = h / 100f
             val own = PixelFont.scaleOf(TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u))
@@ -835,7 +862,8 @@ class TextLayoutTest {
         val fineText = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE).joinToString(" ")
         val ask = FullFlightRules.ASK_LINE
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+        // The short screens too (#161).
+        for ((w, h) in sizes + short + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
             val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
             bad += problems(s)
             val drawn = lines(s.boxes)
