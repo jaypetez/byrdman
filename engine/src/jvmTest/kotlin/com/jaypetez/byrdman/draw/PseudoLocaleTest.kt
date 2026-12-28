@@ -171,19 +171,21 @@ class PseudoLocaleTest {
             m.tick(30)
             val s = shoot(e.name, t, w, h) { r, c -> r.drawMenu(c, m) }
             if (s.boxes.isNotEmpty()) seen += e.name
-            // The paywall's second page too, where it takes two (#177).
-            val second = if (m.screen is Screen.Paywall && m.paywallPlan(w.toFloat(), h.toFloat()).pages != null) {
+            // The paywall's other pages too, where it takes more than one (#177).
+            val pages = if (m.screen is Screen.Paywall) m.paywallPlan(w.toFloat(), h.toFloat()).pages?.size ?: 1 else 1
+            val later = (2..pages).flatMap { page ->
                 m.press(Menu.PAYWALL_NEXT)
                 paged++
-                problems(shoot("${e.name} page 2", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut(e.name))
-            } else emptyList()
-            val p = problems(s, uncut(e.name)) + second
+                problems(shoot("${e.name} page $page", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut(e.name))
+            }
+            assertTrue(m.screen !is Screen.Paywall || m.buttons(w.toFloat(), h.toFloat()).any { it.id == "buy" }, "${e.name} ${w}x$h: BUY on the last page")
+            val p = problems(s, uncut(e.name)) + later
             found.getOrPut(e.name) { ArrayList() } += p
             if (knownOnlyAt[e.name]?.contains("${w}x$h") == false) outside += p
             listed[e.name to "${w}x$h"] = p.size
         }
         assertTrue(seen.size >= 100, "only ${seen.size} screens drew text")
-        assertTrue(paged > 0, "the paywall never took two pages: its second page wasn't checked")
+        assertTrue(paged > 0, "the paywall never took more than one page: the others weren't checked")
         ratchet(found, knownMenus, found.keys)
         outsideListedSizes(outside)
         // The grown-up check has more words than the one drawn here: everyGrownUpCheckFitsInEnXa has its sizes.

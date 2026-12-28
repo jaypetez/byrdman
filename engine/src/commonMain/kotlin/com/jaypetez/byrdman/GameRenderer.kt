@@ -81,6 +81,7 @@ import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.Move
 import com.jaypetez.byrdman.ui.Outfit
 import com.jaypetez.byrdman.ui.PageLine
+import com.jaypetez.byrdman.ui.PaywallLayout
 import com.jaypetez.byrdman.ui.PowerRings
 import com.jaypetez.byrdman.ui.Progress
 import com.jaypetez.byrdman.ui.ReadyLayout
@@ -4023,8 +4024,8 @@ class GameRenderer(images: ImageLoader) {
     private fun drawPaywall(c: Canvas, menu: Menu, w: Float, u: Float) {
         overlay(c, w)
         overlay(c, w)
-        text.textSize = 9 * u
-        outlined(c, Text["paywall_title"], w / 2, 15 * u)
+        // Shrunk only where a longer language's title would run into RESTORE (#177).
+        fitText(c, Text["paywall_title"], w / 2, 15 * u, PaywallLayout.titleRoom(w, u), 9 * u, rimmed = true, scaled = false)
         val lay = menu.paywallPlan(w, height, menuScale)
         val pages = lay.pages
         if (pages != null) {
@@ -4095,7 +4096,7 @@ class GameRenderer(images: ImageLoader) {
         if (note != null) fitText(c, note, w / 2, Menu.PAYWALL_NOTE_Y * u, w - 8 * u, 3.2f * u, rimmed = true)
     }
 
-    /** The paywall on two pages (#177), where one can't hold every line: the page it is on, and which that is. */
+    /** The paywall on two pages or more (#177), where one can't hold every line: the page it is on, and which that is. */
     private fun drawPaywallPage(c: Canvas, menu: Menu, pages: List<List<PageLine>>, w: Float, u: Float) {
         trailerDrawn = -1
         val page = ((menu.screen as? Screen.Paywall)?.page ?: 0).coerceIn(pages.indices)
@@ -4113,7 +4114,7 @@ class GameRenderer(images: ImageLoader) {
         text.isFakeBoldText = true
         text.color = Color.WHITE
         text.textSize = PixelFont.atLeast(TextFit.MIN_UNITS * u)
-        outlined(c, if (page == 0) "1 / 2" else "2 / 2", w - 9 * u, 88 * u)
+        outlined(c, "${page + 1} / ${pages.size}", w - 9 * u, 88 * u)
         val note = menu.paywallNote
         if (note != null) fitText(c, note, w / 2, Menu.PAYWALL_NOTE_Y * u, w - 8 * u, 3.2f * u, rimmed = true)
     }

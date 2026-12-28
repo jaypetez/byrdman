@@ -27,9 +27,9 @@ data class PageLine(val text: String, val size: Float, val x: Float, val y: Floa
 
 /** Where the paywall's words go, as [PaywallLayout] works it out. */
 class PaywallPlan {
-    /** One page holds it all, no line over another. False: [pages] has it on two. */
+    /** One page holds it all, no line over another. False: [pages] has it on more. */
     var fits = true
-    /** The two pages' lines (#177), when one page can't hold them; else null, and the fields below say where all goes. */
+    /** The pages' lines (#177), two or more, when one page can't hold them; else null, and the fields below say where all goes. */
     var pages: List<List<PageLine>>? = null
     var squeezed = false
     var caption = TextFit.Fit("", null, 0f, false, false)
@@ -61,14 +61,19 @@ class PaywallPlan {
 
 /**
  * The Full Flight paywall's layout: pure, so that [Menu] (which buttons there are) and the renderer (where the words go)
- * agree on whether it takes one page or two.
+ * agree on whether it takes one page or more.
  *
  * Two pages (#177, the owner's choice on 2026-12-28): only where one page can't hold every line, on a phone narrower or
  * shorter than the ones [onePage] fits, or in a longer language. The first names the worlds and what Full Flight
- * holds, with CONTINUE; BUY is only on the second, with the ASK line and the price, so nothing can be bought before
- * both have been shown. No line is dropped, cut short or under the smallest text size.
+ * holds, with CONTINUE; BUY is only on the last, with the ASK line and the price, so nothing can be bought before
+ * all of it has been shown. No line is dropped, cut short or under the smallest text size.
  */
 object PaywallLayout {
+    private const val MOST_PAGES = 4
+
+    /** The room for the title, centred, clear of RESTORE's button (34 units in from the right) by a unit. */
+    fun titleRoom(w: Float, u: Float): Float = w - 70 * u
+
     private val BOLD = TextMeasure { s, size -> (PixelFont.advance(PixelFont.BOLD, s, 0, s.length) * PixelFont.scaleOf(size)).toFloat() }
     private val REGULAR = TextMeasure { s, size -> (PixelFont.advance(PixelFont.REGULAR, s, 0, s.length) * PixelFont.scaleOf(size)).toFloat() }
 
@@ -94,7 +99,7 @@ object PaywallLayout {
         val plan = onePage(w, h / 100f, scale, names, price)
         if (!plan.fits || crowded(plan, w, h / 100f)) {
             plan.fits = false
-            plan.pages = twoPages(w, h / 100f, scale, names, price)
+            plan.pages = paged(w, h / 100f, scale, names, price)
         }
         return plan
     }
@@ -106,13 +111,19 @@ object PaywallLayout {
     private fun crowded(plan: PaywallPlan, w: Float, u: Float): Boolean {
         val boxes = ArrayList<FloatArray>()
         fun add(s: String, size: Float, x: Float, y: Float, light: Boolean = plan.light) {
-            boxes += PageLine.inkBox(s, size, x, y, light)
+            val box = PageLine.inkBox(s, size, x, y, light)
+            // A currency sign or a bracket stands two font pixels over a capital, and [onePage] has always let it: only
+            // an accented capital (12) counts.
+            val k = PixelFont.scaleOf(size)
+            if (PixelFont.above(if (light) PixelFont.REGULAR else PixelFont.BOLD, s) < 12) box[1] = maxOf(box[1], floor(y + 0.5f) - (PixelFont.CAP + 1) * k)
+            boxes += box
         }
         fun add(f: TextFit.Fit, x: Float, y: Float, pitch: Float) {
             add(f.first, f.size, x, y)
             f.second?.let { add(it, f.size, x, y + pitch) }
         }
-        add(Text["paywall_title"], 9 * u, w / 2, 15 * u, light = false)
+        val title = TextFit.fit(Text["paywall_title"], 9 * u, titleRoom(w, u), PixelFont.atLeast(TextFit.MIN_UNITS * u), BOLD)
+        add(title.first, title.size, w / 2, 15 * u, light = false)
         add(plan.caption, plan.captionX, plan.captionY, plan.captionPitch)
         if (plan.headed) add(plan.heading, plan.headingSize, w / 2, plan.headingY, light = false)
         var y = plan.listFirst
@@ -136,11 +147,12 @@ object PaywallLayout {
     private class Para(val asked: Float, val tint: PageLine.Tint, val lines: (Float, TextMeasure) -> List<String>?)
 
     /**
-     * The two pages (#177). Page one: the worlds by name and the fine print; page two: "N MORE WORLDS", the ASK line and
-     * the price line, over BUY. Fine-print lines that page one has no room for start page two instead. As big as both
-     * pages fit, stepping down together to the floor, in Bold and only then in the narrower Regular face.
+     * The pages (#177). Page one: the worlds by name and the fine print; the last: "N MORE WORLDS", the ASK line and the
+     * price line, over BUY. Fine-print lines that page one has no room for start the next instead. Two pages as big as
+     * both fit, stepping down together to the floor, in Bold and only then in the narrower Regular face; a third page
+     * only when that isn't enough (en-XA at 854 x 480; never English).
      */
-    private fun twoPages(w: Float, u: Float, scale: Float, names: List<String>, price: String): List<List<PageLine>> {
+    private fun paged(w: Float, u: Float, scale: Float, names: List<String>, price: String): List<List<PageLine>> {
         val room = w - 2 * u
         val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
         fun para(text: String, units: Float, tint: PageLine.Tint = PageLine.Tint.WHITE) =
@@ -166,24 +178,26 @@ object PaywallLayout {
             under = base + (PixelFont.lineBelow(PixelFont.REGULAR, line) + 2) * k
         }
         val bottom = 79.4f * u
-        var last: List<List<PageLine>>? = null
-        for (light in listOf(false, true)) {
+        // Two pages at any size before a third: each of the first as full as it goes, the rest on the last, with BUY.
+        for (pages in 2..MOST_PAGES) for (light in listOf(false, true)) {
             val m = if (light) REGULAR else BOLD
             val most = maxOf(0, PixelFont.scaleOf(maxOf(heading.asked, cost.asked, list.asked)) - PixelFont.scaleOf(floor))
-            for (down in 0..most) for (kept in fine.size downTo 0) {
-                val first = stack(listOf(list) + fine.take(kept), down, floor, m, light, w, top, bottom, false)
-                val second = stack(listOf(heading) + fine.drop(kept) + ask + cost, down, floor, m, light, w, under, bottom, false)
-                if (first != null && second != null) return listOf(first, caption + second)
-                if (light && down == most && last == null) {
-                    last = listOf(
-                        first ?: stack(listOf(list) + fine.take(kept), down, floor, m, light, w, top, bottom, true) ?: emptyList(),
-                        caption + (second ?: stack(listOf(heading) + fine.drop(kept) + ask + cost, down, floor, m, light, w, under, bottom, true) ?: emptyList()),
-                    )
+            for (down in 0..most) {
+                fun page(paras: List<Para>, from: Float, forced: Boolean) = stack(paras, down, floor, m, light, w, from, bottom, forced)
+                var rest = listOf(list) + fine
+                val out = ArrayList<List<PageLine>>()
+                while (out.size < pages - 1 && rest.isNotEmpty()) {
+                    val kept = (rest.size downTo 1).firstOrNull { page(rest.take(it), top, false) != null } ?: break
+                    out += page(rest.take(kept), top, false)!!
+                    rest = rest.drop(kept)
                 }
+                // Out of room, and out of ways to make some: smaller than any screen the game supports.
+                val forced = pages == MOST_PAGES && light && down == most
+                val end = page(listOf(heading) + rest + ask + cost, under, forced)
+                if (end != null && out.isNotEmpty() || forced) return out + listOf(caption + end.orEmpty())
             }
         }
-        // Smaller than any screen the game supports: as close as it gets.
-        return last ?: emptyList()
+        error("the last try is taken whatever it holds")
     }
 
     /**

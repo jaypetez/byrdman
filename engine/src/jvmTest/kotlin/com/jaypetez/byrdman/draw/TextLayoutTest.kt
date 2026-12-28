@@ -829,6 +829,7 @@ class TextLayoutTest {
                 }
                 twos++
                 if ((w to h) !in narrow) bad += "$where: two pages, where one was enough"
+                assertEquals(2, m.paywallPlan(fw, fh).pages!!.size, "$where: English takes two at most")
                 val pages = (0..1).map { page ->
                     if (page == 1) m.press(Menu.PAYWALL_NEXT)
                     val buttons = m.buttons(fw, fh)

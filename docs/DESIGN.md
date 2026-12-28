@@ -1006,7 +1006,7 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   **On short screens only (854x456 and 854x444: an 854x480 phone under a status bar), "N more worlds" is left out and "Already bought?" sits beside RESTORE (owner, 2026-12-28, #161):** nothing
   else makes room for the list and all three fine-print lines. Every world is still named.
   **Two pages where one can't hold it (owner, 2026-12-28, #177):** a phone narrower still (about 782x444, with a navigation bar at its side), or a longer language. Page one names the worlds and holds the fine print, with
-  NOT NOW and CONTINUE; page two has "N more worlds", the ASK line, the price, RESTORE's caption, and BUY / NOT NOW. BUY is only on page two, and CONTINUE isn't where BUY will be, so a double tap never buys. `PaywallLayout`
+  NOT NOW and CONTINUE; page two (the last, if a long language needs a third) has "N more worlds", the ASK line, the price, RESTORE's caption, and BUY / NOT NOW. BUY is only on page two, and CONTINUE isn't where BUY will be, so a double tap never buys. `PaywallLayout`
   decides, for the buttons and the drawing alike.
   **All three fine-print lines show at every TEXT SIZE (owner, 2026-12-10, #31):** what you get, what stays
   free and that worlds open in order are never dropped to make room; the layout closes up and steps text down
