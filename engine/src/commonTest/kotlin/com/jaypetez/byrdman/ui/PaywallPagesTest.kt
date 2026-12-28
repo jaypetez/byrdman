@@ -57,6 +57,16 @@ class PaywallPagesTest {
     }
 
     @Test
+    fun `back leaves at once when the window grew to hold it all on one page`() {
+        val m = paywall()
+        val map = (m.screen as Screen.Paywall).back
+        m.tapButton(Menu.PAYWALL_NEXT)
+        assertTrue("one page now", m.buttons(1920f, 1080f).any { it.id == "buy" })
+        m.back()
+        assertEquals(map, m.screen)
+    }
+
+    @Test
     fun `NOT NOW leaves from either page - leaving the app closes both`() {
         for (page in 0..1) {
             val m = paywall()

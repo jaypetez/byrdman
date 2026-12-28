@@ -147,8 +147,8 @@ object PaywallLayout {
     private class Para(val asked: Float, val tint: PageLine.Tint, val lines: (Float, TextMeasure) -> List<String>?)
 
     /**
-     * The pages (#177). Page one: the worlds by name and the fine print; the last: "N MORE WORLDS", the ASK line and the
-     * price line, over BUY. Fine-print lines that page one has no room for start the next instead. Two pages as big as
+     * The pages (#177). Page one: the worlds by name, what they hold and what stays free; the last: "N MORE WORLDS", the
+     * order they open in, the ASK line and the price line, over BUY. Fine-print lines that page one has no room for start the next instead. Two pages as big as
      * both fit, stepping down together to the floor, in Bold and only then in the narrower Regular face; a third page
      * only when that isn't enough (en-XA at 854 x 480; never English).
      */
@@ -160,7 +160,8 @@ object PaywallLayout {
         val list = Para(TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, scale, u), PageLine.Tint.WHITE) { size, m ->
             FullFlightRules.worldListLines(names, room) { m(it, size) }.takeIf { lines -> lines.all { m(it, size) <= room } }
         }
-        val fine = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE).map { para(it, FullFlightRules.FINE_PRINT_SIZE) }
+        val fine = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine()).map { para(it, FullFlightRules.FINE_PRINT_SIZE) }
+        val order = para(FullFlightRules.ORDER_LINE, FullFlightRules.FINE_PRINT_SIZE)
         val heading = para(Text.format("paywall_more_worlds", names.size), 6f, PageLine.Tint.GOLD)
         val ask = Para(TextFit.scaled(FullFlightRules.FINE_PRINT_SIZE * u, scale, u), PageLine.Tint.ASK) { size, m ->
             TextFit.sentences(FullFlightRules.ASK_LINE, size, room, 3, m) ?: TextFit.wrap(FullFlightRules.ASK_LINE, size, room, 8, m)
@@ -182,9 +183,11 @@ object PaywallLayout {
         for (pages in 2..MOST_PAGES) for (light in listOf(false, true)) {
             val m = if (light) REGULAR else BOLD
             val most = maxOf(0, PixelFont.scaleOf(maxOf(heading.asked, cost.asked, list.asked)) - PixelFont.scaleOf(floor))
-            for (down in 0..most) {
+            // The order worlds open in is said beside "N MORE WORLDS", with BUY (legal review), wherever that costs no page
+            // and no text size; else it goes where there is room.
+            for (down in 0..most) for (withBuy in listOf(true, false)) {
                 fun page(paras: List<Para>, from: Float, forced: Boolean) = stack(paras, down, floor, m, light, w, from, bottom, forced)
-                var rest = listOf(list) + fine
+                var rest = if (withBuy) listOf(list) + fine else listOf(list) + fine + order
                 val out = ArrayList<List<PageLine>>()
                 while (out.size < pages - 1 && rest.isNotEmpty()) {
                     val kept = (rest.size downTo 1).firstOrNull { page(rest.take(it), top, false) != null } ?: break
@@ -192,8 +195,8 @@ object PaywallLayout {
                     rest = rest.drop(kept)
                 }
                 // Out of room, and out of ways to make some: smaller than any screen the game supports.
-                val forced = pages == MOST_PAGES && light && down == most
-                val end = page(listOf(heading) + rest + ask + cost, under, forced)
+                val forced = pages == MOST_PAGES && light && down == most && !withBuy
+                val end = page(listOf(heading) + rest + (if (withBuy) listOf(order) else emptyList()) + ask + cost, under, forced)
                 if (end != null && out.isNotEmpty() || forced) return out + listOf(caption + end.orEmpty())
             }
         }

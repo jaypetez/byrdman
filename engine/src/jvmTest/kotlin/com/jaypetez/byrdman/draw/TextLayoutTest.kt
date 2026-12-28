@@ -849,7 +849,7 @@ class TextLayoutTest {
                 for (p in listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE)) if (p !in all) bad += "$where: '$p' isn't whole"
                 for (n in names) if (n !in pages[0].joinToString(" ")) bad += "$where: $n isn't on page one"
                 val second = pages[1].joinToString(" ")
-                for (p in listOf(FullFlightRules.ASK_LINE, FullFlightRules.priceLine(price), FullFlightRules.RESTORE_CAPTION)) if (p !in second) bad += "$where: '$p' isn't whole on BUY's page"
+                for (p in listOf(FullFlightRules.ORDER_LINE, FullFlightRules.ASK_LINE, FullFlightRules.priceLine(price), FullFlightRules.RESTORE_CAPTION)) if (p !in second) bad += "$where: '$p' isn't whole on BUY's page"
             }
         }
         assertEquals(emptyList(), bad.distinct())

@@ -620,6 +620,16 @@ class Menu(
     val trailerRunning: Boolean get() = screen is Screen.Paywall && Upsell.trailerPlaying(trailerTicks, trailerWorlds.size, trailerSkipped, reducedMotion = false)
 
     private val paywallPlans = PaywallLayout.Cache()
+
+    /** How many pages the paywall had when its buttons were last laid out (#177). */
+    @Volatile private var paywallPageCount = 1
+
+    /** Back on the paywall: the page before, or off it from the first. Pages it no longer has (the price came, the window grew) don't count. */
+    private fun paywallBack(s: Screen.Paywall): Screen {
+        val page = minOf(s.page, paywallPageCount - 1)
+        return if (page > 0) s.copy(page = page - 1) else s.back
+    }
+
     private val paidWorldNames by lazy { trailerWorlds.map(::worldName) }
 
     /** Where the paywall's words go on a [w] x [h] area, on one page or more (#177), menu text at [scale]. */
@@ -1210,6 +1220,7 @@ class Menu(
             is Screen.Paywall -> {
                 val (label, enabled) = FullFlightRules.buyButton(price, purchase)
                 val pages = paywallPlan(w, h).pages
+                paywallPageCount = pages?.size ?: 1
                 if (pages != null && s.page < pages.size - 1) {
                     // Not the last page (#177): no BUY yet. CONTINUE is where NOT NOW will be, so a second tap never buys.
                     listOf(
@@ -1414,8 +1425,8 @@ class Menu(
             // The paywall: buying happens in the store (the activity); back and NOT NOW leave.
             s is Screen.Paywall -> when {
                 // Back from a later page (#177) is the one before.
-                id == "back" && s.page > 0 -> s.copy(page = s.page - 1)
-                id == "back" || id == "notNow" -> s.back
+                id == "back" -> paywallBack(s)
+                id == "notNow" -> s.back
                 id == PAYWALL_NEXT -> s.copy(page = s.page + 1)
                 // The grown-up check came before this panel (#32): BUY opens the store's own sheet
                 // (Google Play's sign-in and Family Link approval still apply there).
@@ -1690,7 +1701,7 @@ class Menu(
                 else -> Screen.WorldMap(Progress.worldOf(s.result.stageId))
             }
             is Screen.RemixMenu -> Screen.Title
-            is Screen.Paywall -> if (s.page > 0) s.copy(page = s.page - 1) else s.back
+            is Screen.Paywall -> paywallBack(s)
             is Screen.Glimpse -> s.then
             is Screen.ParentGate -> s.back
             is Screen.Support -> s.back

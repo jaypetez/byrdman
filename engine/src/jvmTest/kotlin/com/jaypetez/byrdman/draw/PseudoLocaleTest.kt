@@ -10,6 +10,7 @@ import com.jaypetez.byrdman.text.AndroidStrings
 import com.jaypetez.byrdman.text.PseudoLocale
 import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.ui.EveryScreen
+import com.jaypetez.byrdman.ui.FullFlightRules
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
@@ -174,11 +175,19 @@ class PseudoLocaleTest {
             // The paywall's other pages too, where it takes more than one (#177).
             val pages = if (m.screen is Screen.Paywall) m.paywallPlan(w.toFloat(), h.toFloat()).pages?.size ?: 1 else 1
             val later = (2..pages).flatMap { page ->
+                val ids = m.buttons(w.toFloat(), h.toFloat()).map { it.id }
+                assertTrue(Menu.PAYWALL_NEXT in ids && "buy" !in ids, "${e.name} ${w}x$h page ${page - 1} of $pages: $ids")
                 m.press(Menu.PAYWALL_NEXT)
                 paged++
                 problems(shoot("${e.name} page $page", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut(e.name))
             }
             assertTrue(m.screen !is Screen.Paywall || m.buttons(w.toFloat(), h.toFloat()).any { it.id == "buy" }, "${e.name} ${w}x$h: BUY on the last page")
+            if (pages > 1) {
+                val words = m.paywallPlan(w.toFloat(), h.toFloat()).pages!!.flatten().joinToString(" ") { it.text }
+                val worlds = m.worlds.filter(FullFlightRules::needsFullFlight).map(m::worldName)
+                val all = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE, FullFlightRules.ASK_LINE, FullFlightRules.priceLine(m.price))
+                for (line in worlds + all) assertTrue(line in words, "${e.name} ${w}x$h: '$line' isn't whole on the pages")
+            }
             val p = problems(s, uncut(e.name)) + later
             found.getOrPut(e.name) { ArrayList() } += p
             if (knownOnlyAt[e.name]?.contains("${w}x$h") == false) outside += p
