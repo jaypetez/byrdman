@@ -4457,7 +4457,8 @@ class GameRenderer(images: ImageLoader) {
         val listSize = listTop
         val list = worldLines.map { TextFit.fit(it, listSize, room, floor, m) }
         val listCount = list.sumOf { it.lines }
-        // Nothing fits (no screen the game supports): the last try, closed up all the way, overlapping if it must.
+        // Nothing fits (narrower still than the short screens, as 854 x 480 with a side navigation bar is: #177): the
+        // last try, closed up all the way, overlapping if it must.
         l.squeezed = true
         l.caption = TextFit.fit(FullFlightRules.RESTORE_CAPTION, floor, 44 * u, floor, m)
         l.captionX = w - 23 * u

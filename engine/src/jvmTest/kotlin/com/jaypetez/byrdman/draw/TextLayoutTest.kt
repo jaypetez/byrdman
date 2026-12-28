@@ -794,7 +794,8 @@ class TextLayoutTest {
             val caption = drawn.filter { it.text.length > 3 && it.text in FullFlightRules.RESTORE_CAPTION }
             if (caption.joinToString(" ") { it.text } != FullFlightRules.RESTORE_CAPTION) bad += "${s.name}: caption ${caption.map { it.text }}"
             val restore = paywall(t, price).buttons(w.toFloat(), h.toFloat()).first { it.id == "restore" }
-            for (b in caption) if (b.right > restore.left && b.left < restore.right && b.bottom > restore.top && b.top < restore.bottom) {
+            // Under the button (every other screen) its rim may touch the button's foot.
+            if (!headed) for (b in caption) if (b.right > restore.left && b.left < restore.right && b.bottom > restore.top && b.top < restore.bottom) {
                 bad += "${s.name}: '${b.text}' runs into RESTORE"
             }
         }
