@@ -738,3 +738,17 @@ deployment ("Review deployments", Reject); the newest then starts and asks for a
   the main-only guard, the environment, the GitHub-hosted runner, the read-only token, the key's
   handling (written owner-only, deleted at the end, never echoed, no `set -x`), distribution-only
   signing or the commit-SHA pin of every third-party action change.
+
+## App Store (iOS, #38)
+
+The iPhone and iPad app is published through App Store Connect, not here; its decisions are epic
+#25's table and [`research/IOS.md`](research/IOS.md) §5. Nothing has been entered in App Store
+Connect yet.
+
+- **Listing text, age rating answers and App Privacy answers:** the draft for the owner's review is
+  [`research/APP-STORE-LISTING.md`](research/APP-STORE-LISTING.md) (2026-12-23): the name kept as on
+  Play, the subtitle, promotional text, description, keywords, URLs, Games with Made for Kids 9-11,
+  the questionnaire (expected 9+) and "Data Not Collected", each with its evidence and the list of
+  what the owner still decides.
+- Before submitting: the privacy policy needs its iOS paragraph, and the support URL must show the
+  support email (both noted in that file); then `/kids-compliance` on the final text and answers.
