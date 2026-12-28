@@ -104,7 +104,9 @@ object PaywallLayout {
         val waiting = FullFlightRules.priceLine(null)
         if (!holds(plan) || price != waiting && !holds(onePage(w, u, scale, names, waiting))) {
             plan.fits = false
-            plan.pages = paged(w, h / 100f, scale, names, price)
+            // Nor fewer pages with the price than without it: a middle page has NOT NOW where the last has BUY.
+            val least = if (price == waiting) 2 else paged(w, u, scale, names, waiting).size
+            plan.pages = paged(w, u, scale, names, price, least)
         }
         return plan
     }
@@ -155,9 +157,9 @@ object PaywallLayout {
      * The pages (#177). Page one: the worlds by name, what they hold and what stays free; the last: "N MORE WORLDS", the
      * order they open in, the ASK line and the price line, over BUY. Fine-print lines that page one has no room for start the next instead. Two pages as big as
      * both fit, stepping down together to the floor, in Bold and only then in the narrower Regular face; a third page
-     * only when that isn't enough (en-XA at 854 x 480; never English).
+     * only when that isn't enough (en-XA at 854 x 480; never English). Never fewer than [least].
      */
-    private fun paged(w: Float, u: Float, scale: Float, names: List<String>, price: String): List<List<PageLine>> {
+    internal fun paged(w: Float, u: Float, scale: Float, names: List<String>, price: String, least: Int = 2): List<List<PageLine>> {
         val room = w - 2 * u
         val floor = PixelFont.atLeast(TextFit.MIN_UNITS * u)
         fun para(text: String, units: Float, tint: PageLine.Tint = PageLine.Tint.WHITE) =
@@ -185,7 +187,7 @@ object PaywallLayout {
         }
         val bottom = 79.4f * u
         // Two pages at any size before a third: each of the first as full as it goes, the rest on the last, with BUY.
-        for (pages in 2..MOST_PAGES) for (light in listOf(false, true)) {
+        for (pages in minOf(least, MOST_PAGES)..MOST_PAGES) for (light in listOf(false, true)) {
             val m = if (light) REGULAR else BOLD
             val most = maxOf(0, PixelFont.scaleOf(maxOf(heading.asked, cost.asked, list.asked)) - PixelFont.scaleOf(floor))
             // The order worlds open in is said beside "N MORE WORLDS", with BUY (legal review), wherever that costs no page
@@ -195,14 +197,16 @@ object PaywallLayout {
                 var rest = if (withBuy) listOf(list) + fine else listOf(list) + fine + order
                 val out = ArrayList<List<PageLine>>()
                 while (out.size < pages - 1 && rest.isNotEmpty()) {
-                    val kept = (rest.size downTo 1).firstOrNull { page(rest.take(it), top, false) != null } ?: break
+                    // At least one paragraph is left for each page still to come before the last.
+                    val upTo = maxOf(1, rest.size - (pages - 2 - out.size))
+                    val kept = (upTo downTo 1).firstOrNull { page(rest.take(it), top, false) != null } ?: break
                     out += page(rest.take(kept), top, false)!!
                     rest = rest.drop(kept)
                 }
                 // Out of room, and out of ways to make some: smaller than any screen the game supports.
                 val forced = pages == MOST_PAGES && light && down == most && !withBuy
                 val end = page(listOf(heading) + rest + (if (withBuy) listOf(order) else emptyList()) + ask + cost, under, forced)
-                if (end != null && out.isNotEmpty() || forced) return out + listOf(caption + end.orEmpty())
+                if (end != null && out.size == pages - 1 || forced) return out + listOf(caption + end.orEmpty())
             }
         }
         error("the last try is taken whatever it holds")

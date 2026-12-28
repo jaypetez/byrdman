@@ -4068,7 +4068,9 @@ class GameRenderer(images: ImageLoader) {
         trailerDrawn = -1
         val page = ((menu.screen as? Screen.Paywall)?.page ?: 0).coerceIn(pages.indices)
         drawPageLines(c, pages[page], w, u)
-        pageNumber(c, page, pages.size, w - 9 * u, 88 * u, u)
+        // Beside the buttons; on a near-square screen (an unfolded phone) they reach that far: beside BACK there (#177 review).
+        val beside = w >= 130 * u
+        pageNumber(c, page, pages.size, if (beside) w - 9 * u else 28.5f * u, (if (beside) 88f else 11.5f) * u, u)
         val note = menu.paywallNote
         if (note != null) fitText(c, note, w / 2, Menu.PAYWALL_NOTE_Y * u, w - 8 * u, 3.2f * u, rimmed = true)
     }
