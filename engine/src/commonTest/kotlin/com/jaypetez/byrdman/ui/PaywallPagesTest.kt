@@ -78,9 +78,9 @@ class PaywallPagesTest {
         m.tapButton(Menu.PAYWALL_NEXT)
         val buy = m.buttons(w, h).single { it.id == "buy" }
         assertTrue("apart", next.left >= buy.right || next.right <= buy.left)
-        assertFalse("nothing asked for yet", m.takeRestoreRequest(FullFlight.PRODUCT_ID))
+        assertFalse("nothing asked for yet", m.takeBuyRequest(FullFlight.PRODUCT_ID))
         m.tapButton("buy")
-        assertTrue("BUY on page two buys", m.takeRestoreRequest(FullFlight.PRODUCT_ID))
+        assertTrue("BUY on page two buys", m.takeBuyRequest(FullFlight.PRODUCT_ID))
     }
 
     @Test
