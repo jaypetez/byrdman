@@ -9,6 +9,8 @@ import com.jaypetez.byrdman.testing.assertFalse
 import com.jaypetez.byrdman.testing.assertNotNull
 import com.jaypetez.byrdman.testing.assertNull
 import com.jaypetez.byrdman.testing.assertTrue
+import com.jaypetez.byrdman.text.Strings
+import com.jaypetez.byrdman.text.Text
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 
@@ -108,15 +110,20 @@ class PaywallPagesTest {
     @Test
     fun `the price arriving never takes a page away - NOT NOW on a middle page would become BUY`() {
         val names = List(8) { "World number $it" }
-        var three = 0
+        var fewer = 0
         // A line shown until the price comes that is far longer than the price's own, as a translation's can be.
-        val wordy = List(14) { "Shown when online" }.joinToString(" ")
-        for ((w, h) in listOf(782f to 444f, 854f to 444f, 854f to 480f, 640f to 360f, 640f to 480f)) for (t in TextSize.entries) {
-            val u = h / 100f
-            val waiting = PaywallLayout.paged(w, u, t.scale, names, wordy).size
-            if (waiting > PaywallLayout.paged(w, u, t.scale, names, "$4.99").size) three++
-            assertEquals("$w x $h $t", waiting, PaywallLayout.paged(w, u, t.scale, names, "$4.99", waiting).size)
+        val table = Text.strings
+        Text.strings = Strings { key -> if (key == "full_flight_price_fallback") List(14) { "Shown when online" }.joinToString(" ") else table.lookup(key) }
+        try {
+            for ((w, h) in listOf(782f to 444f, 854f to 444f, 854f to 480f, 640f to 360f, 640f to 480f)) for (t in TextSize.entries) {
+                val price = FullFlightRules.priceLine("$4.99")
+                val waiting = PaywallLayout.of(w, h, t.scale, names, FullFlightRules.priceLine(null)).pages?.size ?: 1
+                assertEquals("$w x $h $t", waiting, PaywallLayout.of(w, h, t.scale, names, price).pages?.size ?: 1)
+                if (waiting > 1 && waiting > PaywallLayout.paged(w, h / 100f, t.scale, names, price).size) fewer++
+            }
+        } finally {
+            Text.strings = table
         }
-        assertTrue("some would have lost a page", three > 0)
+        assertTrue("some would have lost a page", fewer > 0)
     }
 }
