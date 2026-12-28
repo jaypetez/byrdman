@@ -4114,7 +4114,9 @@ class GameRenderer(images: ImageLoader) {
         text.isFakeBoldText = true
         text.color = Color.WHITE
         text.textSize = PixelFont.atLeast(TextFit.MIN_UNITS * u)
-        outlined(c, "${page + 1} / ${pages.size}", w - 9 * u, 88 * u)
+        // Beside the buttons; on a near-square screen (an unfolded phone) they reach that far: beside BACK there (#177 review).
+        val beside = w >= 130 * u
+        outlined(c, "${page + 1} / ${pages.size}", if (beside) w - 9 * u else 28.5f * u, if (beside) 88 * u else 11.5f * u)
         val note = menu.paywallNote
         if (note != null) fitText(c, note, w / 2, Menu.PAYWALL_NOTE_Y * u, w - 8 * u, 3.2f * u, rimmed = true)
     }

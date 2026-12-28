@@ -30,6 +30,9 @@ import kotlin.test.assertTrue
  * glyph for every letter drawn.
  */
 class PseudoLocaleTest {
+    /** Every purchase screen's CONTINUE. */
+    private val NEXT = setOf(Menu.PAYWALL_NEXT)
+
     private val sizes = listOf(854 to 480, 960 to 720, 1920 to 1080, 2400 to 1080, 2560 to 1600)
 
     private class Shot(val name: String, val boxes: List<Canvas.TextBox>, val w: Int, val h: Int)
@@ -226,6 +229,35 @@ class PseudoLocaleTest {
         assertTrue(drawn > 0, "no grown-up check drawn")
         assertTrue(bad.isEmpty(), "${bad.size} problems on the grown-up check in en-XA:\n" + bad.take(40).joinToString("\n") { "  $it" })
         staleSizes(listed, knownOnlyAt.keys.filter { it.startsWith("grown-up check") }.toSet())
+    }
+
+    /** [m]'s screen, page after page with CONTINUE, on sizes the other tests leave out: its problems, and a page number under a button. */
+    private fun pageProblems(name: String, m: Menu, t: TextSize, w: Int, h: Int): List<String> {
+        val bad = ArrayList<String>()
+        var page = 1
+        while (true) {
+            val s = shoot("$name page $page", t, w, h) { r, c -> r.drawMenu(c, m) }
+            bad += problems(s, uncut = true)
+            val buttons = m.buttons(w.toFloat(), h.toFloat())
+            for (b in lines(s.boxes).filter { Regex("""\d / \d""").matches(it.text) }) for (o in buttons) {
+                if (b.right > o.left && b.left < o.right && b.bottom > o.top && b.top < o.bottom) bad += "${s.name}: '${b.text}' is under ${o.id}"
+            }
+            val next = buttons.firstOrNull { it.id in NEXT } ?: return bad
+            m.press(next.id)
+            check(page++ < 9) { "$name never ends" }
+        }
+    }
+
+    /** #177 review: purchase screens on unfolded phones, nearly square, and on a phone with a navigation bar at its side. */
+    @Test
+    fun purchaseScreensFitUnfoldedAndNarrowScreensInEnXa() = speaking {
+        val bad = ArrayList<String>()
+        for ((w, h) in listOf(2208 to 1840, 2176 to 1812, 2160 to 1856, 782 to 444)) for (t in TextSize.entries) {
+            val m = EveryScreen.all(textSize = t).first { it.name.startsWith("paywall") }.open()
+            m.tick(30)
+            bad += pageProblems("paywall", m, t, w, h)
+        }
+        assertEquals(emptyList(), bad)
     }
 
     @Test
