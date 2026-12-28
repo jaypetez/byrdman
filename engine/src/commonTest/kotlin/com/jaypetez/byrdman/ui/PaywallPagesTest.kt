@@ -104,4 +104,19 @@ class PaywallPagesTest {
         assertNull(m.paywallPlan(1920f, 1080f).pages)
         assertTrue("one page has BUY", m.buttons(1920f, 1080f).any { it.id == "buy" })
     }
+
+    @Test
+    fun `the price arriving never takes a page away - NOT NOW on a middle page would become BUY`() {
+        val names = List(8) { "World number $it" }
+        var three = 0
+        // A line shown until the price comes that is far longer than the price's own, as a translation's can be.
+        val wordy = List(14) { "Shown when online" }.joinToString(" ")
+        for ((w, h) in listOf(782f to 444f, 854f to 444f, 854f to 480f, 640f to 360f, 640f to 480f)) for (t in TextSize.entries) {
+            val u = h / 100f
+            val waiting = PaywallLayout.paged(w, u, t.scale, names, wordy).size
+            if (waiting > PaywallLayout.paged(w, u, t.scale, names, "$4.99").size) three++
+            assertEquals("$w x $h $t", waiting, PaywallLayout.paged(w, u, t.scale, names, "$4.99", waiting).size)
+        }
+        assertTrue("some would have lost a page", three > 0)
+    }
 }
