@@ -44,9 +44,8 @@ Byrdman: Run and Jump
 ```
 
 **21 characters, 21 bytes.** The same title as on Play (`docs/PUBLISHING.md`, Decisions). The EU and
-UK BIRDMAN mark (#12, `docs/research/NAME-CLEARANCE.md`) is still the owner's decision, and it covers
-this listing as much as Play's: decide it before the App Store release in the EU or the UK. No new
-title is proposed here.
+UK BIRDMAN mark (#12, `docs/research/NAME-CLEARANCE.md`) is settled: the owner accepted the risk
+on 2026-12-28, and it is the same name and mark here as on Play. No new title is proposed here.
 
 ## Subtitle (30 characters)
 
@@ -400,7 +399,7 @@ required-reason API), and that `IosNoNetworkTest` is still green on the commit b
 ## What the owner still decides or enters
 
 - [ ] Approve or edit the subtitle, promotional text, description and keywords above.
-- [ ] The EU and UK BIRDMAN mark (#12) before an EU or UK release: the name is the same as Play's.
+- [x] The EU and UK BIRDMAN mark (#12): the owner accepted the risk on 2026-12-28. The name is the same as Play's.
 - [ ] Parental Controls (No or Yes) and Contests (Infrequent or None): the two judgment calls above.
 - [ ] **Cartoon violence and weapons, Infrequent or Frequent**: decide before submission from the
   counts in [How often](#how-often-violence-and-weapons) (#180). Frequent makes the rating 13+ and

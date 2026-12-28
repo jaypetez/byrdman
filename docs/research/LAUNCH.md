@@ -139,7 +139,7 @@ Sources are listed at the end, all read on 2026-12-01. Anything not confirmed on
   - [VERIFY] No app, game or trademark called "Byrdman" was found.
   - [VERIFY] The sound-alike "Birdman" is used by a class-28 toy and game mark, the *Harvey Birdman* mark, the Play game *Birdman GO!*, a film and a rapper.
   - [VERIFY] Risk is low to medium. Do the knockout search (decision 9, #140).
-  - **Done 2026-12-18** (#12, was private #140): [`NAME-CLEARANCE.md`](NAME-CLEARANCE.md). It found no BYRDMAN mark in classes 9, 28 or 41. The close live mark is the EU and UK BIRDMAN word mark in class 28, "games and playthings" (EUTM 001364280), and the owner decides what to do about it. *Birdman GO!* didn't turn up on Play this time.
+  - **Done 2026-12-18** (#12, was private #140): [`NAME-CLEARANCE.md`](NAME-CLEARANCE.md). It found no BYRDMAN mark in classes 9, 28 or 41. The close live mark is the EU and UK BIRDMAN word mark in class 28, "games and playthings" (EUTM 001364280), a risk the owner accepted on 2026-12-28. *Birdman GO!* didn't turn up on Play this time.
 - **In-game names:**
   - "The Storm Eagle" echoes Capcom's *Mega Man X* boss, so it is being renamed (decision 10).
   - "sonic rings" appears in code, docs and `CREDITS.md`, never on screen; keep it out of the listing.

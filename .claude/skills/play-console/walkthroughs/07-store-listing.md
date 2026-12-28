@@ -15,7 +15,7 @@ run-on-emulator skill).
    support address before launch: ask whether that's done (yes/no).
 
 2. **App name.** Where: Grow users → Store presence → Main store listing. App name (the owner's
-   pick on #141, 2026-12-03; name clearance #140 is the owner's):
+   pick on #141, 2026-12-03; name clearance settled 2026-12-28, #12):
    ```
    Byrdman: Run and Jump
    ```
