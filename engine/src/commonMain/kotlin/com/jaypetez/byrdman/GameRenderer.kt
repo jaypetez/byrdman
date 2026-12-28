@@ -4033,11 +4033,11 @@ class GameRenderer(images: ImageLoader) {
         // #76: on the smallest screens everything but the title and heading is in the narrower Regular face.
         text.isFakeBoldText = !lay.light
         text.textSize = caption.size
-        outlined(c, caption.first, lay.captionX, 19.5f * u)
-        caption.second?.let { outlined(c, it, lay.captionX, 19.5f * u + TextFit.pitch(caption.size)) }
+        outlined(c, caption.first, lay.captionX, lay.captionY)
+        caption.second?.let { outlined(c, it, lay.captionX, lay.captionY + lay.captionPitch) }
         text.isFakeBoldText = true
         text.color = Color.rgb(255, 214, 92)
-        fitText(c, lay.heading, w / 2, lay.headingY, w - 8 * u, lay.headingSize, rimmed = true, scaled = !lay.squeezed)
+        if (lay.headed) fitText(c, lay.heading, w / 2, lay.headingY, w - 8 * u, lay.headingSize, rimmed = true, scaled = !lay.squeezed)
         text.color = Color.WHITE
         text.isFakeBoldText = !lay.light
         // The worlds by name (issue #209), as many lines as the names need at the floor, broken only between
@@ -4251,8 +4251,10 @@ class GameRenderer(images: ImageLoader) {
      * (fewer half-empty lines), the price line comes down to just over the buttons, the lines close up to the
      * font's own line height, the top closes up (the caption at the floor, the heading right under the title,
      * the list right under them), the heading steps down to the floor, and last (a 540-pixel screen at a bigger
-     * TEXT SIZE) the price line steps down. Worked out again only when the screen, the text size or the worlds
-     * change.
+     * TEXT SIZE) the price line steps down. Where even that leaves no room (#161: an 854 x 480 phone whose status
+     * bar takes some of its height), "N MORE WORLDS" goes, the RESTORE caption moves beside its button
+     * ([captionBeside]) and the list, which still names every world, starts right under the title. Worked out
+     * again only when the screen, the text size or the worlds change.
      */
     private fun paywallLayout(w: Float, u: Float, worlds: Int, priceLine: String): PaywallLayout {
         val l = paywallLaid
@@ -4303,14 +4305,19 @@ class GameRenderer(images: ImageLoader) {
         fun lh(size: Float) = PixelFont.lineHeight(size)
         fun close(size: Float) = lh(size) + PixelFont.scaleOf(size)
         // One try with the world list at [listSize]: true when everything fits (and [l] holds it).
+        // #161: the last pass leaves the heading out, its caption beside RESTORE; null in the others.
+        var beside: TextFit.Fit? = null
         fun place(listSize: Float): Boolean {
         val list = worldLines.map { TextFit.fit(it, listSize, room, floor, m) }
         val listCount = list.sumOf { it.lines }
-        for (level in 0..2) {
+        val aside = beside
+        for (level in if (aside == null) 0..2 else 2..2) {
             // 1: the top closed up; 2: and the heading at the floor too.
             val squeeze = level > 0
             // The top: the caption under RESTORE, the heading, the world list.
-            val caption = if (squeeze) {
+            val caption = if (aside != null) {
+                aside
+            } else if (squeeze) {
                 TextFit.fit(FullFlightRules.RESTORE_CAPTION, floor, 44 * u, floor, m)
             } else {
                 TextFit.fit(FullFlightRules.RESTORE_CAPTION, menuSize(2.8f * u), 36 * u, floor, m)
@@ -4319,7 +4326,11 @@ class GameRenderer(images: ImageLoader) {
             val headingSize = if (level == 2) floor else 6 * u
             val headingY = if (squeeze) closedHeadingY(u, headingSize) else 24 * u
             val listPitch = if (squeeze) close(listSize) else maxOf(FullFlightRules.WORLD_LIST_PITCH * u, TextFit.pitch(listSize))
-            val listFirst = if (squeeze) {
+            // Under the title's rim: where the list starts with no heading (#161).
+            val titleFoot = 15 * u + PixelFont.scaleOf(9 * u)
+            val listFirst = if (aside != null) {
+                titleFoot + 0.5f * u + lh(listSize) * 10 / 14
+            } else if (squeeze) {
                 // The heading is capitals: nothing under its baseline but the rim.
                 maxOf(headingY + PixelFont.scaleOf(headingSize), captionBottom) + 0.5f * u + lh(listSize) * 10 / 14
             } else {
@@ -4361,7 +4372,17 @@ class GameRenderer(images: ImageLoader) {
                                     if (!whole || start + (lines.size - 1) * pitch + lh(s) * 4 / 14 > bottom) continue
                                     l.squeezed = squeeze
                                     l.caption = caption
-                                    l.captionX = if (squeeze) w - 23 * u else w - 19 * u
+                                    l.headed = aside == null
+                                    if (aside == null) {
+                                        l.captionX = if (squeeze) w - 23 * u else w - 19 * u
+                                        l.captionY = 19.5f * u
+                                        l.captionPitch = TextFit.pitch(caption.size)
+                                    } else {
+                                        // Its last line's descenders end with the title's rim, above the list.
+                                        l.captionPitch = close(caption.size)
+                                        l.captionX = w - 35 * u - maxOf(m(caption.first, caption.size), caption.second?.let { m(it, caption.size) } ?: 0f) / 2
+                                        l.captionY = titleFoot - lh(caption.size) * 4 / 14 - (caption.lines - 1) * l.captionPitch
+                                    }
                                     l.headingSize = headingSize
                                     l.headingY = headingY
                                     l.list = list
@@ -4401,8 +4422,10 @@ class GameRenderer(images: ImageLoader) {
         // #76: at 854 x 480 nothing fits in Bold at the floor (the floor rounds up to 5.2 units): a second pass in
         // the narrower Regular face, a unit from each side, takes the caption to one line, the world list to two
         // and the ASK line to one, so all three fine-print lines fit above the buttons.
-        for (pass in 0..1) {
-        if (pass == 1) {
+        // #161: a third, in the same face, with no heading.
+        for (pass in 0..2) {
+        if (pass == 2) beside = captionBeside(w, u, floor, m) ?: break
+        if (pass >= 1) {
             light = true
             m = measureLight
             room = w - 2 * u
@@ -4434,10 +4457,14 @@ class GameRenderer(images: ImageLoader) {
         val listSize = listTop
         val list = worldLines.map { TextFit.fit(it, listSize, room, floor, m) }
         val listCount = list.sumOf { it.lines }
-        // Nothing fits (no screen the game supports): the last try, closed up all the way, overlapping if it must.
+        // Nothing fits (narrower still than the short screens, as 854 x 480 with a side navigation bar is: #177): the
+        // last try, closed up all the way, overlapping if it must.
         l.squeezed = true
         l.caption = TextFit.fit(FullFlightRules.RESTORE_CAPTION, floor, 44 * u, floor, m)
         l.captionX = w - 23 * u
+        l.captionY = 19.5f * u
+        l.captionPitch = TextFit.pitch(floor)
+        l.headed = true
         l.headingSize = floor
         l.headingY = closedHeadingY(u, floor)
         l.list = list
@@ -4473,6 +4500,16 @@ class GameRenderer(images: ImageLoader) {
     }
 
     /**
+     * RESTORE's caption beside its button (#161): at [size], on one line or two, in the room between the title
+     * (centred) and the button's left edge (34 units from the right), a unit clear of each; null when it doesn't fit.
+     */
+    private fun captionBeside(w: Float, u: Float, size: Float, measure: TextMeasure): TextFit.Fit? {
+        val room = w - 35 * u - (w / 2 + measureInked(Text["paywall_title"], 9 * u) / 2 + u)
+        val lines = TextFit.wrap(FullFlightRules.RESTORE_CAPTION, size, room, 2, measure) ?: return null
+        return TextFit.Fit(lines[0], lines.getOrNull(1), size, false, false)
+    }
+
+    /**
      * The paywall's heading closed up under the title (FULL FLIGHT, baseline 15 units), at [size]: both are
      * capitals, so nothing hangs under the title's baseline but its rim.
      */
@@ -4490,7 +4527,11 @@ class GameRenderer(images: ImageLoader) {
         var squeezed = false
         var caption = TextFit.Fit("", null, 0f, false, false)
         var captionX = 0f
+        var captionY = 0f
+        var captionPitch = 0f
         var heading = ""
+        /** False (#161): no room for the heading, so it isn't drawn. */
+        var headed = true
         var headingSize = 0f
         var headingY = 0f
         var list: List<TextFit.Fit> = emptyList()

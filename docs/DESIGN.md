@@ -1003,6 +1003,8 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   `SEASONAL_EVENT` is free since #155.
 - **Paywall:** "N more worlds" (counted from the content) with the world names over two lines, what stays free ("Worlds 1 and 2, ...", from the same constant), that worlds still open in order, the local price from Play (or "Real money. Google
   Play shows the price when you're online"), "real money" said once (on the price line), BUY / NOT NOW at equal size, and RESTORE ("Already bought?") at the top right (#209, #218).
+  **On short screens only (854x456 and 854x444: an 854x480 phone under a status bar), "N more worlds" is left out and "Already bought?" sits beside RESTORE (owner, 2026-12-28, #161):** nothing
+  else makes room for the list and all three fine-print lines. Every world is still named.
   **All three fine-print lines show at every TEXT SIZE (owner, 2026-12-10, #31):** what you get, what stays
   free and that worlds open in order are never dropped to make room; the layout closes up and steps text down
   to the floor instead. The price line keeps its own size, wrapped onto two lines rather than shrunk, and is
