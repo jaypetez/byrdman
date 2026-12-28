@@ -43,6 +43,7 @@ import com.jaypetez.byrdman.ui.Tutorial
 import com.jaypetez.byrdman.ui.Viewport
 import com.jaypetez.byrdman.ui.WindowControls
 import kotlin.math.abs
+import kotlin.math.ceil
 
 /**
  * The game as a platform shell runs it, minus the platform (#33): the menus, the run being played,
@@ -229,8 +230,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         val tickNanos = FrameClock.tickNanos(Config.TICKS_PER_SECOND, gameSpeed)
         val nowMs = nanos / 1_000_000L
         while (clock.takeTick(tickNanos)) for (k in 0 until speed) tick(nowMs)
-        val h = bandHeight.toInt()
-        if (h > 0) renderer.warm(game, h)
+        if (bandHeight > 0f) renderer.warm(game, canvasPixels(bandHeight))
         val fraction = clock.drawFraction(false, steppedLastTick, tickNanos)
         draw(fraction)
         return fraction
@@ -271,11 +271,16 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     private val barPaint = Paint()
     private val edgePaint = Paint()
 
+    /**
+     * The whole pixels that cover a band [size] long: rounded up, or a shrunk band ([bandScale]) stops short of
+     * the window's last pixel (every iPhone's right edge, #187). What reaches past the band is under the bars,
+     * or off the window. The hundredth is float error, not a part of a pixel.
+     */
+    private fun canvasPixels(size: Float): Int = maxOf(1, ceil(size - 0.01f).toInt())
+
     /** Records the frame: the game, a tutorial prompt and the menus in the band, then the bars. */
     fun draw(fraction: Float = 1f) {
-        val bw = maxOf(1, bandWidth.toInt())
-        val bh = maxOf(1, bandHeight.toInt())
-        canvas.begin(bw, bh)
+        canvas.begin(canvasPixels(bandWidth), canvasPixels(bandHeight))
         val m = menu
         // The outfit only changes on a menu: in a run the one read as it started stands (reading it walks
         // the shop's lists, which allocates, and the frame must not).

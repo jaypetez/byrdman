@@ -180,6 +180,22 @@ class GameHostTest {
         assertTrue(img.getRGB(w / 2, 5) != img.getRGB(w / 2, ht / 2), "a bar above the band")
     }
 
+    @Test
+    fun theCanvasReachesTheWindowsLastPixel() {
+        // iPhones in landscape (all under the 480 pt minimum height, so shrunk), and an iPad at full size.
+        for ((w, ht, scale) in listOf(Triple(2868, 1320, 3f), Triple(2556, 1179, 3f), Triple(2622, 1206, 3f), Triple(2752, 2064, 2f))) {
+            val h = host()
+            h.layout(w, ht, scale)
+            assertEquals(0f to 0f, h.bandLeft to h.bandTop, "${w}x$ht: no bars")
+            frame(h)
+            for ((window, canvas) in listOf(w to h.canvas.list.width, ht to h.canvas.list.height)) {
+                val drawn = canvas * h.bandScale
+                assertTrue(drawn > window - 0.05f, "${w}x$ht: the canvas stops at $drawn of $window")
+                assertTrue(drawn < window + 1f, "${w}x$ht: the canvas runs on to $drawn of $window")
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ sound and haptics (#36)
 
     /** The effects waiting, then cleared, as the app takes them after a frame. */

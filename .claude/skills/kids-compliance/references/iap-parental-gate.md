@@ -140,6 +140,17 @@ and up plus the ending; #130, #131). The **Supporter Pack** ($2.99) is off sale 
   the paywall (#218) only queries purchases; it never opens the purchase sheet. [ ] A pending
   purchase is never treated as owned.
 
+### TestFlight testers (Apple)
+- **Rule:** for an app "primarily intended for children", the developer "must verify that Your Beta Testers
+  are of the age of majority in their jurisdiction"; purchases in a beta must be free. Children under 13 may
+  not use TestFlight. Testers can't opt out of crash and usage collection.
+- **Citation:** Apple Developer Program License Agreement s.7.4; TestFlight Terms (06/21/2023). Both read
+  2026-12-27; URLs in `docs/PUBLISHING.md`, "External TestFlight test".
+- **Check:** [ ] The invitation says adults only, and what is collected. [ ] Each tester's confirmation is
+  kept privately, never in this repo. [ ] Any public link has a limit and is disabled when full. [ ] The
+  privacy policy covers TestFlight before the first external build.
+- **Open question [ask-counsel, #8]:** is a written "I'm an adult" enough to verify?
+
 ## Watch list
 
 | Item | Recheck by |

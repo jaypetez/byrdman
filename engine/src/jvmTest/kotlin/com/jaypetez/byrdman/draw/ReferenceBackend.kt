@@ -67,13 +67,14 @@ class ReferenceBackend(val width: Int, val height: Int) {
         return (flat(16) shl 16) or (flat(8) shl 8) or flat(0)
     }
 
-    /** Clears the image to transparent black and replays [list] onto it. */
-    fun replay(list: DrawList) {
+    /** Clears the image to transparent black and replays [list] onto it, [scale] times its size (GpuBuilder's, for a small window). */
+    fun replay(list: DrawList, scale: Float = 1f) {
         g.dispose()
         g = image.createGraphics()
         g.composite = AlphaComposite.Clear
         g.fillRect(0, 0, width, height)
         g.composite = AlphaComposite.SrcOver
+        if (scale != 1f) g.scale(scale.toDouble(), scale.toDouble())
         stack.clear()
         val f = list.floats
         val n = list.ints
