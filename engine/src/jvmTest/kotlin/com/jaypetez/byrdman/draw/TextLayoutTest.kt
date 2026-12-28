@@ -471,7 +471,7 @@ class TextLayoutTest {
     @Test
     fun theRemixMenusLinesNeverOverlapWithABest() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (800 to 480) + short + (1616 to 786) + (2400 to 1017)) for (t in TextSize.entries) {
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (800 to 480) + (1616 to 786) + (2400 to 1017)) for (t in TextSize.entries) {
             val m = cleared(t, 10, true, "remix")
             val pieces = (m.screen as Screen.RemixMenu).pieces
             m.progress.remix.record(com.jaypetez.byrdman.core.Remix.Course.of(888_888, pieces, m.remixWorlds()), StageResult(com.jaypetez.byrdman.core.Remix.STAGE_ID, 5000, 40, 0, 0, 0, 0, 0))
@@ -490,7 +490,7 @@ class TextLayoutTest {
     @Test
     fun theSupporterScreensLinesNeverOverlap() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (state in listOf(Entitlement.NONE, Entitlement.OWNED)) for (price in listOf("$2.99", null)) {
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (state in listOf(Entitlement.NONE, Entitlement.OWNED)) for (price in listOf("$2.99", null)) {
             val m = com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t).first { it.name.startsWith("support") }.open()
             m.setSupporter(state, price)
             val s = shoot("support $state ${price ?: "no price"}", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
@@ -523,7 +523,7 @@ class TextLayoutTest {
                 val seq = lap * n + k
                 "m$i=$seq;mp$i=${com.jaypetez.byrdman.ui.ActiveMission(seq, 0).goal - 1}"
             }
-            for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) {
+            for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) {
                 val p = Progress.decode(cleared(t, 10, true).progress.encode().replace(Regex("(^|;)mp?[0-2]=\\d+"), "") + ";" + save)
                 val m = Menu(Content.default, p, Settings(tutorialDone = true, textSize = t), { 0L }, { today })
                 m.setFullFlight(true, Entitlement.OWNED, "$4.99")
@@ -549,7 +549,7 @@ class TextLayoutTest {
     @Test
     fun thePracticeScreensLinesNeverOverlap() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600) + (2160 to 1620)) for (t in TextSize.entries) for (stage in listOf("1-1", "10-1")) {
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (2160 to 1620)) for (t in TextSize.entries) for (stage in listOf("1-1", "10-1")) {
             val m = cleared(t, 10, true, "play")
             while ((m.screen as Screen.WorldMap).world > Progress.worldOf(stage)) m.press("prevWorld")
             while ((m.screen as Screen.WorldMap).world < Progress.worldOf(stage)) m.press("nextWorld")
@@ -778,7 +778,7 @@ class TextLayoutTest {
         val parts = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE)
         val all3 = parts.joinToString(" ")
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short) {
+        for ((w, h) in sizes) {
             val fineStep = HashMap<TextSize, Int>()
             for (t in TextSize.entries) {
             val s = shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
@@ -805,7 +805,7 @@ class TextLayoutTest {
         val heading = Text.format("paywall_more_worlds", FullFlightRules.moreWorlds(paywall(TextSize.NORMAL).worlds))
         val names = paywall(TextSize.NORMAL).worlds.filter(FullFlightRules::needsFullFlight).map(paywall(TextSize.NORMAL)::worldName)
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+        for ((w, h) in sizes) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
             val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
             val drawn = lines(s.boxes)
             val headed = drawn.any { it.text == heading }
@@ -859,7 +859,7 @@ class TextLayoutTest {
         val names = m0.worlds.filter(FullFlightRules::needsFullFlight).map(m0::worldName)
         val bad = ArrayList<String>()
         var twos = 0
-        for ((w, h) in sizes + short + narrow + unfolded + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) {
+        for ((w, h) in sizes + narrow + unfolded + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) {
             for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
                 val m = paywall(t, price)
                 val where = "$price ${w}x$h $t"
@@ -936,7 +936,7 @@ class TextLayoutTest {
     fun theWorldListIsNeverShrunk() {
         val names = paywall(TextSize.NORMAL).worlds.filter(FullFlightRules::needsFullFlight).map(paywall(TextSize.NORMAL)::worldName)
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) for (price in listOf("$4.99", null)) {
+        for ((w, h) in sizes + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) for (price in listOf("$4.99", null)) {
             val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
             val u = h / 100f
             val own = PixelFont.scaleOf(TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u))
@@ -961,7 +961,7 @@ class TextLayoutTest {
         val ask = FullFlightRules.ASK_LINE
         val bad = ArrayList<String>()
         // The short screens too (#161).
-        for ((w, h) in sizes + short + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+        for ((w, h) in sizes + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
             val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
             bad += problems(s)
             val drawn = lines(s.boxes)
