@@ -10,6 +10,7 @@ import com.jaypetez.byrdman.text.AndroidStrings
 import com.jaypetez.byrdman.text.PseudoLocale
 import com.jaypetez.byrdman.text.Text
 import com.jaypetez.byrdman.ui.EveryScreen
+import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
 import com.jaypetez.byrdman.ui.TextFit
@@ -103,7 +104,6 @@ class PseudoLocaleTest {
      */
     private val knownMenus = setOf(
         "grown-up check", "grown-up check (large)", "grown-up check (largest)",
-        "paywall", "paywall (large)", "paywall (largest)",
         "support", "support (large)", "support (largest)",
     )
 
@@ -164,18 +164,26 @@ class PseudoLocaleTest {
         val outside = ArrayList<String>()
         val listed = HashMap<Pair<String, String>, Int>()
         val seen = HashSet<String>()
+        var paged = 0
         for ((w, h) in sizes) for (t in TextSize.entries) for (e in EveryScreen.all(textSize = t)) {
             if (e.name.startsWith("results")) continue
             val m = e.open()
             m.tick(30)
             val s = shoot(e.name, t, w, h) { r, c -> r.drawMenu(c, m) }
             if (s.boxes.isNotEmpty()) seen += e.name
-            val p = problems(s, uncut(e.name))
+            // The paywall's second page too, where it takes two (#177).
+            val second = if (m.screen is Screen.Paywall && m.paywallPlan(w.toFloat(), h.toFloat()).pages != null) {
+                m.press(Menu.PAYWALL_NEXT)
+                paged++
+                problems(shoot("${e.name} page 2", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut(e.name))
+            } else emptyList()
+            val p = problems(s, uncut(e.name)) + second
             found.getOrPut(e.name) { ArrayList() } += p
             if (knownOnlyAt[e.name]?.contains("${w}x$h") == false) outside += p
             listed[e.name to "${w}x$h"] = p.size
         }
         assertTrue(seen.size >= 100, "only ${seen.size} screens drew text")
+        assertTrue(paged > 0, "the paywall never took two pages: its second page wasn't checked")
         ratchet(found, knownMenus, found.keys)
         outsideListedSizes(outside)
         // The grown-up check has more words than the one drawn here: everyGrownUpCheckFitsInEnXa has its sizes.

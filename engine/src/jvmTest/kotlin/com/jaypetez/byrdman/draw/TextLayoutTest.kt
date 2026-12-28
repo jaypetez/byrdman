@@ -802,6 +802,59 @@ class TextLayoutTest {
         assertEquals(emptyList(), bad.distinct())
     }
 
+    /** Screens narrower than [short] or as low: an 854 x 480 phone with a navigation bar at its side too, and 800 x 480 (#177). */
+    private val narrow = listOf(782 to 444, 782 to 456, 782 to 480, 800 to 480, 800 to 444, 720 to 480)
+
+    /**
+     * #177: English takes one page wherever it did. Where one page can't hold the paywall, two do: between them they
+     * draw every world, all three fine-print lines, the ASK line, the price line and RESTORE's caption whole, none
+     * overlapping or running into a button; and BUY is only on the page with the ASK line and the price.
+     */
+    @Test
+    fun aPaywallTooLongForOnePageTakesTwo() {
+        val m0 = paywall(TextSize.NORMAL)
+        val names = m0.worlds.filter(FullFlightRules::needsFullFlight).map(m0::worldName)
+        val bad = ArrayList<String>()
+        var twos = 0
+        for ((w, h) in sizes + short + narrow + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) {
+            for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+                val m = paywall(t, price)
+                val where = "$price ${w}x$h $t"
+                val fw = w.toFloat()
+                val fh = h.toFloat()
+                if (m.paywallPlan(fw, fh).pages == null) {
+                    // What it draws on one page is the other paywall tests' to check, but for these screens.
+                    if ((w to h) in narrow) bad += problems(shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) })
+                    continue
+                }
+                twos++
+                if ((w to h) !in narrow) bad += "$where: two pages, where one was enough"
+                val pages = (0..1).map { page ->
+                    if (page == 1) m.press(Menu.PAYWALL_NEXT)
+                    val buttons = m.buttons(fw, fh)
+                    if (buttons.any { it.id == "buy" } != (page == 1)) bad += "$where page $page: BUY"
+                    val s = shoot("paywall page $page $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
+                    bad += problems(s)
+                    val words = m.paywallPlan(fw, fh).pages!![page].map { it.text }
+                    val drawn = lines(s.boxes)
+                    for (b in drawn.filter { it.text in words }) for (btn in buttons) {
+                        if (b.right > btn.left && b.left < btn.right && b.bottom > btn.top && b.top < btn.bottom) bad += "${s.name}: '${b.text}' runs into ${btn.id}"
+                    }
+                    if (!drawn.map { it.text }.containsAll(words)) bad += "${s.name}: not drawn: ${words - drawn.map { it.text }.toSet()}"
+                    if (words.any { TextFit.ELLIPSIS in it }) bad += "${s.name}: cut short"
+                    words
+                }
+                val all = pages.flatten().joinToString(" ")
+                for (p in listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE)) if (p !in all) bad += "$where: '$p' isn't whole"
+                for (n in names) if (n !in pages[0].joinToString(" ")) bad += "$where: $n isn't on page one"
+                val second = pages[1].joinToString(" ")
+                for (p in listOf(FullFlightRules.ASK_LINE, FullFlightRules.priceLine(price), FullFlightRules.RESTORE_CAPTION)) if (p !in second) bad += "$where: '$p' isn't whole on BUY's page"
+            }
+        }
+        assertEquals(emptyList(), bad.distinct())
+        assertTrue(twos > 0, "no screen took two pages")
+    }
+
     /**
      * Delta review of #31: what the renderer records drawing a line ([GameRenderer.fits], the device tests'
      * overlap check) has the same top and bottom as the ink the canvas logs for it, the dark rim of a rimmed
