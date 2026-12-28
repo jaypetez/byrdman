@@ -49,6 +49,33 @@ object EveryScreen {
         return this
     }
 
+    /**
+     * The grown-up check for [gateFor] at [textSize], opened the way a player opens it, its question drawn from
+     * [random] in [set] (#171 review: every check, with the harder questions too, drawn in en-XA).
+     */
+    fun gate(gateFor: ParentGate.For, textSize: TextSize, random: kotlin.random.Random, set: ParentGate.Questions): Menu {
+        opening = textSize
+        try {
+            val m = menu(owned = gateFor != ParentGate.For.FULL_FLIGHT)
+            m.gateRandom = random
+            m.gateQuestions = set
+            when (gateFor) {
+                ParentGate.For.FULL_FLIGHT -> m.press("remix")
+                ParentGate.For.SUPPORTER -> {
+                    m.supporterOnSale = true
+                    m.press("settings"); m.press("tab:data"); m.press("set:support")
+                }
+                ParentGate.For.RESTORE -> { m.press("settings"); m.press("tab:data"); m.press("set:restore") }
+                ParentGate.For.ERASE -> { m.press("settings"); m.press("tab:data"); m.press("set:reset") }
+                ParentGate.For.PRIVACY -> { m.press("settings"); m.press("tab:about"); m.press("set:privacy") }
+            }
+            check((m.screen as? Screen.ParentGate)?.gateFor == gateFor) { "grown-up check $gateFor: reached ${m.screen}" }
+            return m
+        } finally {
+            opening = TextSize.NORMAL
+        }
+    }
+
     private fun Menu.toWorld(world: Int): Menu {
         press("play")
         while ((screen as Screen.WorldMap).world > world) press("prevWorld")
