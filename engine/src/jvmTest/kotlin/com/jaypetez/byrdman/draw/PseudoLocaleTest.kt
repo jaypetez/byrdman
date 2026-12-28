@@ -33,8 +33,8 @@ import kotlin.test.assertTrue
  * glyph for every letter drawn.
  */
 class PseudoLocaleTest {
-    /** Pages turned by [pageProblems]. */
-    private var turned = 0
+    /** The kinds of screen (a name's first word) [pageProblems] turned a page of. */
+    private val turned = HashSet<String>()
 
     /** Every purchase screen's CONTINUE. */
     private val NEXT = setOf(Menu.PAYWALL_NEXT, Menu.SUPPORT_NEXT, Menu.CHECK_NEXT)
@@ -272,7 +272,7 @@ class PseudoLocaleTest {
             }
             val next = buttons.firstOrNull { it.id in NEXT } ?: return bad
             m.press(next.id)
-            turned++
+            turned += name.substringBefore(' ')
             check(page++ < 9) { "$name never ends" }
         }
     }
@@ -307,7 +307,7 @@ class PseudoLocaleTest {
             }
         }
         assertEquals(emptyList(), bad)
-        assertTrue(turned > 0, "no screen took more than one page: no page number was checked")
+        assertEquals(setOf("paywall", "support", "check"), turned, "each took more than one page somewhere, or its page number wasn't checked")
     }
 
     @Test

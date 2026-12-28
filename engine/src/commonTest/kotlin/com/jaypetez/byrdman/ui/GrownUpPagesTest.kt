@@ -100,7 +100,7 @@ class GrownUpPagesTest {
     }
 
     @Test
-    fun `the price arriving never changes how many pages Support has - nor does buying it lead back to page one`() = longer {
+    fun `a usual price arriving leaves Support as many pages as it had - nor does buying it lead back to page one`() = longer {
         var more = 0
         for (h in listOf(444, 480, 540, 720, 1080, 1840)) for (tenth in 110..230 step 5) for (size in TextSize.entries) {
             val (none, priced, owned) = counts(h * tenth / 100f, h.toFloat(), size.scale)

@@ -198,8 +198,9 @@ internal object GrownUpPages {
         val u = h / 100f
         val title = TextFit.fit(Text["support_title"], 9 * u, titleRoom(w, u, scale), least(u), BOLD)
         val waiting = SupporterRules.priceLine(null)
-        // As the paywall: as many pages with the price as without it, which can arrive while a finger is down; and the
-        // owner's thank-you counts too, so a purchase never lands its buyer back on the first of two.
+        // As the paywall: never fewer pages with the price than without it, as it can arrive while a finger is down (a much
+        // longer price line could still add one); and the owner's thank-you counts too, so a purchase never lands its
+        // buyer back on the first of two.
         val prices = listOf(price, waiting).distinct()
         if (supportFits(w, u, title, price, true) && (owned || prices.all { supportFits(w, u, title, it, false) })) return null
         val top = rows(title, w / 2, 13 * u).maxOf { it[3] } + 0.5f * u

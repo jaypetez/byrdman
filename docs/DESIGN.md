@@ -1009,7 +1009,7 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   NOT NOW and CONTINUE; page two (the last, if a long language needs a third) has "N more worlds", that they open in order (where it fits), the ASK line, the price, RESTORE's caption, and BUY / NOT NOW. BUY is only on page two, and CONTINUE isn't where BUY will be, so a double tap never buys. `PaywallLayout`
   decides, for the buttons and the drawing alike.
   The grown-up check and the Support screen do the same (`GrownUpPages`), for a longer language, or for Support a phone as narrow as 782x444: the check says why on page one and asks on page two, over its keypad; Support has what
-  the pack is and its four looks on page one, and its name again, "looks only", the cost and the price with BUY on the last ("looks only" gets a page of its own between them if a language is longer still). The price arriving never changes how many pages there are.
+  the pack is and its four looks on page one, and its name again, "looks only", the cost and the price with BUY on the last ("looks only" gets a page of its own between them if a language is longer still). The price arriving never takes a page away.
   **All three fine-print lines show at every TEXT SIZE (owner, 2026-12-10, #31):** what you get, what stays
   free and that worlds open in order are never dropped to make room; the layout closes up and steps text down
   to the floor instead. The price line keeps its own size, wrapped onto two lines rather than shrunk, and is
