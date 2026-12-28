@@ -142,7 +142,7 @@ Drafts, if the owner wants a different one. Each names no other game, and has no
 
 ## For the owner
 
-1. **The EU and UK BIRDMAN mark in class 28** (EUTM 001364280 and UK00901364280): settled. The owner accepts the risk (2026-12-28), rather than ask a trademark lawyer first or rename. What could follow: the mark's owner complains, and the listing is taken down there or the game is renamed. If a complaint comes, ask a trademark lawyer before answering it.
+1. **The EU and UK BIRDMAN mark in class 28** (EUTM 001364280 and UK00901364280): settled. The owner accepts the risk (2026-12-28), rather than ask a trademark lawyer first or rename. What could follow: the mark's owner complains, and the listing is taken down there or the game is renamed. Suggested, not part of the decision: if a complaint comes, ask a trademark lawyer before answering it.
 
    In the US, this search found no BIRDMAN mark for game software; *Harvey Birdman*'s class 9 mark (Reg. 3579604) covers downloadable video for handheld devices.
 2. **The title:** settled. The owner kept *Byrdman: Run and Jump* (2026-12-18).
