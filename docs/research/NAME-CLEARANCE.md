@@ -18,7 +18,7 @@ Owners who are private individuals are described here, not named. Their names ar
   - It was registered in 2001, and it runs to 2029-10-29.
   - A comparable UK mark comes from it: **UK00901364280**.
   - An individual holds both. The same owner's US registration lost its game and toy goods at renewal. That suggests, but does not show, that the mark isn't used for games.
-  - **This is the one finding for the owner to decide on, before the production release in the EU or the UK.** The closed test has run in both since 2026-12-05. The choices are to ask a trademark lawyer, to accept the risk, or to rename.
+  - **This was the one finding for the owner to decide on. Decided 2026-12-28: accept the risk** and release under this name, in the EU and the UK too. The other choices were to ask a trademark lawyer or to rename.
 - **Other BIRDMAN marks in these classes are for other trades:**
   - golf clubs and baseball bats (class 28);
   - live bird shows (class 41);
@@ -142,10 +142,7 @@ Drafts, if the owner wants a different one. Each names no other game, and has no
 
 ## For the owner
 
-1. **The EU and UK BIRDMAN mark in class 28** (EUTM 001364280 and UK00901364280). Choose one:
-   - ask a trademark lawyer before the production release in the EU or the UK (the closed test there has run since 2026-12-05);
-   - accept the risk;
-   - rename.
-   
+1. **The EU and UK BIRDMAN mark in class 28** (EUTM 001364280 and UK00901364280): settled. The owner accepts the risk (2026-12-28), rather than ask a trademark lawyer first or rename. What could follow: the mark's owner complains, and the listing is taken down there or the game is renamed. If a complaint comes, ask a trademark lawyer before answering it.
+
    In the US, this search found no BIRDMAN mark for game software; *Harvey Birdman*'s class 9 mark (Reg. 3579604) covers downloadable video for handheld devices.
 2. **The title:** settled. The owner kept *Byrdman: Run and Jump* (2026-12-18).
