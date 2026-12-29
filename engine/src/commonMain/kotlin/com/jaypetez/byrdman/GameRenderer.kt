@@ -5355,6 +5355,9 @@ class GameRenderer(images: ImageLoader) {
     /** Tests (#76): by each badge's index in [Goals.ACHIEVEMENTS], the description lines it drew last (-1: never drawn). */
     val badgeLinesDrawn = IntArray(Goals.ACHIEVEMENTS.size) { -1 }
 
+    /** Tests (#192): each earned badge's tick as last drawn, by the badge's index in [Goals.ACHIEVEMENTS]. */
+    val badgeTicksDrawn = HashMap<Int, RectF>()
+
     /**
      * One badge card [b] ("achievement:<index>"), its lines stacked by [GoalsLayout.badgeCard] (issue #133, #31):
      * the name, the description over as many lines as it takes, the LOCKED tag in its own strip (a
@@ -5373,8 +5376,12 @@ class GameRenderer(images: ImageLoader) {
         // Full white and rimmed (#147): the text reads on the orange of an earned badge and on the grey
         // of one still to earn; which is which shows by shape (#145): a tick, or a lock.
         if (got) {
-            dst.set(b.left, b.top, b.right, b.bottom)
-            tick(c, b.right - 1.2f * u, b.top + 1.2f * u, minOf((b.bottom - b.top) * Cues.TICK_SHARE, Cues.TICK_MAX * u))
+            // The bottom-left corner, as the lock's: at the top right the name ran over it on small screens (#192).
+            val size = minOf((b.bottom - b.top) * Cues.TICK_SHARE, Cues.TICK_MAX * u)
+            val left = b.left + 1.2f * u
+            val top = b.bottom - 1.2f * u - size
+            tick(c, left + size, top, size)
+            badgeTicksDrawn.getOrPut(i) { RectF() }.set(left, top, left + size, top + size)
         }
         if (!got && !tagged) { // a tagged badge has its lock on the LOCKED strip
             pixel.alpha = 150

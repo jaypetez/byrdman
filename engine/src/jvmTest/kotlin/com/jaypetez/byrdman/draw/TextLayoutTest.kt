@@ -1157,6 +1157,37 @@ class TextLayoutTest {
     }
 
     /**
+     * #192: an earned badge's tick is inside its card, and no line of text (the LOCKED strip's too) touches it: on every
+     * achievements page, at every size and TEXT SIZE, with Full Flight and without.
+     */
+    @Test
+    fun noLineOfABadgeCoversItsTick() {
+        val bad = ArrayList<String>()
+        var ticks = 0
+        for ((w, h) in goalsSizes + (1280 to 720) + (960 to 540)) for (t in TextSize.entries) for (ff in listOf(false, true)) {
+            val m = cleared(t, 10, ff, "goals", "goals:achievements")
+            for (page in GoalsLayout.ACHIEVEMENT_PAGES.indices) {
+                val drawn = HashMap<Int, RectF>()
+                val s = shoot("badges ${page + 1}${if (ff) "" else " locked"}", t, w, h, emptyList()) { r, c ->
+                    r.drawMenu(c, m)
+                    drawn.putAll(r.badgeTicksDrawn)
+                }
+                val cards = GoalsLayout.cells("achievements", w.toFloat(), h.toFloat(), page).associateBy { it.id.substringAfter(':').toInt() }
+                for ((i, tick) in drawn) {
+                    ticks++
+                    val name = "${s.name}: ${com.jaypetez.byrdman.ui.Goals.ACHIEVEMENTS[i].name}"
+                    val card = cards.getValue(i)
+                    if (tick.left < card.left || tick.right > card.right || tick.top < card.top || tick.bottom > card.bottom) bad += "$name: the tick leaves the card"
+                    for (b in lines(s.boxes)) if (overlap(b, Canvas.TextBox("tick", tick.left, tick.top, tick.right, tick.bottom, 0f)) > 0f) bad += "$name: '${b.text}' touches the tick"
+                }
+                m.press(GoalsLayout.NEXT)
+            }
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
+        assertTrue(ticks > 1000, "ticks drawn: $ticks")
+    }
+
+    /**
      * #76: [com.jaypetez.byrdman.ui.StageCard.TIME_WIDE], what a stage card's width at the floor is made from, holds
      * every target time a card prints, in the Bold face at every whole scale.
      */
