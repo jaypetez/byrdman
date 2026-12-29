@@ -187,7 +187,7 @@ Shield (absorbs one hit), coin magnet, seed refill or rapid fire, extra heart.
   in the shop's bottom band and "n / N" between them (`GoalsLayout.ACHIEVEMENT_PAGES`). General badges come first,
   then each world's badges together (Training, then Worlds 1 to 10), so a world's pair never splits; 38 badges
   make 5 pages. Ids and save bits are unchanged. A card's lines are placed from its own height
-  (`GoalsLayout.badgeSlots`): name, a two-line description, a FULL FLIGHT strip of its own, and the reward.
+  (`GoalsLayout.badgeSlots`): name, a two-line description, a LOCKED strip of its own (never on an earned badge, #192), and the reward.
   Switching tabs starts the pager at page 1.
 - **Greyed buttons say how to open them (#230):** ENDLESS, ZEN, REMIX and DAILY show a lock before their name
   (never "(locked)"), and a tap on any greyed mode or stage card shows a toast ("Beat the Giant Crow in Buttercup Meadows to
@@ -1099,7 +1099,8 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
 ## Accessibility (Launch 1.0, launch/17)
 - **Colour (#145):** anything that matters in play or in the menus is told apart by shape,
   outline or an icon too, never by colour alone. A selected tab or card has a thick pale edge (and
-  a card a tick); a greyed button a dashed edge (and a lockable one a lock); an earned badge a tick,
+  a card a tick); a greyed button a dashed edge (and a lockable one a lock); an earned badge a tick
+  (bottom left, where the lock was; its reward line says DONE too where that clears the tick, #192) and never a LOCKED strip,
   one to earn a lock; a price the wallet can't pay a lock instead of a coin; an earned event hat a
   tick. The giant UFO's two tells change its silhouette (the hatch drops open, the eye grows), not
   just a few pixels' colour. Enemies keep their own shapes; on a bright band the ground critters'
