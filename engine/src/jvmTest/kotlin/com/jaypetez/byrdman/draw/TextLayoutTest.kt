@@ -39,7 +39,7 @@ class TextLayoutTest {
     /** An 854 x 480 phone whose status bar counts as an inset (#147): what is left of its height. */
     private val short = listOf(854 to 456, 854 to 444)
 
-    private val sizes = listOf(854 to 480, 960 to 720, 960 to 540, 1920 to 1080, 2400 to 1080)
+    private val sizes = listOf(854 to 456, 854 to 444, 854 to 480, 960 to 720, 960 to 540, 1920 to 1080, 2400 to 1080)
     private val today = LocalDate(2026, 3, 3)
 
     private fun menu(t: TextSize, upTo: String = "3-5", price: String? = "$4.99"): Menu {
@@ -282,12 +282,17 @@ class TextLayoutTest {
                 m.press("goals:event")
                 assertEquals(null, m.eventNow(), "no event on")
                 val cells = GoalsLayout.cells("event", w.toFloat(), h.toFloat())
-                val panel = RectF(cells.first().left, cells.first().top, cells.first().right, cells.last().bottom)
+                val panel = RectF()
                 val s = shoot("calendar", t, w, h, listOf(panel)) { r, c ->
                     r.drawMenu(c, m)
+                    panel.set(r.eventCalendarPanel.left, r.eventCalendarPanel.top, r.eventCalendarPanel.right, r.eventCalendarPanel.bottom)
                     if (r.eventCalendarDrawn) panels++
                 }
                 bad += problems(s)
+                // As wide as the cards, but for the short screens (#189), where it still keeps the screen's margins.
+                if ((w to h) !in short && (panel.left != cells.first().left || panel.right != cells.first().right)) bad += "${s.name}: the panel is $panel"
+                if (panel.top != cells.first().top || panel.bottom != cells.last().bottom) bad += "${s.name}: the panel is $panel"
+                if (panel.left < 3.9f * h / 100 || panel.right > w - 3.9f * h / 100) bad += "${s.name}: the panel reaches the screen's margin"
                 val inPanel = lines(s.boxes).filter { panel.contains((it.left + it.right) / 2, (it.top + it.bottom) / 2) }.sortedBy { it.top }
                 val drawn = inPanel.joinToString(" ") { it.text }
                 val want = Words.eventCalendar(null)
@@ -298,6 +303,22 @@ class TextLayoutTest {
         }
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
         assertEquals((sizes.size + 2) * TextSize.entries.size, panels)
+    }
+
+    /** #189 review: the calendar is laid out again when only the screen's width changes (a split screen dragged wider or narrower). */
+    @Test
+    fun theEventCalendarFollowsTheScreensWidth() {
+        val m = Menu(Content.default, Progress(), Settings(tutorialDone = true), { 0L }, { LocalDate(2027, 5, 20) })
+        m.press("goals")
+        m.press("goals:event")
+        fun panel(r: GameRenderer, w: Int): List<Float> {
+            val c = Canvas()
+            c.begin(w, 444)
+            r.drawMenu(c, m)
+            return r.eventCalendarPanel.let { listOf(it.left, it.top, it.right, it.bottom) }
+        }
+        val kept = GameRenderer(JvmImages)
+        for (w in listOf(854, 640, 800, 854)) assertEquals(panel(GameRenderer(JvmImages), w), panel(kept, w), "$w wide")
     }
 
     /**
@@ -450,7 +471,7 @@ class TextLayoutTest {
     @Test
     fun theRemixMenusLinesNeverOverlapWithABest() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (800 to 480) + short + (1616 to 786) + (2400 to 1017)) for (t in TextSize.entries) {
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (800 to 480) + (1616 to 786) + (2400 to 1017)) for (t in TextSize.entries) {
             val m = cleared(t, 10, true, "remix")
             val pieces = (m.screen as Screen.RemixMenu).pieces
             m.progress.remix.record(com.jaypetez.byrdman.core.Remix.Course.of(888_888, pieces, m.remixWorlds()), StageResult(com.jaypetez.byrdman.core.Remix.STAGE_ID, 5000, 40, 0, 0, 0, 0, 0))
@@ -469,7 +490,7 @@ class TextLayoutTest {
     @Test
     fun theSupporterScreensLinesNeverOverlap() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (state in listOf(Entitlement.NONE, Entitlement.OWNED)) for (price in listOf("$2.99", null)) {
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) for (state in listOf(Entitlement.NONE, Entitlement.OWNED)) for (price in listOf("$2.99", null)) {
             val m = com.jaypetez.byrdman.ui.EveryScreen.all(textSize = t).first { it.name.startsWith("support") }.open()
             m.setSupporter(state, price)
             val s = shoot("support $state ${price ?: "no price"}", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m) }
@@ -502,7 +523,7 @@ class TextLayoutTest {
                 val seq = lap * n + k
                 "m$i=$seq;mp$i=${com.jaypetez.byrdman.ui.ActiveMission(seq, 0).goal - 1}"
             }
-            for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) {
+            for ((w, h) in sizes + (1280 to 720) + (2560 to 1600)) for (t in TextSize.entries) {
                 val p = Progress.decode(cleared(t, 10, true).progress.encode().replace(Regex("(^|;)mp?[0-2]=\\d+"), "") + ";" + save)
                 val m = Menu(Content.default, p, Settings(tutorialDone = true, textSize = t), { 0L }, { today })
                 m.setFullFlight(true, Entitlement.OWNED, "$4.99")
@@ -528,7 +549,7 @@ class TextLayoutTest {
     @Test
     fun thePracticeScreensLinesNeverOverlap() {
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short + (1280 to 720) + (2560 to 1600) + (2160 to 1620)) for (t in TextSize.entries) for (stage in listOf("1-1", "10-1")) {
+        for ((w, h) in sizes + (1280 to 720) + (2560 to 1600) + (2160 to 1620)) for (t in TextSize.entries) for (stage in listOf("1-1", "10-1")) {
             val m = cleared(t, 10, true, "play")
             while ((m.screen as Screen.WorldMap).world > Progress.worldOf(stage)) m.press("prevWorld")
             while ((m.screen as Screen.WorldMap).world < Progress.worldOf(stage)) m.press("nextWorld")
@@ -757,7 +778,7 @@ class TextLayoutTest {
         val parts = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE)
         val all3 = parts.joinToString(" ")
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short) {
+        for ((w, h) in sizes) {
             val fineStep = HashMap<TextSize, Int>()
             for (t in TextSize.entries) {
             val s = shoot("paywall", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t)) }
@@ -784,7 +805,7 @@ class TextLayoutTest {
         val heading = Text.format("paywall_more_worlds", FullFlightRules.moreWorlds(paywall(TextSize.NORMAL).worlds))
         val names = paywall(TextSize.NORMAL).worlds.filter(FullFlightRules::needsFullFlight).map(paywall(TextSize.NORMAL)::worldName)
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+        for ((w, h) in sizes) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
             val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
             val drawn = lines(s.boxes)
             val headed = drawn.any { it.text == heading }
@@ -838,7 +859,7 @@ class TextLayoutTest {
         val names = m0.worlds.filter(FullFlightRules::needsFullFlight).map(m0::worldName)
         val bad = ArrayList<String>()
         var twos = 0
-        for ((w, h) in sizes + short + narrow + unfolded + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) {
+        for ((w, h) in sizes + narrow + unfolded + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) {
             for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
                 val m = paywall(t, price)
                 val where = "$price ${w}x$h $t"
@@ -915,7 +936,7 @@ class TextLayoutTest {
     fun theWorldListIsNeverShrunk() {
         val names = paywall(TextSize.NORMAL).worlds.filter(FullFlightRules::needsFullFlight).map(paywall(TextSize.NORMAL)::worldName)
         val bad = ArrayList<String>()
-        for ((w, h) in sizes + short + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) for (price in listOf("$4.99", null)) {
+        for ((w, h) in sizes + listOf(1440 to 1080, 1920 to 1200, 2560 to 1600, 1280 to 800)) for (t in TextSize.entries) for (price in listOf("$4.99", null)) {
             val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
             val u = h / 100f
             val own = PixelFont.scaleOf(TextFit.scaled(FullFlightRules.WORLD_LIST_SIZE * u, 1f, u))
@@ -940,7 +961,7 @@ class TextLayoutTest {
         val ask = FullFlightRules.ASK_LINE
         val bad = ArrayList<String>()
         // The short screens too (#161).
-        for ((w, h) in sizes + short + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
+        for ((w, h) in sizes + (1440 to 1080)) for (t in TextSize.entries) for (price in listOf("$4.99", "IDR 1.234.567,00", null)) {
             val s = shoot("paywall $price", t, w, h, emptyList()) { r, c -> r.drawMenu(c, paywall(t, price)) }
             bad += problems(s)
             val drawn = lines(s.boxes)
@@ -1015,11 +1036,14 @@ class TextLayoutTest {
      * every world's bonus card, locked and open, the shop's power-ups, event and feathers tabs and the
      * birds, each with its preview), at every TEXT SIZE, no two lines overlap or leave the screen, and each
      * line stays in its card (a mission, a stat row, the bonus card, an item or bird card, the preview).
-     * (Every other screen here runs at 854 x 480 too, #76.)
+     * (Every other screen here runs at 854 x 480 too, #76.) Also with that screen's status bar taken off (#189).
      */
     @Test
     fun theSmallestScreenStacksWrappedLines() {
-        val (w, h) = 854 to 480
+        for ((w, h) in listOf(854 to 480) + short) stacksWrappedLines(w, h)
+    }
+
+    private fun stacksWrappedLines(w: Int, h: Int) {
         val fw = w.toFloat()
         val fh = h.toFloat()
         val screens = listOf("goals missions", "goals stats", "map world 1 bonus open", "shop power-ups", "shop event", "shop feathers", "birds") +
@@ -1080,7 +1104,8 @@ class TextLayoutTest {
     /**
      * The power-up preview's ring (#16 review): when its lines move up it shrinks, and below 1.5 units
      * it isn't drawn rather than drawn as a dot. That is only the magnet at 854 x 480 (four rows of
-     * details; it was a 2.3 px ring); every other power-up, screen and TEXT SIZE keeps a ring at least
+     * details; it was a 2.3 px ring), and the rocket too under a status bar there (#189: its name, blurb and details
+     * take two rows each); the selected card still shows the ring. Every other power-up, screen and TEXT SIZE keeps a ring at least
      * 1.5 units across the radius.
      */
     @Test
@@ -1093,7 +1118,7 @@ class TextLayoutTest {
                 m.press("item:${up.id}")
                 var ring = -1f
                 shoot("ring", t, w, h, emptyList()) { r, c -> r.drawMenu(c, m); ring = r.previewRing }
-                val none = w == 854 && up == com.jaypetez.byrdman.ui.Upgrade.MAGNET
+                val none = w == 854 && (up == com.jaypetez.byrdman.ui.Upgrade.MAGNET || h < 480 && up == com.jaypetez.byrdman.ui.Upgrade.ROCKET)
                 if (none && ring != 0f) bad += "${w}x$h $t ${up.id}: ring $ring, want none"
                 if (!none && ring < 1.5f * h / 100f) bad += "${w}x$h $t ${up.id}: ring $ring under 1.5 units"
             }
@@ -1149,8 +1174,8 @@ class TextLayoutTest {
         assertEquals(emptyList(), bad)
     }
 
-    /** The Goals screens' sizes: a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
-    private val goalsSizes = listOf(854 to 480, 960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
+    /** The Goals screens' sizes: an 854-wide phone, also under its status bar (#189), a 4:3 phone at 720 and at 1080 pixels, 16:9, 20:9 and a 16:10 tablet. */
+    private val goalsSizes = listOf(854 to 456, 854 to 444, 854 to 480, 960 to 720, 1440 to 1080, 1920 to 1080, 2400 to 1080, 2560 to 1600)
 
     @Test
     fun theCheckSeesAnOverlap() {

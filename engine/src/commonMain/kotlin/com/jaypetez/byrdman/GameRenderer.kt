@@ -928,6 +928,9 @@ class GameRenderer(images: ImageLoader) {
     @Volatile var eventCalendarDrawn = false
         private set
 
+    /** Tests (#189): the calendar's panel as last drawn, within the safe area. */
+    val eventCalendarPanel = RectF()
+
     /** True when the last game frame showed the PRACTICE badge (tests). */
     @Volatile var practiceBadgeDrawn = false
         private set
@@ -4909,7 +4912,7 @@ class GameRenderer(images: ImageLoader) {
     /**
      * The smallest ring (radius, units) the power-up preview draws (#16 review). Below it the preview has no
      * ring: the selected card under it still shows one. Only the magnet at 854 x 480 is below it (its four
-     * rows of details leave a 2.3 px ring at most); every other preview keeps a ring.
+     * rows of details leave a 2.3 px ring at most), and the rocket too at 854 x 456 and shorter (#189); every other preview keeps a ring.
      */
     private val PREVIEW_RING_MIN = 1.5f
 
@@ -5303,8 +5306,8 @@ class GameRenderer(images: ImageLoader) {
      * the next row (854 x 480's rows are a line tall), one row cut short. Worked out once per label, room and size.
      */
     private fun statLabel(c: Canvas, label: String, b: Button, y: Float, room: Float, u: Float) {
-        val top = b.top - GoalsLayout.STAT_GAP * u / 2
-        val bottom = b.bottom + GoalsLayout.STAT_GAP * u / 2
+        val top = b.top - GoalsLayout.statRowGap(u) / 2
+        val bottom = b.bottom + GoalsLayout.statRowGap(u) / 2
         val known = statFits[label]
         val f = if (known != null && known.room == room && known.top == top && known.bottom == bottom && known.y == y &&
             known.scale == menuScale && known.tall == height) known else fitStatLabel(c, label, y, room, top, bottom, u).also { statFits[label] = it }
@@ -5444,7 +5447,11 @@ class GameRenderer(images: ImageLoader) {
     // What they were worked out for: kept until one of these changes, so a frame allocates nothing.
     private var calendarFor: SeasonEvent? = null
     private var calendarRoom = 0f
+    private var calendarWidest = 0f
     private var calendarTall = 0f
+
+    /** The room across that [calendarRows] were set in: the panel's usual, or more ([layoutCalendar]). */
+    private var calendarAcross = 0f
     private var calendarScale = 0f
     private var calendarDay = Long.MIN_VALUE
 
@@ -5461,15 +5468,20 @@ class GameRenderer(images: ImageLoader) {
      * row or two, all at the biggest size where every row fits across and the rows fit under each other, from 4
      * units (made bigger by the player's text size) down to the text floor. Each row is as tall as its own ink.
      *
-     * When even the floor can't hold them (#169: a longer language on 854 x 480), an event too wide for a row takes
+     * Where the floor can't hold them so, but could with the heading on one row, the panel is up to [widest] across
+     * (#189: 854 x 480 less its status bar left the last event out).
+     *
+     * When even that can't hold them (#169: a longer language on 854 x 480), an event too wide for a row takes
      * two, its name over its dates; and when the panel can't hold every event so, it lists the ones to come from
      * [day] (an epoch day: the one on, else the next), as many as it holds. The first always fits: at the floor the
      * heading and an event take two rows each at most, under half the panel at any height.
      */
-    private fun layoutCalendar(on: SeasonEvent?, room: Float, tall: Float, u: Float, day: Long) {
-        if (calendarRows.isNotEmpty() && on == calendarFor && room == calendarRoom && tall == calendarTall && menuScale == calendarScale && day == calendarDay) return
+    private fun layoutCalendar(on: SeasonEvent?, room: Float, widest: Float, tall: Float, u: Float, day: Long) {
+        if (calendarRows.isNotEmpty() && on == calendarFor && room == calendarRoom && widest == calendarWidest && tall == calendarTall && menuScale == calendarScale && day == calendarDay) return
         calendarFor = on
         calendarRoom = room
+        calendarWidest = widest
+        calendarAcross = room
         calendarTall = tall
         calendarScale = menuScale
         calendarDay = day
@@ -5492,6 +5504,13 @@ class GameRenderer(images: ImageLoader) {
             scale--
         }
         val size = PixelFont.sizeOf(floor)
+        if (lines.all { measureInked(it, size) <= widest } && rowsTall(lines, size) <= tall) {
+            calendarRows = lines
+            calendarSize = size
+            calendarAcross = widest
+            calendarExtra = rowsTall(lines, size) - lines.size * PixelFont.lineHeight(size)
+            return
+        }
         val heading = TextFit.fit(lines[0], size, room, size, measureInked)
         val head = listOfNotNull(heading.first, heading.second)
         val order = SeasonEvent.CALENDAR
@@ -5527,12 +5546,18 @@ class GameRenderer(images: ImageLoader) {
             if (cells.isEmpty()) return
             val first = cells.first()
             val last = cells.last()
-            dst.set(first.left, first.top, first.right, last.bottom)
+            val tall = last.bottom - first.top
+            // As wide as the mission cards, or the screen less its margins where the rows need it (#189).
+            val across = first.right - first.left
+            val widest = across + 2 * maxOf(0f, first.left - 4 * u)
+            layoutCalendar(key?.event, across - 2 * pad, widest - 2 * pad, tall, u, menu.eventDay)
+            val room = calendarAcross
+            val mid = (first.left + first.right) / 2
+            dst.set(mid - room / 2 - pad, first.top, mid + room / 2 + pad, last.bottom)
+            if (room == across - 2 * pad) dst.set(first.left, first.top, first.right, last.bottom)
+            eventCalendarPanel.set(dst.left, dst.top, dst.right, dst.bottom)
             fill.color = Color.argb(150, 24, 20, 37)
             c.drawRoundRect(dst, 2 * u, 2 * u, fill)
-            val room = first.right - first.left - 2 * pad
-            val tall = last.bottom - first.top
-            layoutCalendar(key?.event, room, tall, u, menu.eventDay)
             // The room the rows leave, shared out evenly: a [step] a row, and each row as much taller as its ink is (#169).
             val step = (tall - calendarExtra) / calendarRows.size
             val face = PixelFont.faceOf(text)

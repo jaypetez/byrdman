@@ -55,7 +55,8 @@ class GoalsScreenTest {
 
     @Test
     fun `every goals tab fits on 16 by 9 and 4 by 3 cards and buttons apart`() {
-        for ((w, h) in sizes) {
+        // And an 854 x 480 phone under its status bar, where the stats and badges start higher (#189).
+        for ((w, h) in sizes + (854f to 456f) + (854f to 444f)) {
             val m = Menu(Content.default, Progress(), clock = { NO_EVENT_DAY })
             m.tapButton("goals", w, h)
             for (t in GoalsLayout.TABS) {
@@ -227,7 +228,7 @@ class GoalsScreenTest {
 
     @Test
     fun `on every event's first day a title toast covers no button nor the wallet - issue 106`() {
-        // The event card (right edge, 27u to 56u) leaves a phone-sized title no free full-width row:
+        // The event card (right edge, down to 56u) leaves a phone-sized title no free full-width row:
         // the toast once fell back to 88u, over the wallet. Pinned to each event's first day.
         val days = SeasonEvent.entries.map { e -> LocalDate(2027, e.start.month, e.start.day) }
         val failures = ArrayList<String>()
@@ -328,8 +329,8 @@ class GoalsScreenTest {
         assertTrue("${failures.size} differ:\n" + failures.take(20).joinToString("\n"), failures.isEmpty())
     }
 
-    /** The event-day title at 854x480 and up: landscape phones, a square screen, tablets and the iPads. */
-    private val eventSizes = listOf(854f to 480f, 960f to 540f, 1280f to 720f, 1920f to 1080f, 2400f to 1080f, 3200f to 1440f, 1440f to 1080f, 1080f to 1080f, 1024f to 768f) +
+    /** The event-day title at 854x480 (and under its status bar, #189) and up: landscape phones, a square screen, tablets and the iPads. */
+    private val eventSizes = listOf(854f to 444f, 854f to 456f, 854f to 480f, 960f to 540f, 1280f to 720f, 1920f to 1080f, 2400f to 1080f, 3200f to 1440f, 1440f to 1080f, 1080f to 1080f, 1024f to 768f) +
         PlatformLayoutTest.TABLETS
 
     @Test
