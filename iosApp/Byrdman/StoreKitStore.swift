@@ -74,8 +74,9 @@ final class StoreKitStore: NSObject, ByrdmanEngine.Store {
         Task { @MainActor [weak self] in
             let found = try? await StoreKit.Product.products(for: [productId])
             let product = found?.first(where: { $0.id == productId })
-            if let product { self?.products[productId] = product }
-            done(product?.displayPrice)
+            // Answered (no error): what the App Store gave, or nothing if it doesn't sell it (#203).
+            if found != nil { self?.products[productId] = product }
+            done(product?.displayPrice ?? (found == nil ? nil : ""))
         }
     }
 

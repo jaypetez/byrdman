@@ -13,7 +13,11 @@ interface Store {
     /** Starts talking to the store; purchase updates (from [launchPurchase] or later) go to [listener]. */
     fun connect(listener: Listener)
 
-    /** Product [productId]'s local price, formatted by the store (e.g. "$4.99", "4,99 €"), or null if it can't be had (offline). */
+    /**
+     * Product [productId]'s local price, formatted by the store (e.g. "$4.99", "4,99 €"); null when the store did not
+     * answer (offline): the caller keeps what it knew; or "" when it answered that it doesn't sell the product (#203:
+     * withdrawn, or not in this country).
+     */
     fun queryPrice(productId: String, done: (String?) -> Unit)
 
     /** Opens the store's purchase sheet for [productId]. False when it could not be opened (no price loaded, no activity). */

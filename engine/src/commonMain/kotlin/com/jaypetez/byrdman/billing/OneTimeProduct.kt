@@ -175,7 +175,7 @@ open class OneTimeProduct(
                 settle(purchases, fromCheck = true)
             }
         }
-        loadPrice()
+        needPrice()
     }
 
     /** Settings' "restore purchase": the same check, with a note on how it went. */
@@ -185,7 +185,7 @@ open class OneTimeProduct(
         // The store's record brought up to date first where it can be (StoreKit's sync, #35): only here,
         // as the player asked for it, and once a restore.
         store.syncPurchases { synced -> restoreCheck(synced) }
-        loadPrice()
+        needPrice()
     }
 
     /** The check a restore makes, after the store's sync ([synced]: whether it worked). */
@@ -222,22 +222,28 @@ open class OneTimeProduct(
     }
 
     /**
-     * Loads the price if it isn't known yet, or once a purchase failed (the purchase screen asks again each time it
-     * opens). Never off sale. Asking is also what renews the details the store opens its sheet with, and Google Play
-     * refuses old ones (#196). No answer keeps the price already known, so BUY stays on, and the next call asks again.
+     * Asks the store for the price: each time the purchase screen opens, so it shows the one the store's own sheet
+     * will (#203). Never off sale. Asking is also what renews the details the store opens its sheet with, and Google
+     * Play refuses old ones (#196). No answer keeps the price already known, so BUY stays on; an answer that the store
+     * doesn't sell it clears it, and BUY goes off.
      * Whatever the store answers is made drawable in the pixel font here ([PriceText.forFont], #90), so no
      * platform's store can put a '?' on the paywall: Play's price arrives already made so (with its code
      * and amount) and is kept as it is; StoreKit's `displayPrice` arrives as the App Store wrote it.
      */
     fun loadPrice() {
-        if (!onSale || price != null && !stale) return
+        if (!onSale) return
         store.queryPrice(info.id) { p ->
             if (p != null) {
-                price = PriceText.forFont(p, null)
+                price = if (p.isEmpty()) null else PriceText.forFont(p, null)
                 stale = false
             }
             changed()
         }
+    }
+
+    /** [loadPrice] only if it isn't known, or a purchase failed since: on a resume there is no purchase screen to keep right. */
+    private fun needPrice() {
+        if (price == null || stale) loadPrice()
     }
 
     /** Opens the purchase sheet. Does nothing once owned, while a payment is pending, or off sale. */
@@ -248,7 +254,7 @@ open class OneTimeProduct(
         if (!opened) {
             note = UNAVAILABLE
             stale = true
-            loadPrice()
+            needPrice()
         }
         changed()
         return opened

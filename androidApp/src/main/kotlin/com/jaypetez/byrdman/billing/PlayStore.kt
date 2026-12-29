@@ -16,6 +16,7 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import com.android.billingclient.api.UnfetchedProduct
 
 /**
  * Google Play Billing (Play Billing Library 8) for the app's one-time products (Full Flight, the
@@ -112,8 +113,16 @@ class PlayStore(
             } else {
                 null
             }
+            val gone = pd == null && result.responseCode == BillingClient.BillingResponseCode.OK &&
+                notSold(found.unfetchedProductList.firstOrNull { it.productId == productId }?.statusCode)
             main.post {
-                if (pd != null) details[productId] = pd
+                if (pd != null) {
+                    details[productId] = pd
+                } else if (gone) {
+                    details.remove(productId)
+                    done("")
+                    return@post
+                }
                 // Drawable in the pixel font (#31): a currency sign it lacks becomes the ISO code.
                 val offer = pd?.oneTimePurchaseOfferDetails
                 done(com.jaypetez.byrdman.billing.PriceText.forFont(offer?.formattedPrice, offer?.priceCurrencyCode, offer?.priceAmountMicros))
@@ -182,6 +191,13 @@ class PlayStore(
 
     internal companion object {
         private const val TAG = "ByrdmanBilling"
+
+        /**
+         * Whether Play's reason for leaving a product out of an answer ([UnfetchedProduct.StatusCode]) says it isn't
+         * sold (#203). Any other reason, or none, is no answer: the price already known stays.
+         */
+        internal fun notSold(status: Int?): Boolean =
+            status == UnfetchedProduct.StatusCode.PRODUCT_NOT_FOUND || status == UnfetchedProduct.StatusCode.NO_ELIGIBLE_OFFER
 
         /**
          * The purchase sheet's parameters: the product, and nothing about the player. No obfuscated
