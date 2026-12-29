@@ -863,7 +863,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
                 trackedPointer = event.getPointerId(0)
                 touch.onDown(event.x, event.y, event.eventTime)
             }
-            MotionEvent.ACTION_POINTER_DOWN -> touch.onSecondDown()
+            MotionEvent.ACTION_POINTER_DOWN -> touch.onSecondDown(event.getPointerId(event.actionIndex).toLong())
             MotionEvent.ACTION_MOVE -> {
                 val i = event.findPointerIndex(trackedPointer)
                 if (i >= 0) touch.onMove(event.getX(i), event.getY(i), event.eventTime)
@@ -873,7 +873,9 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
                 if (event.getPointerId(event.actionIndex) == trackedPointer) {
                     val next = if (event.actionIndex == 0) 1 else 0
                     trackedPointer = event.getPointerId(next)
-                    touch.onSwitchFinger(event.getX(next), event.getY(next))
+                    touch.onSwitchFinger(trackedPointer.toLong(), event.getX(next), event.getY(next))
+                } else {
+                    touch.onSecondUp(event.getPointerId(event.actionIndex).toLong())
                 }
             }
             MotionEvent.ACTION_UP -> {

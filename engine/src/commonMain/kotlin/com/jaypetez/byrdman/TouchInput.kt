@@ -13,7 +13,8 @@ import kotlin.math.abs
  * - **Swipe down**: slide (in the air, fast-fall). **Swipe right**: throw a seed. A swipe
  *   is a touch that moves more than [slop] pixels before it becomes a jump, so it doesn't jump.
  *   Swiping down or right while holding a jump also works: it lets go of the jump and then acts.
- * - **A second finger** while one is down is a fresh press (for a two-thumb double jump).
+ * - **A second finger** while one is down is a fresh press (for a two-thumb double jump), held while it stays down,
+ *   whatever the first finger does (#194). Only the first finger swipes, until it lifts.
  * - **Keys** (a keyboard or gamepad, #171, mapped by [GameKeys] on every platform, #37): a jump key is a held jump while
  *   it is down; slide and throw keys are one swipe each.
  *
@@ -32,6 +33,9 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
     private var deciding = false
     private var swiped = false
     private var jumpHeld = false
+
+    /** The other fingers holding a jump, by the platform's id for each (#194): not the followed one, whose hold is [jumpHeld]. */
+    private val others = HashSet<Long>()
     private var startX = 0f
     private var startY = 0f
     private var downTime = 0L
@@ -54,12 +58,22 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         startX = x
         startY = y
         downTime = time
+        others.clear()
     }
 
-    @JvmSynchronized fun onSecondDown() {
-        if (jumpHeld) pendingRelease = true
+    /** Finger [id] went down while another was: a fresh press, held until [onSecondUp] (or [onSwitchFinger] follows it). */
+    @JvmSynchronized fun onSecondDown(id: Long) {
+        if (fingerHolds()) pendingRelease = true
         pendingPress = true
+        others += id
     }
+
+    /** Finger [id], not the followed one, lifted while another stays down. One [onSecondDown] never saw (it was on a button) does nothing. */
+    @JvmSynchronized fun onSecondUp(id: Long) {
+        if (others.remove(id) && !fingerHolds() && !keyHeld) pendingRelease = true
+    }
+
+    private fun fingerHolds() = jumpHeld || others.isNotEmpty()
 
     @JvmSynchronized fun onMove(x: Float, y: Float, time: Long) {
         if (!down || swiped) return
@@ -77,8 +91,8 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
             pendingPress = false
             if (jumpHeld) {
                 jumpHeld = false
-                // A jump key still down keeps the jump held: no release, so no new press after it.
-                if (!keyHeld) pendingRelease = true
+                // A jump key or another finger still down keeps the jump held: no release, so no new press after it.
+                if (!keyHeld && others.isEmpty()) pendingRelease = true
             }
         } else if (deciding && time - downTime >= holdDelayMs) {
             becomeJump()
@@ -86,12 +100,21 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
     }
 
     /**
-     * The finger being followed lifted while another stays down: follow that one from where it
-     * is now, so moving from one finger to the other isn't read as a swipe.
+     * The finger being followed lifted while another, [id], stays down: follow that one from where it
+     * is now ([x], [y]), so moving from one finger to the other isn't read as a swipe. It goes on holding
+     * its jump, and can swipe.
      */
-    @JvmSynchronized fun onSwitchFinger(x: Float, y: Float) {
+    @JvmSynchronized fun onSwitchFinger(id: Long, x: Float, y: Float) {
         startX = x
         startY = y
+        if (!others.remove(id)) return
+        if (deciding) { // the finger that lifted was a quick tap: its own press, beside the other's
+            pendingRelease = true
+            pendingPress = true
+        }
+        deciding = false
+        swiped = false
+        jumpHeld = true
     }
 
     @JvmSynchronized fun onUp() {
@@ -99,6 +122,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         deciding = false
         down = false
         jumpHeld = false
+        others.clear()
         if (!keyHeld) pendingRelease = true // a jump key still down keeps the jump held (#171)
     }
 
@@ -109,7 +133,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
      */
     @JvmSynchronized fun onJumpKeyDown() {
         if (keyHeld) return
-        if (jumpHeld) pendingRelease = true
+        if (fingerHolds()) pendingRelease = true
         keyHeld = true
         pendingPress = true
     }
@@ -120,7 +144,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         if (!keyHeld) return
         keyHeld = false
         // A finger still holding the jump keeps it held: no release (and so no new press after it).
-        if (!jumpHeld) pendingRelease = true
+        if (!fingerHolds()) pendingRelease = true
     }
 
     /**
@@ -156,6 +180,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         deciding = false
         down = false
         jumpHeld = false
+        others.clear()
         if (!keyHeld) pendingRelease = true
     }
 
@@ -173,6 +198,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         deciding = false
         swiped = false
         jumpHeld = false
+        others.clear()
         keyHeld = false
         keyWaiting = false
         pendingPress = false
@@ -192,7 +218,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
     /** This tick's input. [lastHeld] is whether the game saw jump held last tick. */
     @JvmSynchronized fun poll(now: Long, lastHeld: Boolean): Input {
         if (deciding && now - downTime >= holdDelayMs) becomeJump()
-        heldAtPoll = jumpHeld || keyHeld
+        heldAtPoll = fingerHolds() || keyHeld
         val slide = pendingSlide
         val throwSeed = pendingThrow
         pendingSlide = false
@@ -202,7 +228,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
             // Give the game a released tick first, so a following press counts as new.
             if (lastHeld) return Input(false, slide, throwSeed)
         }
-        val held = jumpHeld || keyHeld || pendingPress
+        val held = fingerHolds() || keyHeld || pendingPress
         pendingPress = false
         return Input(held, slide, throwSeed)
     }
@@ -214,6 +240,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
 
     private fun becomeJump() {
         deciding = false
+        if (others.isNotEmpty()) pendingRelease = true // its own press, beside the jump another finger holds
         jumpHeld = true
         pendingPress = true
     }

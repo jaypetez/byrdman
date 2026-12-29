@@ -592,6 +592,10 @@ class GameHost(images: ImageLoader, val menu: Menu) {
 
     /** Fingers down now, by the platform's id for each (UITouch's). */
     private var fingers = LongArray(8)
+
+    /** Where each of [fingers] is, in the band. */
+    private var fingerX = FloatArray(8)
+    private var fingerY = FloatArray(8)
     private var fingerCount = 0
     private var tracked = NO_FINGER
     private var countdownFinger = NO_FINGER
@@ -601,6 +605,25 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     private fun fingerIndex(id: Long): Int {
         for (i in 0 until fingerCount) if (fingers[i] == id) return i
         return -1
+    }
+
+    private fun forgetFinger(id: Long) {
+        val i = fingerIndex(id)
+        if (i < 0) return
+        val end = --fingerCount
+        fingers[i] = fingers[end]
+        fingerX[i] = fingerX[end]
+        fingerY[i] = fingerY[end]
+    }
+
+    /** Finger [id] lifted (or was cancelled) while another stays down: if it was the followed one, follow the other from where that is (#197). */
+    private fun oneFingerGone(id: Long) {
+        if (id == tracked) {
+            tracked = fingers[0]
+            touch.onSwitchFinger(tracked, fingerX[0], fingerY[0])
+        } else {
+            touch.onSecondUp(id)
+        }
     }
 
     private fun bandX(x: Float) = x / bandScale - bandLeft
@@ -618,9 +641,14 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         noteInput()
         touchButtonsHidden = false
         if (fingerIndex(id) < 0) {
-            if (fingerCount == fingers.size) fingers = fingers.copyOf(fingerCount * 2)
+            if (fingerCount == fingers.size) {
+                fingers = fingers.copyOf(fingerCount * 2)
+                fingerX = fingerX.copyOf(fingerCount * 2)
+                fingerY = fingerY.copyOf(fingerCount * 2)
+            }
             fingers[fingerCount++] = id
         }
+        fingerIndex(id).let { fingerX[it] = x; fingerY[it] = y }
         val m = menu
         if (!m.running) {
             if (first) {
@@ -647,7 +675,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
             tracked = id
             touch.onDown(x, y, timeMs)
         } else {
-            touch.onSecondDown()
+            touch.onSecondDown(id)
         }
     }
 
@@ -655,6 +683,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         noteInput()
         val x = bandX(wx)
         val y = bandY(wy)
+        fingerIndex(id).let { if (it >= 0) { fingerX[it] = x; fingerY[it] = y } }
         if (!menu.running) {
             if (id == countdownFinger) {
                 countdownX = x
@@ -669,11 +698,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         noteInput()
         val x = bandX(wx)
         val y = bandY(wy)
-        val i = fingerIndex(id)
-        if (i >= 0) {
-            fingers[i] = fingers[fingerCount - 1]
-            fingerCount--
-        }
+        forgetFinger(id)
         val last = fingerCount == 0
         if (!menu.running) {
             if (id == countdownFinger) countdownFinger = NO_FINGER
@@ -683,24 +708,20 @@ class GameHost(images: ImageLoader, val menu: Menu) {
         if (last) {
             touch.onUp()
             tracked = NO_FINGER
-        } else if (id == tracked) {
-            // The followed finger lifted while another stays down: follow the other one.
-            tracked = fingers[0]
-            touch.onSwitchFinger(x, y)
+        } else {
+            oneFingerGone(id)
         }
     }
 
     fun touchCancel(id: Long) {
-        val i = fingerIndex(id)
-        if (i >= 0) {
-            fingers[i] = fingers[fingerCount - 1]
-            fingerCount--
-        }
+        forgetFinger(id)
         menuTaps.clear()
         countdownFinger = NO_FINGER
         if (fingerCount == 0) {
             touch.onCancel()
             tracked = NO_FINGER
+        } else if (menu.running) {
+            oneFingerGone(id)
         }
     }
 
