@@ -113,7 +113,14 @@ class PlayStore(
                 null
             }
             main.post {
-                if (pd != null) details[productId] = pd
+                if (pd != null) {
+                    details[productId] = pd
+                } else if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    // Play answered, and doesn't sell it (#203).
+                    details.remove(productId)
+                    done("")
+                    return@post
+                }
                 // Drawable in the pixel font (#31): a currency sign it lacks becomes the ISO code.
                 val offer = pd?.oneTimePurchaseOfferDetails
                 done(com.jaypetez.byrdman.billing.PriceText.forFont(offer?.formattedPrice, offer?.priceCurrencyCode, offer?.priceAmountMicros))

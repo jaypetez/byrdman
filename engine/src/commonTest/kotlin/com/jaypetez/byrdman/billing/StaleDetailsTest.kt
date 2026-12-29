@@ -94,7 +94,7 @@ class StaleDetailsTest {
         ff.loadPrice()
         assertEquals(3, store.queries)
         assertTrue(ff.buy())
-        ff.loadPrice()
-        assertEquals("answered: not asked again", 3, store.queries)
+        ff.refresh()
+        assertEquals("answered: a resume doesn't ask again", 3, store.queries)
     }
 }
