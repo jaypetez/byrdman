@@ -187,7 +187,7 @@ Shield (absorbs one hit), coin magnet, seed refill or rapid fire, extra heart.
   in the shop's bottom band and "n / N" between them (`GoalsLayout.ACHIEVEMENT_PAGES`). General badges come first,
   then each world's badges together (Training, then Worlds 1 to 10), so a world's pair never splits; 38 badges
   make 5 pages. Ids and save bits are unchanged. A card's lines are placed from its own height
-  (`GoalsLayout.badgeSlots`): name, a two-line description, a FULL FLIGHT strip of its own, and the reward.
+  (`GoalsLayout.badgeSlots`): name, a two-line description, a LOCKED strip of its own (never on an earned badge, #192), and the reward.
   Switching tabs starts the pager at page 1.
 - **Greyed buttons say how to open them (#230):** ENDLESS, ZEN, REMIX and DAILY show a lock before their name
   (never "(locked)"), and a tap on any greyed mode or stage card shows a toast ("Beat the Giant Crow in Buttercup Meadows to

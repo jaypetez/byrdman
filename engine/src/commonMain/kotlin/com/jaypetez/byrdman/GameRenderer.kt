@@ -5351,6 +5351,7 @@ class GameRenderer(images: ImageLoader) {
     /** Each badge card laid out ([GoalsLayout.badgeCard]), and the card size, text scale and tag it was laid out for. */
     private val badgeCards = arrayOfNulls<GoalsLayout.BadgeCard>(Goals.ACHIEVEMENTS.size)
     private val badgeCardsKey = FloatArray(Goals.ACHIEVEMENTS.size * 5)
+    private val badgeTickSizes = FloatArray(Goals.ACHIEVEMENTS.size)
 
     /** Tests (#76): by each badge's index in [Goals.ACHIEVEMENTS], the description lines it drew last (-1: never drawn). */
     val badgeLinesDrawn = IntArray(Goals.ACHIEVEMENTS.size) { -1 }
@@ -5376,14 +5377,7 @@ class GameRenderer(images: ImageLoader) {
         text.color = Color.WHITE
         // Full white and rimmed (#147): the text reads on the orange of an earned badge and on the grey
         // of one still to earn; which is which shows by shape (#145): a tick, or a lock.
-        if (got) {
-            // The bottom-left corner, as the lock's: at the top right the name ran over it on small screens (#192).
-            val size = GoalsLayout.badgeTickSize(b, u)
-            val left = b.left + GoalsLayout.TICK_MARGIN * u
-            val top = b.bottom - GoalsLayout.TICK_MARGIN * u - size
-            tick(c, left + size, top, size)
-            badgeTicksDrawn.getOrPut(i) { RectF() }.set(left, top, left + size, top + size)
-        }
+        // The tick is drawn below, once the lines are laid out: it keeps clear of them.
         if (!got && !tagged) { // a tagged badge has its lock on the LOCKED strip
             pixel.alpha = 150
             // Not earned yet: a small lock in the bottom-left corner, beside the short reward line,
@@ -5411,6 +5405,15 @@ class GameRenderer(images: ImageLoader) {
             badgeCardsKey[k + 2] = menuScale
             badgeCardsKey[k + 3] = tagKey
             badgeCardsKey[k + 4] = gotKey
+            badgeTickSizes[i] = GoalsLayout.badgeTickSize(at, u, card, if (card.bold) measureInked else measureLight)
+        }
+        if (got) {
+            // The bottom-left corner, as the lock's: at the top right the name ran over it on small screens (#192).
+            val size = badgeTickSizes[i]
+            val left = b.left + GoalsLayout.TICK_MARGIN * u
+            val top = b.bottom - GoalsLayout.TICK_MARGIN * u - size
+            tick(c, left + size, top, size)
+            badgeTicksDrawn.getOrPut(i) { RectF() }.set(left, top, left + size, top + size)
         }
         badgeLinesDrawn[i] = card.lines.size
         // Laid out on a card at (0, 0): moved to this one.
