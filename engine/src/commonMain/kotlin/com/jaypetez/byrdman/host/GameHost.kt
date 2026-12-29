@@ -617,10 +617,10 @@ class GameHost(images: ImageLoader, val menu: Menu) {
     }
 
     /** Finger [id] lifted (or was cancelled) while another stays down: if it was the followed one, follow the other from where that is (#197). */
-    private fun oneFingerGone(id: Long) {
+    private fun oneFingerGone(id: Long, lifted: Boolean) {
         if (id == tracked) {
             tracked = fingers[0]
-            touch.onSwitchFinger(tracked, fingerX[0], fingerY[0])
+            touch.onSwitchFinger(tracked, fingerX[0], fingerY[0], lifted)
         } else {
             touch.onSecondUp(id)
         }
@@ -709,7 +709,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
             touch.onUp()
             tracked = NO_FINGER
         } else {
-            oneFingerGone(id)
+            oneFingerGone(id, lifted = true)
         }
     }
 
@@ -721,7 +721,7 @@ class GameHost(images: ImageLoader, val menu: Menu) {
             touch.onCancel()
             tracked = NO_FINGER
         } else if (menu.running) {
-            oneFingerGone(id)
+            oneFingerGone(id, lifted = false)
         }
     }
 

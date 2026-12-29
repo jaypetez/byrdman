@@ -113,6 +113,51 @@ class TouchSecondFingerHoldTest {
         assertEquals(listOf(true, true), held(86, 2))
     }
 
+    @Test
+    fun `cancelling both fingers inside the hold delay adds no press`() {
+        t.onDown(100f, 100f, 1)
+        t.onSecondDown(2)
+        assertEquals(Input.JUMP, poll(16))
+        t.onSwitchFinger(2, 900f, 500f, lifted = false)
+        t.onCancel()
+        assertEquals(listOf(false, false, false), held(32, 3))
+    }
+
+    @Test
+    fun `a slow swipe between two polls does not break the second finger's hold`() {
+        t.onDown(100f, 100f, 2)
+        t.onSecondDown(2)
+        assertEquals(listOf(true, true, true), held(16, 3))
+        t.onMove(130f, 100f, 63) // past the hold delay: a jump press
+        t.onMove(200f, 100f, 64) // then the swipe, before any poll
+        assertEquals(Input(true, false, true), poll(64))
+        assertEquals(listOf(true, true), held(80, 2))
+    }
+
+    @Test
+    fun `the second finger can swipe after a reset under the first`() {
+        t.onDown(100f, 100f, 0)
+        t.reset() // paused and resumed with the first finger resting
+        t.onSecondDown(2)
+        assertEquals(Input.JUMP, poll(16))
+        t.onSwitchFinger(2, 900f, 500f)
+        t.onMove(1000f, 500f, 30)
+        assertEquals(Input.THROW, poll(32))
+    }
+
+    @Test
+    fun `a jump ends with its finger when the finger left was never a press`() {
+        t.onDown(100f, 100f, 0)
+        assertEquals(Input.JUMP, poll(70))
+        t.onSwitchFinger(9, 900f, 500f) // put down during the countdown
+        assertEquals(listOf(false, false), held(86, 2))
+        // A quick tap still counts, for one tick.
+        t.onUp()
+        t.onDown(100f, 100f, 200)
+        t.onSwitchFinger(9, 900f, 500f)
+        assertEquals(listOf(true, false), held(216, 2))
+    }
+
     /** Peak rise, ticks in the air and distance run of one jump on flat ground, held as [jump] says each tick. */
     private fun jump(jump: () -> Boolean): Triple<Float, Int, Float> {
         val g = Game.fromRows(".".repeat(400), "#".repeat(400), "#".repeat(400))

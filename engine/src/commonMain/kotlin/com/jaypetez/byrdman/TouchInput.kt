@@ -42,6 +42,9 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
 
     private var pendingPress = false
     private var pendingRelease = false
+
+    /** [pendingRelease] is only there to part [becomeJump]'s press from another finger's hold: a swipe takes both back. */
+    private var partingRelease = false
     private var pendingSlide = false
     private var pendingThrow = false
 
@@ -63,14 +66,19 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
 
     /** Finger [id] went down while another was: a fresh press, held until [onSecondUp] (or [onSwitchFinger] follows it). */
     @JvmSynchronized fun onSecondDown(id: Long) {
-        if (fingerHolds()) pendingRelease = true
+        if (fingerHolds()) letGo()
         pendingPress = true
         others += id
     }
 
     /** Finger [id], not the followed one, lifted while another stays down. One [onSecondDown] never saw (it was on a button) does nothing. */
     @JvmSynchronized fun onSecondUp(id: Long) {
-        if (others.remove(id) && !fingerHolds() && !keyHeld) pendingRelease = true
+        if (others.remove(id) && !fingerHolds() && !keyHeld) letGo()
+    }
+
+    private fun letGo() {
+        pendingRelease = true
+        partingRelease = false
     }
 
     private fun fingerHolds() = jumpHeld || others.isNotEmpty()
@@ -89,10 +97,14 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
             deciding = false
             // A swipe is not a jump: cancel a press the game hasn't seen; let go of a held one.
             pendingPress = false
+            if (partingRelease) {
+                partingRelease = false
+                pendingRelease = false
+            }
             if (jumpHeld) {
                 jumpHeld = false
                 // A jump key or another finger still down keeps the jump held: no release, so no new press after it.
-                if (!keyHeld && others.isEmpty()) pendingRelease = true
+                if (!keyHeld && others.isEmpty()) letGo()
             }
         } else if (deciding && time - downTime >= holdDelayMs) {
             becomeJump()
@@ -102,19 +114,23 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
     /**
      * The finger being followed lifted while another, [id], stays down: follow that one from where it
      * is now ([x], [y]), so moving from one finger to the other isn't read as a swipe. It goes on holding
-     * its jump, and can swipe.
+     * its jump, if it was a press ([onSecondDown] saw it), and can swipe. [lifted]: false when the system
+     * cancelled the finger that is gone, which is then no tap.
      */
-    @JvmSynchronized fun onSwitchFinger(id: Long, x: Float, y: Float) {
+    @JvmSynchronized fun onSwitchFinger(id: Long, x: Float, y: Float, lifted: Boolean = true) {
+        val tap = deciding && lifted
         startX = x
         startY = y
-        if (!others.remove(id)) return
-        if (deciding) { // the finger that lifted was a quick tap: its own press, beside the other's
-            pendingRelease = true
-            pendingPress = true
-        }
+        down = true
         deciding = false
         swiped = false
-        jumpHeld = true
+        jumpHeld = others.remove(id)
+        if (tap) { // a press of its own, beside any the other fingers hold
+            letGo()
+            pendingPress = true
+        } else if (!fingerHolds() && !keyHeld) {
+            letGo()
+        }
     }
 
     @JvmSynchronized fun onUp() {
@@ -123,7 +139,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         down = false
         jumpHeld = false
         others.clear()
-        if (!keyHeld) pendingRelease = true // a jump key still down keeps the jump held (#171)
+        if (!keyHeld) letGo() // a jump key still down keeps the jump held (#171)
     }
 
     /**
@@ -133,7 +149,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
      */
     @JvmSynchronized fun onJumpKeyDown() {
         if (keyHeld) return
-        if (fingerHolds()) pendingRelease = true
+        if (fingerHolds()) letGo()
         keyHeld = true
         pendingPress = true
     }
@@ -144,7 +160,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         if (!keyHeld) return
         keyHeld = false
         // A finger still holding the jump keeps it held: no release (and so no new press after it).
-        if (!fingerHolds()) pendingRelease = true
+        if (!fingerHolds()) letGo()
     }
 
     /**
@@ -181,7 +197,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         down = false
         jumpHeld = false
         others.clear()
-        if (!keyHeld) pendingRelease = true
+        if (!keyHeld) letGo()
     }
 
     /**
@@ -204,11 +220,12 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         pendingPress = false
         pendingSlide = false
         pendingThrow = false
-        pendingRelease = true
+        letGo()
     }
 
     /**
-     * Whether a finger was down as a held jump (a quick tap never is) when the last [poll] ran.
+     * Whether a finger was down as a held jump (a quick tap never is, but a second finger counts from its first
+     * poll) when the last [poll] ran.
      * Set inside [poll], so it always matches that poll's input: a finger lifting right after
      * can't slip in between. The tutorial's "hold" stop reads it.
      */
@@ -223,6 +240,7 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
         val throwSeed = pendingThrow
         pendingSlide = false
         pendingThrow = false
+        partingRelease = false
         if (pendingRelease) {
             pendingRelease = false
             // Give the game a released tick first, so a following press counts as new.
@@ -240,7 +258,10 @@ class TouchInput(slop: Float, private val holdDelayMs: Long = DEFAULT_HOLD_DELAY
 
     private fun becomeJump() {
         deciding = false
-        if (others.isNotEmpty()) pendingRelease = true // its own press, beside the jump another finger holds
+        if (others.isNotEmpty() && !pendingRelease) { // its own press, beside the jump another finger holds
+            pendingRelease = true
+            partingRelease = true
+        }
         jumpHeld = true
         pendingPress = true
     }
