@@ -308,6 +308,7 @@ object GoalsLayout {
     /**
      * What a badge's own tag strip says ([BadgeSlots.tag]): [FullFlightRules.TAG] for a badge of a world
      * that needs Full Flight, without it ([FullFlightRules.achievementTagged]); null (no strip) otherwise.
+     * An earned badge isn't drawn with one (#192).
      */
     fun badgeTag(id: String, fullFlight: Boolean): String? = if (FullFlightRules.achievementTagged(id, fullFlight)) FullFlightRules.BADGE_TAG else null
 
@@ -349,6 +350,38 @@ object GoalsLayout {
         /** #76: false when the tag strip beside the reward holds only its lock (no room for its word). */
         val tagWords: Boolean = true,
     )
+
+    /** An earned badge's tick: its margin from the card's bottom-left corner (units). */
+    const val TICK_MARGIN = 1.2f
+
+    /** The tick's size across, in pixels, where no line is in its way. */
+    private fun badgeTickSize(card: Button, u: Float) = minOf((card.bottom - card.top) * Cues.TICK_SHARE, Cues.TICK_MAX * u)
+
+    /**
+     * The tick's size across on [card] (its top left at (0, 0)) as [laid] out: smaller where the description's last line
+     * reaches down into its corner (nearly square screens, #192). [measure] is the description's face.
+     */
+    fun badgeTickSize(card: Button, u: Float, laid: BadgeCard, measure: TextMeasure): Float {
+        val full = badgeTickSize(card, u)
+        val last = laid.lines.lastOrNull() ?: return full
+        val pixel = PixelFont.scaleOf(laid.size)
+        if ((card.right - measure(last, laid.size)) / 2 - 2 * pixel >= TICK_MARGIN * u + full) return full
+        // The line's ink and rim, and a font pixel's gap.
+        val foot = laid.baseline + laid.drops.last() + (PixelFont.lineBelow(if (laid.bold) PixelFont.BOLD else PixelFont.REGULAR, last) + 2) * pixel
+        return minOf(full, card.bottom - TICK_MARGIN * u - foot)
+    }
+
+    /**
+     * Whether an earned badge's reward line can say DONE beside its tick (#192): whether the longest one clears it, so
+     * a screen's badges all say it or none does. Where none does, the tick alone says it: an 854-wide phone, 4:3, and
+     * 1080 pixels at the bigger TEXT SIZEs (measured at the size asked for, though a crowded card may draw it smaller).
+     */
+    fun doneFits(card: Button, u: Float, scale: Float, bold: TextMeasure): Boolean {
+        val size = maxOf(PixelFont.atLeast(TextFit.MIN_UNITS * u), PixelFont.sizeOf(PixelFont.scaleOf(TextFit.scaled(badgeSlots(card).reward.size, scale, u))))
+        val wide = Goals.ACHIEVEMENTS.maxOf { bold(FullFlightRules.achievementReward(it.reward, true), size) }
+        val tick = card.left + TICK_MARGIN * u + badgeTickSize(card, u)
+        return (card.left + card.right - wide) / 2 - 2 * PixelFont.scaleOf(size) >= tick
+    }
 
     /** From one line's baseline to the next at [size] in the pixel font: its drawn height and a font pixel. */
     fun pitch(size: Float): Float = PixelFont.lineHeight(size) + PixelFont.scaleOf(size)

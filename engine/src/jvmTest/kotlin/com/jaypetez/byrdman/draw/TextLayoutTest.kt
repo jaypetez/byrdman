@@ -97,9 +97,12 @@ class TextLayoutTest {
 
     private class Shot(val name: String, val boxes: List<Canvas.TextBox>, val w: Int, val h: Int, val cards: List<RectF>, val images: List<RectF> = emptyList())
 
-    /** A menu with every stage up to [lastWorld] cleared (3 stars), Full Flight owned or not ([ff]), at text size [t], after pressing [ids]. */
-    private fun cleared(t: TextSize, lastWorld: Int, ff: Boolean, vararg ids: String): Menu {
-        val m = Menu(Content.default, Progress(), Settings(tutorialDone = true, textSize = t), { 0L }, { today })
+    /** A menu with every stage up to [lastWorld] cleared (3 stars), Full Flight owned or not ([ff]), at text size [t], after pressing [ids]. [earned]: every badge too (recording stages alone earns none, #192). */
+    private fun cleared(t: TextSize, lastWorld: Int, ff: Boolean, vararg ids: String, earned: Boolean = false): Menu {
+        val all = (1L shl com.jaypetez.byrdman.ui.Goals.ACHIEVEMENTS.size) - 1
+        val progress = if (earned) Progress.decode("v=6;ach=$all") else Progress()
+        if (earned) assertEquals(com.jaypetez.byrdman.ui.Goals.ACHIEVEMENTS.size, progress.goals.unlockedCount, "every badge earned")
+        val m = Menu(Content.default, progress, Settings(tutorialDone = true, textSize = t), { 0L }, { today })
         for (s in Content.default.stages.filter { Progress.worldOf(it.id) <= lastWorld }) m.progress.record(StageResult(s.id, 100, 0, 3, 3, 0, 0, 0))
         m.setFullFlight(ff, if (ff) Entitlement.OWNED else Entitlement.NONE, "$4.99")
         for (id in ids) m.press(id)
@@ -150,11 +153,11 @@ class TextLayoutTest {
         val out = ArrayList<Shot>()
         for ((w, h) in sizes) for (t in TextSize.entries) {
             out += shoot("missions", t, w, h, GoalsLayout.cells("missions", w.toFloat(), h.toFloat()).map(::rect)) { r, c -> r.drawMenu(c, cleared(t, 3, false, "goals")) }
-            for (ff in listOf(false, true)) {
-                val m = cleared(t, 10, ff, "goals", "goals:achievements")
+            for (ff in listOf(false, true)) for (earned in listOf(false, true)) {
+                val m = cleared(t, 10, ff, "goals", "goals:achievements", earned = earned)
                 for (page in GoalsLayout.ACHIEVEMENT_PAGES.indices) {
                     val cells = GoalsLayout.cells("achievements", w.toFloat(), h.toFloat(), page).map(::rect)
-                    out += shoot("badges ${page + 1}${if (ff) "" else " locked"}", t, w, h, cells) { r, c -> r.drawMenu(c, m) }
+                    out += shoot("badges ${page + 1}${if (ff) "" else " locked"}${if (earned) " earned" else ""}", t, w, h, cells) { r, c -> r.drawMenu(c, m) }
                     m.press(GoalsLayout.NEXT)
                 }
             }
@@ -1128,7 +1131,7 @@ class TextLayoutTest {
 
     /**
      * #76 review: no badge loses its "how to earn it" line. On every achievements page, at every size and TEXT
-     * SIZE, with Full Flight and without (the LOCKED tag), nothing earned and most things earned, every badge
+     * SIZE, with Full Flight and without (the LOCKED tag), nothing earned and everything earned, every badge
      * draws at least one line of its description (at 854 x 480 fifteen locked badges once dropped it).
      */
     @Test
@@ -1136,7 +1139,7 @@ class TextLayoutTest {
         val bad = ArrayList<String>()
         var drawn = 0
         for ((w, h) in goalsSizes) for (t in TextSize.entries) for (ff in listOf(false, true)) for (worlds in listOf(0, 10)) {
-            val m = cleared(t, worlds, ff, "goals", "goals:achievements")
+            val m = cleared(t, worlds, ff, "goals", "goals:achievements", earned = worlds == 10)
             val r = GameRenderer(JvmImages)
             r.textScale = t.scale
             for (page in GoalsLayout.ACHIEVEMENT_PAGES.indices) {
@@ -1154,6 +1157,60 @@ class TextLayoutTest {
         }
         assertTrue(drawn >= com.jaypetez.byrdman.ui.Goals.ACHIEVEMENTS.size * goalsSizes.size * TextSize.entries.size * 4, "badges drawn: $drawn")
         assertEquals(emptyList(), bad)
+    }
+
+    /**
+     * #192: an earned badge's tick is inside its card, big enough to see, and no line of text touches it: on every
+     * achievements page, at every size (nearly square ones too) and TEXT SIZE, with Full Flight and without, in English
+     * and in the longer test language. An earned badge never says LOCKED.
+     */
+    @Test
+    fun noLineOfABadgeCoversItsTick() {
+        val bad = ArrayList<String>()
+        val screens = goalsSizes + listOf(1280 to 720, 960 to 540, 2208 to 1840, 2176 to 1812, 2160 to 1856, 2152 to 2076)
+        val table = Text.strings
+        try {
+            for (strings in listOf(table, com.jaypetez.byrdman.text.PseudoLocale)) {
+                Text.strings = strings
+                var ticks = 0
+                // Whether each reward line says DONE, by screen and TEXT SIZE.
+                val done = HashMap<String, MutableSet<Boolean>>()
+                val rewards = com.jaypetez.byrdman.ui.Goals.ACHIEVEMENTS.map { it.reward }.toSet()
+                    .flatMap { r -> listOf(true, false).map { FullFlightRules.achievementReward(r, it) to it } }.toMap()
+                for ((w, h) in screens) for (t in TextSize.entries) for (ff in listOf(false, true)) {
+                    val m = cleared(t, 10, ff, "goals", "goals:achievements", earned = true)
+                    for (page in GoalsLayout.ACHIEVEMENT_PAGES.indices) {
+                        val drawn = HashMap<Int, RectF>()
+                        val s = shoot("badges ${page + 1}${if (ff) "" else " locked"}", t, w, h, emptyList()) { r, c ->
+                            r.drawMenu(c, m)
+                            drawn.putAll(r.badgeTicksDrawn)
+                        }
+                        val texts = lines(s.boxes)
+                        for (b in texts) rewards[b.text]?.let { done.getOrPut("${w}x$h $t") { HashSet() } += it }
+                        if (texts.any { it.text == FullFlightRules.BADGE_TAG }) bad += "${s.name}: an earned badge says LOCKED"
+                        val cards = GoalsLayout.cells("achievements", w.toFloat(), h.toFloat(), page).associateBy { it.id.substringAfter(':').toInt() }
+                        for ((i, tick) in drawn) {
+                            ticks++
+                            val name = "${s.name}: ${com.jaypetez.byrdman.ui.Goals.ACHIEVEMENTS[i].name}"
+                            val card = cards.getValue(i)
+                            if (tick.left < card.left || tick.right > card.right || tick.top < card.top || tick.bottom > card.bottom) bad += "$name: the tick leaves the card"
+                            if (tick.width() < 1.9f * h / 100) bad += "$name: the tick is only ${tick.width()} across"
+                            for (b in texts) if (overlap(b, Canvas.TextBox("tick", tick.left, tick.top, tick.right, tick.bottom, 0f)) > 0f) bad += "$name: '${b.text}' touches the tick"
+                        }
+                        m.press(GoalsLayout.NEXT)
+                    }
+                }
+                assertEquals(screens.size * TextSize.entries.size * 2 * com.jaypetez.byrdman.ui.Goals.ACHIEVEMENTS.size, ticks)
+                if (strings === table) {
+                    assertTrue(done.values.all { it.size == 1 }, "some badges say DONE and some don't: ${done.filterValues { it.size > 1 }.keys}")
+                    assertEquals(setOf(true), done["1920x1080 NORMAL"]?.toSet(), "room for DONE")
+                    assertEquals(setOf(false), done["854x480 NORMAL"]?.toSet(), "no room for DONE")
+                }
+            }
+        } finally {
+            Text.strings = table
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
     }
 
     /**
