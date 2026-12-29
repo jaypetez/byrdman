@@ -40,7 +40,7 @@ class AccentedBadgeTest {
     fun aBadgeCardsAccentedLinesStackClearOfEachOtherAndStayOnTheCard() {
         val bad = ArrayList<String>()
         var cards = 0
-        for ((w, h) in listOf(854 to 480, 960 to 720, 1920 to 1080, 2560 to 1600)) for (t in TextSize.entries) {
+        for ((w, h) in listOf(854 to 444, 854 to 456, 854 to 480, 960 to 720, 1920 to 1080, 2560 to 1600)) for (t in TextSize.entries) {
             val u = h / 100f
             val cell = GoalsLayout.cells("achievements", w.toFloat(), h.toFloat()).first()
             val card = Button("badge", 0f, 0f, cell.right - cell.left, cell.bottom - cell.top, enabled = false)
@@ -63,7 +63,7 @@ class AccentedBadgeTest {
                 cards++
             }
         }
-        assertEquals(4 * TextSize.entries.size * BADGES.size, cards)
+        assertEquals(6 * TextSize.entries.size * BADGES.size, cards)
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(20).joinToString("\n"))
     }
 
@@ -77,7 +77,7 @@ class AccentedBadgeTest {
         val tag = assertNotNull(PseudoLocale.lookup("full_flight_badge_tag"))
         val bad = ArrayList<String>()
         var words = 0
-        for ((w, h) in listOf(854 to 480, 960 to 720, 1024 to 600, 1280 to 800, 1920 to 1080, 2560 to 1600)) for (t in TextSize.entries) {
+        for ((w, h) in listOf(854 to 444, 854 to 456, 854 to 480, 960 to 720, 1024 to 600, 1280 to 800, 1920 to 1080, 2560 to 1600)) for (t in TextSize.entries) {
             val u = h / 100f
             val cell = GoalsLayout.cells("achievements", w.toFloat(), h.toFloat()).first()
             val card = Button("badge", 0f, 0f, cell.right - cell.left, cell.bottom - cell.top, enabled = false)

@@ -111,6 +111,8 @@ sealed class Screen {
         val gateFor: com.jaypetez.byrdman.ui.ParentGate.For,
         val question: com.jaypetez.byrdman.ui.ParentGate.Question,
         val entry: String = "",
+        /** Its page, where it takes two ([GrownUpPages], #177): why it is asked first, then the question and keypad. */
+        val page: Int = 0,
     ) : Screen() {
         /** The check opens the Support screen, not the Full Flight one. */
         val supporter get() = gateFor == com.jaypetez.byrdman.ui.ParentGate.For.SUPPORTER
@@ -124,9 +126,10 @@ sealed class Screen {
     /**
      * "Support Byrdman": the only place the Supporter Pack is sold (real money, kept apart from the
      * coin shop). What it holds, its local price, and BUY / NOT NOW. Opened from Settings through the
-     * grown-up check (#32), never mid-run; back goes to [back].
+     * grown-up check (#32), never mid-run; back goes to [back]. [page]: which page, on a screen that needs more
+     * than one ([GrownUpPages], #177); BUY is only on the last.
      */
-    data class Support(val back: Screen) : Screen()
+    data class Support(val back: Screen, val page: Int = 0) : Screen()
     /**
      * The shop, on [tab] (one of [ShopLayout.TABS]), looking at item [selected] of that tab; back goes to the title.
      * [page]: which page of a shelf with more items than fit (the Supporter Pack's added) shows.
@@ -630,6 +633,31 @@ class Menu(
         return if (page > 0) s.copy(page = page - 1) else s.back
     }
 
+    private val checks = GrownUpPages.CheckCache()
+    private val supports = GrownUpPages.SupportCache()
+
+    /** How many pages the grown-up check and the Support screen had when their buttons were last laid out (#177). */
+    @Volatile private var checkPageCount = 1
+    @Volatile private var supportPageCount = 1
+
+    /** Where the open grown-up check's words go on a [w] x [h] area (#177), menu text at [scale]. */
+    internal fun checkPlan(s: Screen.ParentGate, w: Float, h: Float, scale: Float = settings.textSize.scale): GrownUpPages.Check =
+        checks.get(w, h, scale, ParentGate.why(s.gateFor), s.question.text, gateWaiting)
+
+    /** The Support screen's pages on a [w] x [h] area (#177), null for one; menu text at [scale]. */
+    fun supportPages(w: Float, h: Float, scale: Float = settings.textSize.scale): List<List<PageLine>>? =
+        supports.get(w, h, scale, SupporterRules.priceLine(supporterPrice), supporter)
+
+    /** Back on the check: from the keypad's page to the one before, what was typed forgotten; else off it. */
+    private fun checkBack(s: Screen.ParentGate): Screen =
+        if (minOf(s.page, checkPageCount - 1) > 0) s.copy(entry = "", page = 0) else s.back
+
+    /** Back on the Support screen, as [paywallBack]. */
+    private fun supportBack(s: Screen.Support): Screen {
+        val page = minOf(s.page, supportPageCount - 1)
+        return if (page > 0) s.copy(page = page - 1) else s.back
+    }
+
     private val paidWorldNames by lazy { trailerWorlds.map(::worldName) }
 
     /** Where the paywall's words go on a [w] x [h] area, on one page or more (#177), menu text at [scale]. */
@@ -692,6 +720,7 @@ class Menu(
             lastQuestion = it
             openQuestion = it
         }
+        checkPageCount = 1 // until it is laid out
         return Screen.ParentGate(back, gateFor, q)
     }
 
@@ -1243,7 +1272,16 @@ class Menu(
             }
             is Screen.Support -> {
                 val (label, enabled) = SupporterRules.buyButton(supporterPrice, supporterState)
-                listOf(
+                val pages = supportPages(w, h)?.size ?: 1
+                supportPageCount = pages
+                if (s.page < pages - 1) {
+                    // Not the last page (#177): no BUY yet. CONTINUE is where NOT NOW will be, so a second tap never buys.
+                    listOf(
+                        Button("back", 4 * u, 4 * u, 22 * u, 16 * u),
+                        Button("notNow", w / 2 - 50 * u, 82 * u, w / 2 - 2 * u, 94 * u, label = Text["button_not_now"]),
+                        Button(SUPPORT_NEXT, w / 2 + 2 * u, 82 * u, w / 2 + 50 * u, 94 * u, label = Text["button_continue"]),
+                    )
+                } else listOf(
                     Button("back", 4 * u, 4 * u, 22 * u, 16 * u),
                     // Buying and saying no are the same size, side by side: no pressure.
                     Button("supportBuy", w / 2 - 50 * u, 82 * u, w / 2 - 2 * u, 94 * u, enabled, label = label),
@@ -1255,7 +1293,13 @@ class Menu(
                 // Greyed while it waits after too many misses. No timer while answering.
                 val open = !gateWaiting
                 val keys = listOf("1", "2", "3", "4", "5", ParentGate.DEL, "6", "7", "8", "9", "0", ParentGate.OK)
-                listOf(Button("back", 4 * u, 4 * u, 22 * u, 16 * u)) + keys.mapIndexed { i, k ->
+                val back = Button("back", 4 * u, 4 * u, 22 * u, 16 * u)
+                val pages = checkPlan(s, w, h).pages?.size ?: 1
+                checkPageCount = pages
+                // Page one of two (#177): why it is asked. CONTINUE is under where the keypad will be, so a second tap types nothing.
+                if (s.page < pages - 1) {
+                    listOf(back, Button(CHECK_NEXT, w / 2 - 24 * u, 82 * u, w / 2 + 24 * u, 94 * u, label = Text["button_continue"]))
+                } else listOf(back) + keys.mapIndexed { i, k ->
                     val x = w / 2 - 50 * u + (i % 6) * (GATE_KEY + GATE_GAP) * u
                     val y = GATE_KEYS_TOP * u + (i / 6) * (GATE_KEY_H + GATE_GAP) * u
                     val enabled = open && (k != ParentGate.OK || s.entry.isNotEmpty())
@@ -1449,7 +1493,10 @@ class Menu(
             s is Screen.Glimpse -> if (id == GLIMPSE_ASK) openGate(s.then, ParentGate.For.FULL_FLIGHT) else s.then
             // Support Byrdman: the Supporter Pack is bought here and nowhere else.
             s is Screen.Support -> when {
-                id == "back" || id == "notNow" -> s.back
+                // Back from a later page (#177) is the one before.
+                id == "back" -> supportBack(s)
+                id == "notNow" -> s.back
+                id == SUPPORT_NEXT -> s.copy(page = s.page + 1)
                 id == "supportBuy" && SupporterRules.buyButton(supporterPrice, supporterState).second -> {
                     buyRequested = com.jaypetez.byrdman.billing.SupporterPack.PRODUCT_ID
                     hiddenSupporterNote = null
@@ -1458,7 +1505,10 @@ class Menu(
                 else -> s
             }
             s is Screen.ParentGate -> when {
-                id == "back" -> s.back
+                id == "back" -> checkBack(s)
+                id == CHECK_NEXT -> s.copy(page = s.page + 1)
+                // Its first page of two (#177) has no keypad: nothing can be typed there.
+                s.page < checkPageCount - 1 -> s
                 // Waiting after too many misses: the keys are greyed, and a press that gets here anyway does nothing.
                 gateWaiting -> s
                 id == ParentGate.id(ParentGate.OK) && s.entry.isNotEmpty() -> answerGate(s)
@@ -1703,8 +1753,8 @@ class Menu(
             is Screen.RemixMenu -> Screen.Title
             is Screen.Paywall -> paywallBack(s)
             is Screen.Glimpse -> s.then
-            is Screen.ParentGate -> s.back
-            is Screen.Support -> s.back
+            is Screen.ParentGate -> checkBack(s)
+            is Screen.Support -> supportBack(s)
             is Screen.PracticeStart -> Screen.WorldMap(Progress.worldOf(s.stageId))
             is Screen.Settings -> s.from
             is Screen.Goals, is Screen.Shop -> Screen.Title
@@ -1993,12 +2043,17 @@ class Menu(
 
         /**
          * The title's event banner while an event is on: on the right, under SETTINGS and the title,
-         * above REMIX. Tapping it opens the event's missions.
+         * above REMIX. Tapping it opens the event's missions. On a phone too short for its rows at the smallest text
+         * (854 x 444, #189) it is a little taller, upwards into the gap under SETTINGS.
          */
         fun eventCard(w: Float, h: Float): Button {
             val u = h / 100f
-            return Button("event", w - 30 * u, 27 * u, w - 4 * u, 56 * u, label = Text["button_event"])
+            val top = minOf(27 * u, 56 * u - CARD_LEAST * com.jaypetez.byrdman.draw.PixelFont.atLeast(TextFit.MIN_UNITS * u))
+            return Button("event", w - 30 * u, top, w - 4 * u, 56 * u, label = Text["button_event"])
         }
+
+        /** The event card's least height, in the smallest text's size: its five rows (#189). */
+        private const val CARD_LEAST = 5.3f
 
         /** From a card's bottom to its PRACTICE button's top when IRON sits between (the target time is on the card, #153). */
         const val IRON_TO_PRACTICE = 14f
@@ -2067,6 +2122,10 @@ class Menu(
 
         /** The paywall's CONTINUE, to the next page (#177). */
         const val PAYWALL_NEXT = "paywallNext"
+
+        /** The Support screen's and the grown-up check's CONTINUE, to the next page (#177). */
+        const val SUPPORT_NEXT = "supportNext"
+        const val CHECK_NEXT = "checkNext"
         const val SUPPORT_NOTE_Y = 98.5f
         const val NOTES_TOP = 95f
         const val NOTE_PITCH = 4f

@@ -1,6 +1,7 @@
 package com.jaypetez.byrdman.draw
 
 import com.jaypetez.byrdman.GameRenderer
+import com.jaypetez.byrdman.billing.Entitlement
 import com.jaypetez.byrdman.core.Assist
 import com.jaypetez.byrdman.core.Game
 import com.jaypetez.byrdman.core.Input
@@ -14,8 +15,10 @@ import com.jaypetez.byrdman.ui.FullFlightRules
 import com.jaypetez.byrdman.ui.Menu
 import com.jaypetez.byrdman.ui.ParentGate
 import com.jaypetez.byrdman.ui.Screen
+import com.jaypetez.byrdman.ui.SupporterRules
 import com.jaypetez.byrdman.ui.TextFit
 import com.jaypetez.byrdman.ui.TextSize
+import com.jaypetez.byrdman.ui.answerGate
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,11 +33,11 @@ import kotlin.test.assertTrue
  * glyph for every letter drawn.
  */
 class PseudoLocaleTest {
-    /** Pages turned by [pageProblems]. */
-    private var turned = 0
+    /** The kinds of screen (a name's first word) [pageProblems] turned a page of. */
+    private val turned = HashSet<String>()
 
     /** Every purchase screen's CONTINUE. */
-    private val NEXT = setOf(Menu.PAYWALL_NEXT)
+    private val NEXT = setOf(Menu.PAYWALL_NEXT, Menu.SUPPORT_NEXT, Menu.CHECK_NEXT)
 
     private val sizes = listOf(854 to 480, 960 to 720, 1920 to 1080, 2400 to 1080, 2560 to 1600)
 
@@ -109,20 +112,13 @@ class PseudoLocaleTest {
      * fits now must come off the list, so the list only shrinks. Each is to be fixed with English drawn
      * as before.
      */
-    private val knownMenus = setOf(
-        "grown-up check", "grown-up check (large)", "grown-up check (largest)",
-        "support", "support (large)", "support (largest)",
-    )
+    private val knownMenus = emptySet<String>()
 
     /**
      * Screens in [knownMenus] that don't fit only at these sizes ("854x480"): at every other size they must fit
      * (#171 review), so a fix there is checked though the screen stays listed.
      */
-    private val knownOnlyAt = mapOf(
-        "support" to setOf("854x480"), "support (large)" to setOf("854x480"), "support (largest)" to setOf("854x480"),
-        "grown-up check" to setOf("854x480", "960x720"), "grown-up check (large)" to setOf("854x480", "960x720"),
-        "grown-up check (largest)" to setOf("854x480", "960x720"),
-    )
+    private val knownOnlyAt = emptyMap<String, Set<String>>()
 
     /**
      * Screens whose words are never cut short with an ellipsis, as well as fitting (#171 review): what a grown-up
@@ -171,28 +167,49 @@ class PseudoLocaleTest {
         val outside = ArrayList<String>()
         val listed = HashMap<Pair<String, String>, Int>()
         val seen = HashSet<String>()
-        var paged = 0
+        val paged = HashSet<String>()
         for ((w, h) in sizes) for (t in TextSize.entries) for (e in EveryScreen.all(textSize = t)) {
             if (e.name.startsWith("results")) continue
             val m = e.open()
             m.tick(30)
             val s = shoot(e.name, t, w, h) { r, c -> r.drawMenu(c, m) }
             if (s.boxes.isNotEmpty()) seen += e.name
-            // The paywall's other pages too, where it takes more than one (#177).
-            val pages = if (m.screen is Screen.Paywall) m.paywallPlan(w.toFloat(), h.toFloat()).pages?.size ?: 1 else 1
+            // The other pages of a purchase screen too, where it takes more than one (#177).
+            val fw = w.toFloat()
+            val fh = h.toFloat()
+            val open = m.screen
+            val plan = when (open) {
+                is Screen.Paywall -> m.paywallPlan(fw, fh).pages
+                is Screen.Support -> m.supportPages(fw, fh)
+                is Screen.ParentGate -> m.checkPlan(open, fw, fh).pages
+                else -> null
+            }
+            val next = when (open) {
+                is Screen.Paywall -> Menu.PAYWALL_NEXT
+                is Screen.Support -> Menu.SUPPORT_NEXT
+                else -> Menu.CHECK_NEXT
+            }
+            val sells = setOf("buy", "supportBuy", ParentGate.id(ParentGate.OK))
+            val pages = plan?.size ?: 1
             val later = (2..pages).flatMap { page ->
-                val ids = m.buttons(w.toFloat(), h.toFloat()).map { it.id }
-                assertTrue(Menu.PAYWALL_NEXT in ids && "buy" !in ids, "${e.name} ${w}x$h page ${page - 1} of $pages: $ids")
-                m.press(Menu.PAYWALL_NEXT)
-                paged++
+                val ids = m.buttons(fw, fh).map { it.id }
+                assertTrue(next in ids && ids.none { it in sells }, "${e.name} ${w}x$h page ${page - 1} of $pages: $ids")
+                m.press(next)
+                paged += e.name.substringBefore(" (")
                 problems(shoot("${e.name} page $page", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut(e.name))
             }
-            assertTrue(m.screen !is Screen.Paywall || m.buttons(w.toFloat(), h.toFloat()).any { it.id == "buy" }, "${e.name} ${w}x$h: BUY on the last page")
-            if (pages > 1) {
-                val words = m.paywallPlan(w.toFloat(), h.toFloat()).pages!!.flatten().joinToString(" ") { it.text }
-                val worlds = m.worlds.filter(FullFlightRules::needsFullFlight).map(m::worldName)
-                val all = listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE, FullFlightRules.ASK_LINE, FullFlightRules.priceLine(m.price))
-                for (line in worlds + all) assertTrue(line in words, "${e.name} ${w}x$h: '$line' isn't whole on the pages")
+            if (open is Screen.Paywall || open is Screen.Support || open is Screen.ParentGate) {
+                assertTrue(m.buttons(fw, fh).any { it.id in sells }, "${e.name} ${w}x$h: BUY, or the keypad, on the last page")
+            }
+            if (plan != null) {
+                val words = plan.flatten().joinToString(" ") { it.text }
+                val all = when (open) {
+                    is Screen.Support -> listOf(Text["support_pack"], Text["support_contents"], Text["support_looks_only"], SupporterRules.COST_LINE, SupporterRules.priceLine(m.supporterPrice))
+                    is Screen.ParentGate -> listOf(ParentGate.why(open.gateFor), open.question.text, Text["gate_no_rush"])
+                    else -> m.worlds.filter(FullFlightRules::needsFullFlight).map(m::worldName) +
+                        listOf(FullFlightRules.WHAT_LINE, FullFlightRules.freeLine(), FullFlightRules.ORDER_LINE, FullFlightRules.ASK_LINE, FullFlightRules.priceLine(m.price))
+                }
+                for (line in all) assertTrue(line in words, "${e.name} ${w}x$h: '$line' isn't whole on the pages")
             }
             val p = problems(s, uncut(e.name)) + later
             found.getOrPut(e.name) { ArrayList() } += p
@@ -200,7 +217,7 @@ class PseudoLocaleTest {
             listed[e.name to "${w}x$h"] = p.size
         }
         assertTrue(seen.size >= 100, "only ${seen.size} screens drew text")
-        assertTrue(paged > 0, "the paywall never took more than one page: the others weren't checked")
+        assertTrue(paged == setOf("paywall", "support", "grown-up check"), "only $paged took more than one page: the others' weren't checked")
         ratchet(found, knownMenus, found.keys)
         outsideListedSizes(outside)
         // The grown-up check has more words than the one drawn here: everyGrownUpCheckFitsInEnXa has its sizes.
@@ -224,7 +241,15 @@ class PseudoLocaleTest {
             for (gateFor in ParentGate.For.entries) for (set in ParentGate.Questions.entries) for (seed in 0..3) {
                 val m = EveryScreen.gate(gateFor, t, kotlin.random.Random(seed), set)
                 m.tick(30)
-                val p = problems(shoot("$name $gateFor ${(m.screen as Screen.ParentGate).question.text}", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut = true)
+                fun shot() = problems(shoot("$name $gateFor ${(m.screen as Screen.ParentGate).question.text}", t, w, h) { r, c -> r.drawMenu(c, m) }, uncut = true)
+                var p = shot()
+                // Its second page too (#177), and that page with the keypad resting.
+                if (m.checkPlan(m.screen as Screen.ParentGate, w.toFloat(), h.toFloat()).pages != null) {
+                    m.press(Menu.CHECK_NEXT)
+                    p = p + shot()
+                    m.restoreGate(ParentGate.MISSES_BEFORE_WAIT, ParentGate.WAIT_TICKS.toLong())
+                    p = p + shot()
+                }
                 if (misfits) listed[name to "${w}x$h"] = (listed[name to "${w}x$h"] ?: 0) + p.size else bad += p
                 drawn++
             }
@@ -247,7 +272,7 @@ class PseudoLocaleTest {
             }
             val next = buttons.firstOrNull { it.id in NEXT } ?: return bad
             m.press(next.id)
-            turned++
+            turned += name.substringBefore(' ')
             check(page++ < 9) { "$name never ends" }
         }
     }
@@ -261,8 +286,28 @@ class PseudoLocaleTest {
             m.tick(30)
             bad += pageProblems("paywall", m, t, w, h)
         }
+        // Support before its price, with a long one, and owned; every check, with both sets of questions (#177).
+        for ((w, h) in sizes + listOf(2208 to 1840, 2176 to 1812, 2160 to 1856, 782 to 444)) for (t in TextSize.entries) {
+            for ((state, price) in listOf(Entitlement.NONE to null, Entitlement.NONE to "IDR 1.234.567,00", Entitlement.OWNED to "$2.99")) {
+                val m = EveryScreen.gate(ParentGate.For.SUPPORTER, t, kotlin.random.Random(1), ParentGate.Questions.STANDARD)
+                m.answerGate()
+                check(m.screen is Screen.Support)
+                m.setSupporter(state, price, null)
+                m.tick(30)
+                val words = m.supportPages(w.toFloat(), h.toFloat())
+                val line = if (state == Entitlement.OWNED) Text.format("support_thanks", SupporterRules.CREDITS_THANKS) else SupporterRules.priceLine(price)
+                if (words != null && line !in words.last().joinToString(" ") { it.text }) bad += "support $state $price ${w}x$h $t: '$line' isn't whole"
+                if (words != null && Text["support_pack"] !in words.last().joinToString(" ") { it.text }) bad += "support $state $price ${w}x$h $t: BUY's page doesn't name the pack"
+                bad += pageProblems("support $state $price", m, t, w, h)
+            }
+            for (gateFor in ParentGate.For.entries) for (set in ParentGate.Questions.entries) {
+                val m = EveryScreen.gate(gateFor, t, kotlin.random.Random(1), set)
+                m.tick(30)
+                bad += pageProblems("check $gateFor $set", m, t, w, h)
+            }
+        }
         assertEquals(emptyList(), bad)
-        assertTrue(turned > 0, "no screen took more than one page: no page number was checked")
+        assertEquals(setOf("paywall", "support", "check"), turned, "each took more than one page somewhere, or its page number wasn't checked")
     }
 
     @Test

@@ -1389,7 +1389,7 @@ class Game private constructor(
         val p = player
         p.blocked = false
         var nx = p.x + dx
-        val col = Level.col(nx + Config.PLAYER_W - EPS)
+        val col = Level.lastCol(nx + Config.PLAYER_W)
         val r0 = Level.row(p.y + EPS)
         val r1 = Level.row(p.y + p.height - EPS)
         for (r in r0..r1) {
@@ -1412,7 +1412,7 @@ class Game private constructor(
         var landed = false
         var platform = -1
         val c0 = Level.col(p.x + EPS)
-        val c1 = Level.col(p.x + Config.PLAYER_W - EPS)
+        val c1 = Level.lastCol(p.x + Config.PLAYER_W)
         if (p.vy <= 0f) {
             val r = Level.row(ny)
             val top = (r + 1) * Config.TILE
@@ -1548,7 +1548,7 @@ class Game private constructor(
         val bx = p.x
         val by = p.y
         val bh = p.height
-        for (c in Level.col(bx + EPS)..Level.col(bx + Config.PLAYER_W - EPS)) {
+        for (c in Level.col(bx + EPS)..Level.lastCol(bx + Config.PLAYER_W)) {
             for (r in Level.row(by + EPS)..Level.row(by + bh - EPS)) {
                 when (tileAt(c, r)) {
                     Tile.SPRING -> if (p.vy <= 0f && Box.overlaps(bx, by, Config.PLAYER_W, bh, c * Config.TILE + 1f, r * Config.TILE, Config.TILE - 2f, Config.TILE / 2f)) {
@@ -1595,7 +1595,7 @@ class Game private constructor(
      */
     private fun groundBelow(from: Float, to: Float, row: Int): Float {
         var best = -1
-        for (c in Level.col(from + EPS)..Level.col(to - EPS)) {
+        for (c in Level.col(from + EPS)..Level.lastCol(to)) {
             for (r in min(row, Config.VIEW_ROWS - 1) downTo 0) {
                 if (tileAt(c, r).standable) {
                     if (r > best) best = r
@@ -1640,7 +1640,7 @@ class Game private constructor(
     private fun smash(nearby: List<Entity>, dx: Float) {
         val p = player
         val reach = reachScratch.set(p.x, p.y, Config.PLAYER_W + dx + Config.MEGA_REACH, Config.PLAYER_H * Config.MEGA_SCALE)
-        for (c in Level.col(reach.x + EPS)..Level.col(reach.right - EPS)) {
+        for (c in Level.col(reach.x + EPS)..Level.lastCol(reach.right)) {
             for (r in max(0, Level.row(reach.y + EPS))..min(Config.VIEW_ROWS - 1, Level.row(reach.top - EPS))) {
                 if (tileAt(c, r) == Tile.BREAKABLE) {
                     crumble(c, r)
@@ -1669,7 +1669,7 @@ class Game private constructor(
     private fun standsOn(kind: Tile): Boolean {
         val p = player
         val r = Level.row(p.y - EPS)
-        return tileAt(Level.col(p.x + EPS), r) == kind || tileAt(Level.col(p.x + Config.PLAYER_W - EPS), r) == kind
+        return tileAt(Level.col(p.x + EPS), r) == kind || tileAt(Level.lastCol(p.x + Config.PLAYER_W), r) == kind
     }
 
     /**
@@ -1981,7 +1981,7 @@ class Game private constructor(
             val bottom = rock.y + inset + rock.vy
             val r = Level.row(bottom)
             var hitGround = false
-            for (c in Level.col(e.x + inset)..Level.col(e.x + inset + Config.ROCK_SIZE - EPS)) if (tileAt(c, r).standable) { hitGround = true; break }
+            for (c in Level.col(e.x + inset)..Level.lastCol(e.x + inset + Config.ROCK_SIZE)) if (tileAt(c, r).standable) { hitGround = true; break }
             if (hitGround) {
                 // Rest on the ground: from now on it's something to jump over.
                 rock.y = (r + 1) * Config.TILE - inset
@@ -2058,7 +2058,7 @@ class Game private constructor(
                 }
                 Motion.fall(s, g) { x, r ->
                     var on = false
-                    for (c in Level.col(x)..Level.col(x + s.size - EPS)) if (tileAt(c, r).standable) on = true
+                    for (c in Level.col(x)..Level.lastCol(x + s.size)) if (tileAt(c, r).standable) on = true
                     on
                 }
                 if ((fire || coral) && !s.falling) s.vx = 0f // landed: it burns (or lies) where it is
@@ -2317,7 +2317,7 @@ class Game private constructor(
 
     /** Are the feet of the box at [x], [y] ([w] by [h]) sunk into lava, [Config.LAVA_SURFACE] or more under its top? */
     private fun inLava(x: Float, y: Float, w: Float, h: Float): Boolean {
-        for (c in Level.col(x + EPS)..Level.col(x + w - EPS)) {
+        for (c in Level.col(x + EPS)..Level.lastCol(x + w)) {
             for (r in Level.row(y + EPS)..Level.row(y + h - EPS)) {
                 if (tileAt(c, r) == Tile.LAVA && y < (r + 1) * Config.TILE - Config.LAVA_SURFACE) return true
             }
@@ -2326,7 +2326,7 @@ class Game private constructor(
     }
 
     private fun touchesTile(x: Float, y: Float, w: Float, h: Float, kind: Tile): Boolean {
-        for (c in Level.col(x + EPS)..Level.col(x + w - EPS)) {
+        for (c in Level.col(x + EPS)..Level.lastCol(x + w)) {
             for (r in Level.row(y + EPS)..Level.row(y + h - EPS)) if (tileAt(c, r) == kind) return true
         }
         return false
@@ -2379,7 +2379,7 @@ class Game private constructor(
                 gone = true
                 ring(bossId, Motion.kingBellX(player.centerX) + Config.KING_BELL_SIZE / 2, Config.KING_BELL_Y + Config.KING_BELL_SIZE / 2)
             }
-            if (!hitEnemy) for (c in Level.col(b.x)..Level.col(b.right - EPS)) {
+            if (!hitEnemy) for (c in Level.col(b.x)..Level.lastCol(b.right)) {
                 for (r in Level.row(b.y)..Level.row(b.top - EPS)) {
                     when (tileAt(c, r)) {
                         Tile.BREAKABLE -> {
@@ -2437,7 +2437,7 @@ class Game private constructor(
 
     /** Does the box at [x], [y] ([w] by [h]) touch anything solid? */
     private fun boxHitsSolid(x: Float, y: Float, w: Float, h: Float): Boolean {
-        for (c in Level.col(x + EPS)..Level.col(x + w - EPS)) {
+        for (c in Level.col(x + EPS)..Level.lastCol(x + w)) {
             for (r in Level.row(y + EPS)..Level.row(y + h - EPS)) {
                 if (tileAt(c, r).solid) return true
             }
@@ -2447,7 +2447,7 @@ class Game private constructor(
 
     /** Does the box at [x], [y] ([w] by [h]) touch a spike's or cactus's hurting part? Each is its four numbers: no box made (#61). */
     private fun touchesSpikes(x: Float, y: Float, w: Float, h: Float): Boolean {
-        for (c in Level.col(x)..Level.col(x + w - EPS)) {
+        for (c in Level.col(x)..Level.lastCol(x + w)) {
             for (r in Level.row(y)..Level.row(y + h - EPS)) {
                 val sx = c * Config.TILE + Config.SPIKE_INSET_X
                 val sw = Config.TILE - 2 * Config.SPIKE_INSET_X
@@ -2534,7 +2534,7 @@ class Game private constructor(
         if (!p.onGround || p.platform >= 0 || p.sliding) return
         val row = Level.row(p.y - EPS)
         if (row < 0) return
-        for (c in Level.col(p.x + EPS)..Level.col(p.x + Config.PLAYER_W - EPS) + SAFE_AHEAD) {
+        for (c in Level.col(p.x + EPS)..Level.lastCol(p.x + Config.PLAYER_W) + SAFE_AHEAD) {
             val t = tileAt(c, row)
             if (t != Tile.SOLID && t != Tile.ONEWAY && t != Tile.RAMPART) return
             for (r in row + 1..minOf(row + 2, Config.VIEW_ROWS - 1)) if (tileAt(c, r) != Tile.EMPTY) return

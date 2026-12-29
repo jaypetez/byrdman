@@ -7,7 +7,7 @@ import kotlin.math.floor
 
 /** One line of a paged purchase screen (#177): [text] at [size], centred on [x], its baseline at [y]. */
 data class PageLine(val text: String, val size: Float, val x: Float, val y: Float, val light: Boolean, val tint: Tint) {
-    enum class Tint { WHITE, GOLD, ASK }
+    enum class Tint { WHITE, GOLD, ASK, THANKS }
 
     /** The line's ink with its rim, as drawn: left, top, right, bottom. */
     fun box(): FloatArray = inkBox(text, size, x, y, light)
@@ -74,8 +74,8 @@ object PaywallLayout {
     /** The room for the title, centred, clear of RESTORE's button (34 units in from the right) by a unit. */
     fun titleRoom(w: Float, u: Float): Float = w - 70 * u
 
-    private val BOLD = TextMeasure { s, size -> (PixelFont.advance(PixelFont.BOLD, s, 0, s.length) * PixelFont.scaleOf(size)).toFloat() }
-    private val REGULAR = TextMeasure { s, size -> (PixelFont.advance(PixelFont.REGULAR, s, 0, s.length) * PixelFont.scaleOf(size)).toFloat() }
+    internal val BOLD = TextMeasure { s, size -> (PixelFont.advance(PixelFont.BOLD, s, 0, s.length) * PixelFont.scaleOf(size)).toFloat() }
+    internal val REGULAR = TextMeasure { s, size -> (PixelFont.advance(PixelFont.REGULAR, s, 0, s.length) * PixelFont.scaleOf(size)).toFloat() }
 
     /** The last plan made and what for: drawing asks for it every frame, and only a change makes it again. */
     class Cache {
@@ -151,7 +151,7 @@ object PaywallLayout {
     }
 
     /** One paragraph of a page: its lines at a size, or null when it can't be broken to fit. */
-    private class Para(val asked: Float, val tint: PageLine.Tint, val lines: (Float, TextMeasure) -> List<String>?)
+    internal class Para(val asked: Float, val tint: PageLine.Tint, val lines: (Float, TextMeasure) -> List<String>?)
 
     /**
      * The pages (#177). Page one: the worlds by name, what they hold and what stays free; the last: "N MORE WORLDS", the
@@ -217,7 +217,7 @@ object PaywallLayout {
      * a font pixel apart by their real ink, the spare room shared out between paragraphs. Null when they don't fit,
      * unless [forced].
      */
-    private fun stack(
+    internal fun stack(
         paras: List<Para>, down: Int, floor: Float, m: TextMeasure, light: Boolean, w: Float, top: Float, bottom: Float, forced: Boolean,
     ): List<PageLine>? {
         class Row(val text: String, val size: Float, val tint: PageLine.Tint, val first: Boolean)

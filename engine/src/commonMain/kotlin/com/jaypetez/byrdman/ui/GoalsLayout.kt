@@ -585,6 +585,7 @@ object GoalsLayout {
         val u = h / 100f
         val top = 34 * u
         val bottom = 95 * u
+        val low = low(u)
         return when (tab) {
             "missions", "event" -> {
                 val gap = 3 * u
@@ -599,30 +600,41 @@ object GoalsLayout {
             "achievements" -> {
                 // Always sized for a full page (two rows), above the pager's band.
                 val ids = ACHIEVEMENT_PAGES[page.coerceIn(0, ACHIEVEMENT_PAGES.size - 1)]
-                grid("achievement", PAGE_SIZE, PAGE_COLUMNS, w, u, top, ShopLayout.PAGED_BOTTOM * u, 2 * u, byColumn = false)
+                (if (low) grid("achievement", PAGE_SIZE, PAGE_COLUMNS, w, u, 31 * u, ShopLayout.PAGED_BOTTOM * u, 2 * u, byColumn = false, rowGap = u, most = w)
+                else grid("achievement", PAGE_SIZE, PAGE_COLUMNS, w, u, top, ShopLayout.PAGED_BOTTOM * u, 2 * u, byColumn = false))
                     .take(ids.size)
                     .mapIndexed { k, b -> b.copy(id = "achievement:${ids[k]}") }
             }
-            "stats" -> grid("stat", Stat.entries.size, 2, w, u, top, bottom, STAT_GAP * u, byColumn = true)
+            "stats" -> grid("stat", Stat.entries.size, 2, w, u, if (low) 31 * u else top, bottom, STAT_GAP * u, byColumn = true, rowGap = statRowGap(u))
             else -> emptyList()
         }
     }
 
-    /** The gap between the stats tab's rows and columns, in units of h/100. */
-    const val STAT_GAP = 0.6f
+    /**
+     * On a phone 417 to 471 pixels tall (854 x 480 less its status bar, #189) the smallest text takes so much of a
+     * card that a badge's name on two rows left none for its description, and a stat's row was lower than its line:
+     * the badges take the room beside and over them, and the stats the room over them.
+     */
+    private fun low(u: Float) = PixelFont.atLeast(TextFit.MIN_UNITS * u) > 5.3f * u
 
-    private fun grid(prefix: String, count: Int, cols: Int, w: Float, u: Float, top: Float, bottom: Float, gap: Float, byColumn: Boolean): List<Button> {
+    /** The gap between the stats tab's columns, and between its rows but on a [low] screen, in units of h/100. */
+    private const val STAT_GAP = 0.6f
+
+    /** The gap between the stats tab's rows, in pixels. */
+    fun statRowGap(u: Float): Float = if (low(u)) STAT_GAP * u / 2 else STAT_GAP * u
+
+    private fun grid(prefix: String, count: Int, cols: Int, w: Float, u: Float, top: Float, bottom: Float, gap: Float, byColumn: Boolean, rowGap: Float = gap, most: Float = 150 * u): List<Button> {
         val rows = (count + cols - 1) / cols
-        val areaW = minOf(150 * u, w - 8 * u)
+        val areaW = minOf(most, w - 8 * u)
         val cellW = (areaW - (cols - 1) * gap) / cols
-        val cellH = (bottom - top - (rows - 1) * gap) / rows
+        val cellH = (bottom - top - (rows - 1) * rowGap) / rows
         val left = w / 2 - areaW / 2
         return (0 until count).map { i ->
             // A list (stats) reads down each column; badges read across each row.
             val col = if (byColumn) i / rows else i % cols
             val row = if (byColumn) i % rows else i / cols
             val x = left + col * (cellW + gap)
-            val y = top + row * (cellH + gap)
+            val y = top + row * (cellH + rowGap)
             Button("$prefix:$i", x, y, x + cellW, y + cellH, enabled = false)
         }
     }
