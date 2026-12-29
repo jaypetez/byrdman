@@ -308,6 +308,7 @@ object GoalsLayout {
     /**
      * What a badge's own tag strip says ([BadgeSlots.tag]): [FullFlightRules.TAG] for a badge of a world
      * that needs Full Flight, without it ([FullFlightRules.achievementTagged]); null (no strip) otherwise.
+     * An earned badge isn't drawn with one (#192).
      */
     fun badgeTag(id: String, fullFlight: Boolean): String? = if (FullFlightRules.achievementTagged(id, fullFlight)) FullFlightRules.BADGE_TAG else null
 
@@ -349,6 +350,21 @@ object GoalsLayout {
         /** #76: false when the tag strip beside the reward holds only its lock (no room for its word). */
         val tagWords: Boolean = true,
     )
+
+    /** An earned badge's tick: its margin from the card's bottom-left corner (units), and its size across (pixels). */
+    const val TICK_MARGIN = 1.2f
+    fun badgeTickSize(card: Button, u: Float) = minOf((card.bottom - card.top) * Cues.TICK_SHARE, Cues.TICK_MAX * u)
+
+    /**
+     * Whether an earned badge's reward line can say DONE beside its tick (#192): whether the longest one clears it, so
+     * a screen's badges all say it or none does. Where none does (an 854-wide phone), the tick alone says it.
+     */
+    fun doneFits(card: Button, u: Float, scale: Float, bold: TextMeasure): Boolean {
+        val size = maxOf(PixelFont.atLeast(TextFit.MIN_UNITS * u), PixelFont.sizeOf(PixelFont.scaleOf(TextFit.scaled(badgeSlots(card).reward.size, scale, u))))
+        val wide = Goals.ACHIEVEMENTS.maxOf { bold(FullFlightRules.achievementReward(it.reward, true), size) }
+        val tick = card.left + TICK_MARGIN * u + badgeTickSize(card, u)
+        return (card.left + card.right - wide) / 2 - 2 * PixelFont.scaleOf(size) >= tick
+    }
 
     /** From one line's baseline to the next at [size] in the pixel font: its drawn height and a font pixel. */
     fun pitch(size: Float): Float = PixelFont.lineHeight(size) + PixelFont.scaleOf(size)

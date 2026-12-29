@@ -5371,15 +5371,16 @@ class GameRenderer(images: ImageLoader) {
         card(c, b, u, if (got) Color.rgb(247, 118, 34) else Color.argb(170, 90, 84, 96))
         val cx = (b.left + b.right) / 2
         val room = b.right - b.left - 2 * u
-        val tagged = GoalsLayout.badgeTag(a.id, menu.fullFlight) != null
+        // An earned badge is never tagged LOCKED, whatever its world is now (#192): Full Flight can have lapsed since.
+        val tagged = !got && GoalsLayout.badgeTag(a.id, menu.fullFlight) != null
         text.color = Color.WHITE
         // Full white and rimmed (#147): the text reads on the orange of an earned badge and on the grey
         // of one still to earn; which is which shows by shape (#145): a tick, or a lock.
         if (got) {
             // The bottom-left corner, as the lock's: at the top right the name ran over it on small screens (#192).
-            val size = minOf((b.bottom - b.top) * Cues.TICK_SHARE, Cues.TICK_MAX * u)
-            val left = b.left + 1.2f * u
-            val top = b.bottom - 1.2f * u - size
+            val size = GoalsLayout.badgeTickSize(b, u)
+            val left = b.left + GoalsLayout.TICK_MARGIN * u
+            val top = b.bottom - GoalsLayout.TICK_MARGIN * u - size
             tick(c, left + size, top, size)
             badgeTicksDrawn.getOrPut(i) { RectF() }.set(left, top, left + size, top + size)
         }
@@ -5398,9 +5399,11 @@ class GameRenderer(images: ImageLoader) {
         val tagKey = if (tagged) 1f else 0f
         val gotKey = if (got) 1f else 0f
         if (card == null || badgeCardsKey[k] != b.right - b.left || badgeCardsKey[k + 1] != b.bottom - b.top || badgeCardsKey[k + 2] != menuScale || badgeCardsKey[k + 3] != tagKey || badgeCardsKey[k + 4] != gotKey) {
+            val at = Button("badge", 0f, 0f, b.right - b.left, b.bottom - b.top, enabled = false)
+            val done = got && GoalsLayout.doneFits(at, u, menuScale, measureInked)
             card = GoalsLayout.badgeCard(
-                Button("badge", 0f, 0f, b.right - b.left, b.bottom - b.top, enabled = false), u, menuScale,
-                a.name.uppercase(), a.text, if (tagged) FullFlightRules.BADGE_TAG else null, FullFlightRules.achievementReward(a.reward, got), measureInked, measureLight,
+                at, u, menuScale,
+                a.name.uppercase(), a.text, if (tagged) FullFlightRules.BADGE_TAG else null, FullFlightRules.achievementReward(a.reward, done), measureInked, measureLight,
             )
             badgeCards[i] = card
             badgeCardsKey[k] = b.right - b.left

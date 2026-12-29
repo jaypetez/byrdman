@@ -1168,6 +1168,8 @@ class TextLayoutTest {
     fun noLineOfABadgeCoversItsTick() {
         val bad = ArrayList<String>()
         var ticks = 0
+        // Whether each reward line says DONE, by screen and TEXT SIZE.
+        val done = HashMap<String, MutableSet<Boolean>>()
         for ((w, h) in goalsSizes + (1280 to 720) + (960 to 540)) for (t in TextSize.entries) for (ff in listOf(false, true)) {
             val m = cleared(t, 10, ff, "goals", "goals:achievements", earned = true)
             for (page in GoalsLayout.ACHIEVEMENT_PAGES.indices) {
@@ -1176,6 +1178,8 @@ class TextLayoutTest {
                     r.drawMenu(c, m)
                     drawn.putAll(r.badgeTicksDrawn)
                 }
+                for (b in lines(s.boxes)) if (Regex("(DONE +)?\\+\\d+").matches(b.text)) done.getOrPut("${w}x$h $t") { HashSet() } += b.text.startsWith("DONE")
+                if (s.boxes.any { it.text == FullFlightRules.BADGE_TAG }) bad += "${s.name}: an earned badge says LOCKED"
                 val cards = GoalsLayout.cells("achievements", w.toFloat(), h.toFloat(), page).associateBy { it.id.substringAfter(':').toInt() }
                 for ((i, tick) in drawn) {
                     ticks++
@@ -1188,7 +1192,9 @@ class TextLayoutTest {
             }
         }
         assertTrue(bad.isEmpty(), "${bad.size} problems:\n" + bad.take(40).joinToString("\n"))
-        assertTrue(ticks > 1000, "ticks drawn: $ticks")
+        assertEquals((goalsSizes.size + 2) * TextSize.entries.size * 2 * com.jaypetez.byrdman.ui.Goals.ACHIEVEMENTS.size, ticks)
+        assertTrue(done.values.all { it.size == 1 }, "some badges say DONE and some don't: ${done.filterValues { it.size > 1 }.keys}")
+        assertEquals(setOf(true, false), done.values.flatten().toSet(), "DONE where there is room, and only there")
     }
 
     /**
