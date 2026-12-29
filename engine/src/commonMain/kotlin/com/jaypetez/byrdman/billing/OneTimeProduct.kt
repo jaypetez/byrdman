@@ -151,7 +151,7 @@ open class OneTimeProduct(
     }
 
     /**
-     * Asks the store again: what the player owns, and the price if it isn't known yet. Call on
+     * Asks the store again: what the player owns, and the price if it isn't known yet or a purchase failed. Call on
      * every resume, and from Settings' "restore purchase".
      */
     fun refresh() {
