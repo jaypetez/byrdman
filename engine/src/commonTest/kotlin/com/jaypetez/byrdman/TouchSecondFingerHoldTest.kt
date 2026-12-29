@@ -80,7 +80,7 @@ class TouchSecondFingerHoldTest {
     }
 
     @Test
-    fun `the first finger swiping leaves the second finger's jump held, with no new press`() {
+    fun `the first finger swiping leaves the second finger's jump held with no new press`() {
         t.onDown(100f, 100f, 0)
         assertEquals(Input.JUMP, poll(70))
         t.onSecondDown(2)

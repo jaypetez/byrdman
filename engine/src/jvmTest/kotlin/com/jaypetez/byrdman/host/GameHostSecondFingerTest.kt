@@ -20,7 +20,7 @@ class GameHostSecondFingerTest {
 
     private fun ms() = now / 1_000_000
 
-    private fun heldBySecondFinger(swipe: Boolean): List<Boolean> {
+    private fun heldBySecondFinger(swipe: Boolean, then: (GameHost) -> Unit = {}): List<Boolean> {
         val h = GameHost(JvmImages, Menu(Content.default, Progress(), Settings(tutorialDone = true)))
         h.layout(2556, 1179, 3f)
         h.pressId("play")
@@ -36,7 +36,7 @@ class GameHostSecondFingerTest {
         assertEquals(!swipe, h.lastHeld, "a still finger holds a jump, a swiped one does not")
         h.touchDown(2L, 600f, 700f, ms())
         repeat(2) { frame(h) } // past the released tick a second press starts with
-        return List(4) { frame(h); h.lastHeld }
+        return List(4) { frame(h); h.lastHeld }.also { then(h) }
     }
 
     @Test
@@ -44,4 +44,14 @@ class GameHostSecondFingerTest {
 
     @Test
     fun aSecondFingerBesideASwipedFingerStaysHeld() = assertEquals(List(4) { true }, heldBySecondFinger(swipe = true))
+
+    @Test
+    fun theSecondFingerLiftingLetsGoWhileTheSwipedFingerRests() {
+        val held = heldBySecondFinger(swipe = true) { h ->
+            h.touchUp(2L, 600f, 700f)
+            repeat(2) { frame(h) }
+            assertEquals(false, h.lastHeld, "finger 2 lifted, finger 1 resting")
+        }
+        assertEquals(List(4) { true }, held)
+    }
 }
