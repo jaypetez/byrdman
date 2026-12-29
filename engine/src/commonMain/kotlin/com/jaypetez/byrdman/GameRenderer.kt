@@ -2752,7 +2752,7 @@ class GameRenderer(images: ImageLoader) {
         val p = g.player
         if (p.sink <= 0 || !p.onGround || g.ride != null) return false
         val row = Level.row(p.y - 0.01f)
-        return g.tileAt(Level.col(p.x + 0.01f), row) == Tile.QUICKSAND || g.tileAt(Level.col(p.x + Config.PLAYER_W - 0.01f), row) == Tile.QUICKSAND
+        return g.tileAt(Level.col(p.x + 0.01f), row) == Tile.QUICKSAND || g.tileAt(Level.lastCol(p.x + Config.PLAYER_W), row) == Tile.QUICKSAND
     }
 
     /** How far down into quicksand the bird is drawn for a [sink] (world units): the whole depth when it swallows him. */

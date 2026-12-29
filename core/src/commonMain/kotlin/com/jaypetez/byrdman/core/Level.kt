@@ -589,6 +589,20 @@ class Level(private val source: ChunkSource? = null) {
 
     companion object {
         fun col(x: Float) = floor(x / Config.TILE).toInt()
+
+        /**
+         * The last column a box with its right edge at [edge] is in: one that only touches the next column isn't in it.
+         * Up to [FAR_X] the sum is as it always was, so ghosts and digests don't change. Past it (#198) taking 0.01 off
+         * changes nothing, as a Float moves in steps of 1/32 or more there: a little over one step comes off instead.
+         */
+        fun lastCol(edge: Float) = col(if (edge > FAR_X) edge - edge * FAR_STEP else edge - 0.01f)
+
+        /** 2^18 pixels: about 31 minutes into a Zen run, 18 into an Endless one. */
+        private const val FAR_X = 262144f
+
+        /** A little over the largest step between neighbouring Floats, as a part of their size (2^-23). */
+        private const val FAR_STEP = 1.2e-7f
+
         fun row(y: Float) = floor(y / Config.TILE).toInt()
 
         /** A fixed level from chunks in order. */
