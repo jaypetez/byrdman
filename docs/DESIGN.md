@@ -1031,7 +1031,7 @@ Details, the free/locked table and the research: `research/MONETIZATION.md`. Bat
   was opened, so a phone handed back to a child never shows a live BUY (legal review of PR #53). A wrong answer goes
   back where the check was opened, saying so on the Settings row it came from ("NOT OPENED" /
   "NOT CHECKED: IT NEEDS A GROWN-UP") or in a toast elsewhere. The price is asked of the store
-  only when the panel opens (and on resume, never shown). Pinned by `NoPriceBeforeGateTest` (walks
+  only when the panel opens or a purchase fails (#196), and on resume (never shown). Pinned by `NoPriceBeforeGateTest` (walks
   every screen a child reaches without the check, from six kinds of player, and fails on any
   price, BUY outside the coin shop, or Full Flight / Supporter Pack offer words) and
   `GateFirstTest` (one test per way in). The lapsed toast no longer names the product either.

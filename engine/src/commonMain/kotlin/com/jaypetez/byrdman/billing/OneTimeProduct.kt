@@ -135,6 +135,9 @@ open class OneTimeProduct(
     var verified = false
         private set
 
+    /** A purchase failed since the store last gave the product: what the store kept of it may be out of date (#196). */
+    private var stale = false
+
     private var started = false
 
     /** Called (main thread) whenever [state], [price] or [note] may have changed. */
@@ -148,7 +151,7 @@ open class OneTimeProduct(
     }
 
     /**
-     * Asks the store again: what the player owns, and the price if it isn't known yet. Call on
+     * Asks the store again: what the player owns, and the price if it isn't known yet or a purchase failed. Call on
      * every resume, and from Settings' "restore purchase".
      */
     fun refresh() {
@@ -219,15 +222,20 @@ open class OneTimeProduct(
     }
 
     /**
-     * Loads the price if it isn't known yet (the purchase screen asks again each time it opens). Never off sale.
+     * Loads the price if it isn't known yet, or once a purchase failed (the purchase screen asks again each time it
+     * opens). Never off sale. Asking is also what renews the details the store opens its sheet with, and Google Play
+     * refuses old ones (#196). No answer keeps the price already known, so BUY stays on, and the next call asks again.
      * Whatever the store answers is made drawable in the pixel font here ([PriceText.forFont], #90), so no
      * platform's store can put a '?' on the paywall: Play's price arrives already made so (with its code
      * and amount) and is kept as it is; StoreKit's `displayPrice` arrives as the App Store wrote it.
      */
     fun loadPrice() {
-        if (price != null || !onSale) return
+        if (!onSale || price != null && !stale) return
         store.queryPrice(info.id) { p ->
-            price = PriceText.forFont(p, null)
+            if (p != null) {
+                price = PriceText.forFont(p, null)
+                stale = false
+            }
             changed()
         }
     }
@@ -239,6 +247,7 @@ open class OneTimeProduct(
         val opened = store.launchPurchase(info.id)
         if (!opened) {
             note = UNAVAILABLE
+            stale = true
             loadPrice()
         }
         changed()
@@ -260,6 +269,7 @@ open class OneTimeProduct(
             // An error can still come after a payment (a dropped connection): ask Play again.
             StoreAnswer.FAILED -> {
                 note = CONFIRMING
+                stale = true // [refresh] asks for the product again too
                 changed()
                 refresh()
                 return
