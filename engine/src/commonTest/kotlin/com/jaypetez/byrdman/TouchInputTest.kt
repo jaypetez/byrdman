@@ -95,10 +95,10 @@ class TouchInputTest {
     fun `switching to the other finger is not a swipe`() {
         t.onDown(300f, 500f, 0)
         assertEquals(Input.JUMP, poll(70))
-        t.onSecondDown()
+        t.onSecondDown(2)
         assertEquals(Input.NONE, poll(86))
         assertEquals(Input.JUMP, poll(102)) // the double jump
-        t.onSwitchFinger(1800f, 500f) // the first finger lifts; follow the second
+        t.onSwitchFinger(2, 1800f, 500f) // the first finger lifts; follow the second
         t.onMove(1805f, 503f, 120)
         assertEquals(Input.JUMP, poll(134))
     }
@@ -137,7 +137,7 @@ class TouchInputTest {
     fun `a second finger is a new press`() {
         t.onDown(100f, 100f, 0)
         assertEquals(Input.JUMP, poll(70))
-        t.onSecondDown()
+        t.onSecondDown(2)
         assertEquals(Input.NONE, poll(86))
         assertEquals(Input.JUMP, poll(102))
     }
