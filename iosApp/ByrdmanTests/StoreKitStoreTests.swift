@@ -57,13 +57,17 @@ final class StoreKitStoreTests: XCTestCase {
         for await result in StoreKit.Transaction.unfinished { unfinished.append(result) }
         for result in unfinished { await result.unsafePayloadValue.finish() }
         if !unfinished.isEmpty { left.append("\(unfinished.count) unfinished") }
-        var held = 0
-        for await _ in StoreKit.Transaction.currentEntitlements { held += 1 }
-        if held > 0 { left.append("\(held) held") }
+        // With their ids, to tell whose purchase it was (#207).
+        var held: [String] = []
+        for await result in StoreKit.Transaction.currentEntitlements {
+            let t = result.unsafePayloadValue
+            held.append("\(t.id)" + (t.revocationDate != nil ? " revoked" : ""))
+        }
+        if !held.isEmpty { left.append("\(held.count) held (id \(held.joined(separator: ", ")))") }
         // A refund's revocation is what `check()` reports from `latest(for:)`.
         if let latest = await StoreKit.Transaction.latest(for: StoreKitStoreTests.id),
            latest.unsafePayloadValue.revocationDate != nil {
-            left.append("a revoked latest")
+            left.append("a revoked latest (id \(latest.unsafePayloadValue.id))")
         }
         return left.isEmpty ? nil : left.joined(separator: ", ")
     }
@@ -188,7 +192,8 @@ final class StoreKitStoreTests: XCTestCase {
 
     /// Refunds the purchase and waits until this process sees it, as `check()` will: `refundTransaction` can
     /// return before storekitd has told the app. A test that then checks once, as one resume does, would be
-    /// told the purchase is still held, and nothing would make it look again.
+    /// told the purchase is still held, and nothing would make it look again. The refund must be this purchase's:
+    /// an earlier test's could still be showing (#207).
     private func refund() async throws {
         let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
         try session.refundTransaction(identifier: t.identifier)
@@ -198,7 +203,7 @@ final class StoreKitStoreTests: XCTestCase {
                 if held.productID == StoreKitStoreTests.id && held.revocationDate == nil { return false }
             }
             guard let latest = await StoreKit.Transaction.latest(for: StoreKitStoreTests.id) else { return false }
-            return latest.unsafePayloadValue.revocationDate != nil
+            return latest.unsafePayloadValue.id == UInt64(t.identifier) && latest.unsafePayloadValue.revocationDate != nil
         }
     }
 
@@ -437,16 +442,11 @@ final class StoreKitStoreTests: XCTestCase {
         _ = try await bought()
         // The app is closed, so no store's updates listener takes the refund.
         for s in stores { s.end() }
-        let t = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == StoreKitStoreTests.id })
-        try session.refundTransaction(identifier: t.identifier)
-        var revoked: VerificationResult<StoreKit.Transaction>?
-        try await eventually("the refund in latest(for:)") {
-            guard let latest = await StoreKit.Transaction.latest(for: StoreKitStoreTests.id),
-                  case .verified(let v) = latest, v.revocationDate != nil else { return false }
-            revoked = latest
-            return true
-        }
-        let update = try XCTUnwrap(revoked, "StoreKit never showed the refund")
+        // Waits until StoreKit also lists no live purchase: a different one still held makes a revocation say
+        // nothing (#153), which isn't what this test is about (#207).
+        try await refund()
+        let latest = await StoreKit.Transaction.latest(for: StoreKitStoreTests.id)
+        let update = try XCTUnwrap(latest, "StoreKit never showed the refund")
         let marks = IosFiles.shared.memory()
         let store = makeStore(marks: marks)
         // The new request: the sheet answers pending, which sets the mark.
