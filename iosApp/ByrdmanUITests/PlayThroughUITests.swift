@@ -181,8 +181,8 @@ final class PlayThroughUITests: XCTestCase {
         }
     }
 
-    /// Waits until XCUITest knows the app has left the foreground (#206). On a slow simulator it still had the app
-    /// as in front 2 s after Home, so `activate()` did nothing and the app stayed behind the Home screen.
+    /// Waits until XCUITest knows the app has left the foreground (#206). On a slow simulator it probably still
+    /// had the app as in front 2 s after Home: `activate()` did nothing and the app stayed behind the Home screen.
     private func waitUntilItLeft(timeout: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) {
         let deadline = Date().addingTimeInterval(timeout)
         while app.state == .runningForeground && Date() < deadline {

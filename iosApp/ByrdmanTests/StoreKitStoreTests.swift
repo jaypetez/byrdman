@@ -442,7 +442,7 @@ final class StoreKitStoreTests: XCTestCase {
         _ = try await bought()
         // The app is closed, so no store's updates listener takes the refund.
         for s in stores { s.end() }
-        // Waits until StoreKit also stops listing the purchase as held: one still held makes a revocation say
+        // Waits until StoreKit also lists no live purchase: a different one still held makes a revocation say
         // nothing (#153), which isn't what this test is about (#207).
         try await refund()
         let latest = await StoreKit.Transaction.latest(for: StoreKitStoreTests.id)
