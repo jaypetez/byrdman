@@ -181,13 +181,26 @@ final class PlayThroughUITests: XCTestCase {
         }
     }
 
+    /// Waits until XCUITest knows the app has left the foreground (#206). On a slow simulator it still had the app
+    /// as in front 2 s after Home, so `activate()` did nothing and the app stayed behind the Home screen.
+    private func waitUntilItLeft(timeout: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while app.state == .runningForeground && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        let s = app.state
+        XCTAssertTrue(s == .runningBackground || s == .runningBackgroundSuspended,
+                      "the app never went to the background after Home; state: \(s.rawValue)", file: file, line: line)
+    }
+
     func testLosingFocusPausesTheRun() {
         launch(["-stage", "1-2"], speed: 1)
         waitFor("screen=Playing stage=1-2 paused=0", timeout: 30)
         turn(.landscapeLeft)
         sleep(2)
         XCUIDevice.shared.press(.home)
-        sleep(2)
+        waitUntilItLeft()
+        sleep(1)
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the app never came back: \(app.state.rawValue)")
         waitFor("paused=1", timeout: 30)
